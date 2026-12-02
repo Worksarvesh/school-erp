@@ -91,11 +91,15 @@ export function createApiClient(baseURL?: string): AxiosInstance {
           }
 
           // Strict single-flight refresh call
-          const response = await axios.post<{
-            tokens: { accessToken: string; refreshToken: string };
-          }>(`${url}/v1/auth/refresh`, { refreshToken });
+          // The API answers with flat tokens ({ accessToken, refreshToken, ... }); older mocks
+          // nest them under `tokens`. Accept both.
+          const response = await axios.post<
+            | { accessToken: string; refreshToken: string }
+            | { tokens: { accessToken: string; refreshToken: string } }
+          >(`${url}/v1/auth/refresh`, { refreshToken });
 
-          const { accessToken, refreshToken: newRefreshToken } = response.data.tokens;
+          const pair = 'tokens' in response.data ? response.data.tokens : response.data;
+          const { accessToken, refreshToken: newRefreshToken } = pair;
 
           await SecureStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
           await SecureStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken);

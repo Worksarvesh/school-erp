@@ -103,6 +103,7 @@ describe('POST /v1/auth/login', () => {
       refreshToken: expect.stringMatching(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/),
       refreshTokenExpiresAt: expect.any(String),
       user: { id: ALICE, fullName: 'Alice' },
+      mustChangePassword: false,
     });
     await login('+91 90000-00201', PW.alice).expect(200);
     await login('  Alice@Example.TEST ', PW.alice).expect(200);
@@ -162,10 +163,28 @@ describe('GET /v1/me', () => {
       fullName: 'Alice',
       phone: '+919000000201',
       email: 'alice@example.test',
+      username: null,
       status: 'active',
+      mustChangePassword: false,
       schools: [
-        { schoolId: SCHOOL_A, name: 'School A', code: 'sch9001', roles: ['principal'] },
-        { schoolId: SCHOOL_B, name: 'School B', code: 'sch9002', roles: ['teacher'] },
+        {
+          schoolId: SCHOOL_A,
+          name: 'School A',
+          code: 'sch9001',
+          roles: ['principal'],
+          permissions: expect.arrayContaining([
+            'members.read',
+            'school.read',
+            'staff.leadership.manage',
+          ]),
+        },
+        {
+          schoolId: SCHOOL_B,
+          name: 'School B',
+          code: 'sch9002',
+          roles: ['teacher'],
+          permissions: ['academics.read', 'school.read', 'students.read'],
+        },
       ],
     });
   });

@@ -1,9 +1,8 @@
 import React from 'react';
-import type { PermissionKey } from './keys';
 import { usePermission } from './usePermission';
 
 interface CanProps {
-  permission: PermissionKey;
+  permission: string;
   children: React.ReactNode;
   /** Rendered when the member lacks the key (default: nothing). */
   fallback?: React.ReactNode;

@@ -1,130 +1,117 @@
-# School App (V1.2, foundation, mock data)
+# School App (staff)
 
-Expo Router app for school staff: **Principal, Vice Principal, Admin, Teacher, Non-teaching staff**.
-It sits next to `apps/student-app` (students and parents) and uses the same API and shared packages
-(`docs/system-design/REPO-STRUCTURE.md`, option B).
-
-**Status:** foundation only. Sign-in, role switcher, permission-driven Home and tabs work with
-**mock data** (no network). Every module tile opens a "Coming soon" screen until its backend slice
-ships.
+Expo Router app for school staff: **Principal, Vice Principal, Admin, Teaching staff, Non-teaching staff**. Runs on Android, iOS and the web (Expo web). Built from the HTML prototype in `school prototype/` (same screens and design language), wired to the real API wherever a backend slice exists.
 
 ## Run it (Windows PowerShell, from the repo root)
 
+One-time: the API needs an OTP hash secret in `.env` (at least 32 bytes):
+
 ```powershell
-pnpm install
+Add-Content .env "OTP_HASH_SECRET=$([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)))"
 ```
+
+Database, migrations and demo data:
+
+```powershell
+docker compose up -d --wait
+```
+
+```powershell
+pnpm --filter api exec prisma migrate deploy
+```
+
+```powershell
+pnpm --filter api run seed
+```
+
+Start the API (leave this window open):
+
+```powershell
+pnpm --filter api run start:dev
+```
+
+In a second window, start the app (press `w` for the browser, `a` for Android, or scan the QR code with Expo Go):
 
 ```powershell
 pnpm --filter school-app start
 ```
 
-```powershell
-pnpm --filter school-app web
-```
+On a phone, set the API address first (your computer's LAN IP), for example `$env:EXPO_PUBLIC_API_URL = "http://192.168.1.10:3000"`. The API allows browser origins `http://localhost:8081` and `http://localhost:19006` in development (`CORS_ORIGINS` overrides).
 
-```powershell
-pnpm --filter school-app typecheck
-```
+## Demo sign-in (after `pnpm --filter api run seed`)
 
-Press `a` in the Expo terminal for Android, or scan the QR code with Expo Go.
+Password for every username account below = `SEED_DEMO_PASSWORD` from `.env`.
 
-Expo may rewrite `tsconfig.json` on first start (adds `extends`, changes `include`). Do not commit
-that change; keep it identical to `apps/student-app/tsconfig.json`.
+| Role                        | Sign in with                                                     | Demo person                                |
+| --------------------------- | ---------------------------------------------------------------- | ------------------------------------------ |
+| Principal                   | Mobile `9000010101`, then OTP `999999` (fixed local OTP, no SMS) | Anita Sharma                               |
+| Admin                       | `SCH0001A0001`                                                   | Kavita Joshi                               |
+| Vice Principal              | `SCH0001VP0001`                                                  | Meera Kulkarni                             |
+| Teaching staff              | `SCH0001TS0001` (class teacher 8-B)                              | Rahul Deshmukh                             |
+| Non-teaching staff          | `SCH0001NTS0001` (Lab assistant)                                 | Prakash Wagh                               |
+| New principal (registering) | Any other mobile number + OTP `999999`                           | Registers a school; a verifier approves it |
 
-### Demo sign-in (mock)
+Usernames are case-insensitive. Accounts created in the app get a 6-character temporary password, shown once; the first sign-in asks for a new password (10+ characters).
 
-| Path      | Input                                                     | Result                                     |
-| --------- | --------------------------------------------------------- | ------------------------------------------ |
-| Principal | any valid mobile (10 digits, starts 6-9), any 6-digit OTP | Principal at Green Valley                  |
-| Staff     | username `admin`, any password                            | Admin at Green Valley + Teacher at Sunrise |
-| Staff     | `vp` / `teacher` / `staff`, any password                  | Vice Principal / Teacher / Non-teaching    |
-| Staff     | any username, password starting with `temp`               | Forced "Set a new password" screen first   |
+## What is real and what is on the device
 
-A page reload signs the demo out (mock memberships live in memory only).
+| Uses the API (shared by everyone, permission-checked on the server)                                                                                                                                                                                     | On-device data service (for now)                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sign-in (username + password, principal OTP), temporary password change, principal registration and verification status, `/v1/me` permissions, academic setup, classes, sections, subjects, designations, staff, students, enrollments, password resets | Approvals, notices, student messages, attendance, staff check-in, timetable, exams and marks, homework, syllabus, lesson plans, leave, substitutions, tasks, assets and damage reports, holidays and calendar, fee structures, notifications, branding |
+
+The on-device modules keep data per school on the device (browser storage on the web, files on phones). They point at real API records (sections, subjects, staff, students), and demo data is generated from them on first use, with dates relative to today. All roles signed in **on the same device or browser** see each other's changes (an Admin's request reaches the Principal); different devices do not share them until each module's API ships (`docs/ROADMAP.md`, section 5). **More › School branding › Reset on-device data** starts them again.
+
+On the web, sign-in tokens are kept in memory only (nothing a script can read), so **reloading the page signs you out**. Phones keep tokens in the secure keychain.
 
 ## Folder structure
 
 ```
 apps/school-app/
-  app/                         Routes only (Expo Router). One-line files that render a screen.
-    _layout.tsx                Providers + route guard
-    (auth)/                    splash, role-select, principal-login, otp, staff-login,
-                               change-password, forgot-password
-    (tabs)/                    index (Home), academics, people, operations, profile
-    coming-soon.tsx            Placeholder for modules whose slice is not built
+  app/                       Routes only (one line each): (auth)/ sign-in, (app)/(tabs)/ the tab screens,
+                             (app)/… every detail screen
   src/
+    ui/                      Design system: theme (5 schemes × light/dark, from the prototype CSS),
+                             Text, Card, Row, StatTile, Button, Input, Select, DateField, Sheet, toast…
+    shell/                   Screen (header + tabs page), useMe, useLookups, boot, shared sheets
+    state/session.ts         Who is signed in, memberships per school and role, active membership
     core/
-      api/school-path.ts       schoolPath(schoolId, path) + API_ROUTES (routes the API serves today)
-      navigation/modules.ts    MODULES registry: every module, its permission keys, slice, status
-      permissions/             Permission keys, usePermission(), useAnyPermission(), <Can>
-    state/session.ts           Memberships, active membership (school + role), login path
-    components/                App-wide UI: ModuleGrid, ModuleIcon, RoleSwitcher
-    features/<feature>/
-      api/<feature>.service.ts Interface + mock implementation (screens never call axios)
-      screens/                 Full screens (rendered by app/ routes)
-      components/              Pieces used only by this feature
-      schemas.ts               zod form schemas (UX validation only)
-    mock/                      Mock data. Delete per feature once its API is wired
+      api/                   HTTP client, types, services per API module, React Query hooks
+      local/                 On-device data service: types, store (useDb/update), approval engine, seed
+      navigation/workspace   Which five tabs a member sees (decided by permissions)
+      permissions/           usePermission, <Can>, interim keys for modules without an API
+      storage/kv.ts          Non-secret key-value storage (web localStorage, native files)
+    features/<area>/         Screens: auth, home, people, setup, approvals, communication,
+                             attendance, academics (timetable, exams, more), operations, more
 ```
 
-Shared code lives in `packages/` and is **not** copied into the app:
+## Rules (from CLAUDE.md)
 
-| Package                    | Use it for                                                       |
-| -------------------------- | ---------------------------------------------------------------- |
-| `@school-erp/ui`           | Theme, `Screen`, `Header`, `Button`, `Input`, `Card`, `Badge`... |
-| `@school-erp/mobile-core`  | `apiClient` (token + refresh), `useAuthStore`, `SecureStorage`   |
-| `@school-erp/api-client`   | DTO types, `ApiError`                                            |
-| `@school-erp/shared-types` | Roles and enums                                                  |
+1. **Permissions, never role names.** Tabs come from `workspaceOf(permissions)`; buttons from `usePermission('key')`. The only role → key mapping is `src/core/permissions/effective.ts`, for keys of modules whose API is not built yet. When a module's slice ships, delete its keys there.
+2. **The API is the security.** Hiding a button is UX only; the API answers 401/403/404 itself.
+3. **School id in the path only**, via `schoolPath()` / `school(schoolId)`; React Query keys start with the school id.
+4. **No secrets or personal data in logs.** Temporary passwords are shown once in `CredentialsSheet` and never stored.
+5. **Generic sign-in errors**: "Invalid username or password".
+6. **Out of V1:** fees collection, documents, discipline, IT staff, staff-to-staff chat.
 
-## Rules for every screen (from `CLAUDE.md`)
+## Moving a module from the device to the API
 
-1. **Permissions, never role names.** Show or hide with `usePermission('key')` or `<Can>`. Never
-   write `if (role === 'teacher')`. Role is a label only; a per-member permission grant must work
-   with no code change.
-2. **The app is UX, the API is security.** Hiding a button is not authorization. The API answers
-   403 / 404 on its own; handle both (404 = not a member or wrong school).
-3. **School id goes in the path only.** Build tenant URLs with `schoolPath(activeMembership.schoolId, '...')`.
-   Never send `schoolId` / `school_id` in a body or query string.
-4. **Switching role switches school.** Read `activeMembership` from `useSession`; never cache
-   tenant data without the school id in the query key, e.g. `['students', schoolId, filters]`.
-5. **No secrets or personal data in logs.** Never `console.log` tokens, passwords, OTP codes or
-   phone numbers.
-6. **Errors:** the API returns `{ error: { code, message, requestId } }`; `apiClient` turns it into
-   `ApiError`. Show `message`, and show `requestId` on "Something went wrong" screens for support.
-7. **Generic auth messages** ("Invalid username or password"): never reveal whether an account
-   exists.
-8. **Out of V1:** fees, documents, discipline, IT staff, teacher chat. Do not build these screens.
+1. Build the backend slice (table, RLS, permission key, routes, tests).
+2. Add the routes to `src/core/api/services.ts` and hooks to `src/core/api/queries.ts`.
+3. In the module's screens, replace `useDb(...)` / `update(...)` with the hooks and mutations. Shapes in `src/core/local/types.ts` were written to match the planned tables, so screens change little.
+4. Remove the module's keys from `src/core/permissions/effective.ts` and its data from `src/core/local/seed.ts`.
 
-## How to add a module (example: Students, slice 4)
+## Checks
 
-1. Set the real permission key in `src/core/permissions/keys.ts` (must match
-   `apps/api/src/tenancy/permissions.ts` exactly; move it from PLANNED to LIVE).
-2. Add the route to `API_ROUTES` in `src/core/api/school-path.ts` once the API serves it.
-3. Create `src/features/students/` with `api/students.service.ts` (interface + mock, then HTTP),
-   `screens/StudentListScreen.tsx`, etc. Use TanStack Query with keys that include the school id.
-4. Add the route file `app/students/index.tsx` (one line) and register it in `app/_layout.tsx`.
-5. In `src/core/navigation/modules.ts` set the module to `status: 'ready'` and `route: '/students'`.
-   The tile then appears for every member who holds the key, on Home and in its tab.
+```powershell
+pnpm --filter school-app typecheck
+```
 
-## Screen map (`docs/system-design/schema/SCREEN-TRACEABILITY.md`)
+```powershell
+pnpm exec eslint apps/school-app
+```
 
-| Built now                                                                                                                                                                                      | Next (by backend slice)                                                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| SPLASH, ROLE-SELECTION, PRINCIPAL-MOBILE-LOGIN, PRINCIPAL-OTP, STAFF-LOGIN, CHANGE-TEMP-PASSWORD, FORGOT-PASSWORD, ROLE-SWITCHER, dashboards (one permission-driven Home), SETTINGS (sign out) | 3: academic setup, staff, designations, permission grants, approvals, credentials shown once · 4: students, enrollments, parent link codes · 5: attendance, notices, student messaging, notifications · 6: homework, non-teaching · 7: timetable, substitutions, exams, marks · 8: audit logs, reports |
+```powershell
+pnpm --filter school-app exec expo export --platform web
+```
 
-Not built yet in the auth flow: principal registration, school search, "school not listed" and
-verification-pending screens (API exists from slice 2B), and account validation messages.
-
-## Open questions (need a decision before wiring the real API)
-
-| #   | Question                                                                                         | Suggested default                                                                   |
-| --- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Q1  | The app needs the caller's permission keys per school. Today `/v1/me` does not return them.      | Add `permissions: string[]` per active membership to `GET /v1/me` (no token change) |
-| Q2  | Permission key names for slices 3-8 (placeholders in `keys.ts`).                                 | Backend names them in each slice plan; the app renames to match                     |
-| Q3  | Generated API client from OpenAPI (REPO-STRUCTURE R3) vs hand-written DTO types in `api-client`. | Generate from OpenAPI                                                               |
-| Q4  | Fonts, icons and brand assets for the School App (Figma "School App" page).                      | Reuse student-app fonts once the design is final                                    |
-
-## Tests
-
-No unit test runner in this app yet (same as student-app). Adding jest + `jest-expo` changes the
-root lockfile and needs approval.
+No unit test runner in this app yet (adding jest changes the lockfile and needs approval). The flows were checked end to end in headless Chrome against the real API (Admin, teacher first sign-in, Principal OTP and approvals, VP cover, non-teaching tasks, every More menu screen, dark mode).

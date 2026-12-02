@@ -12,10 +12,7 @@ export function schoolPath(schoolId: string, path = ''): string {
   return clean ? `${base}/${clean}` : base;
 }
 
-/**
- * Routes the API serves today (see `apps/api/src`). Add a route here only when the API has it.
- * Screens for later slices use their feature's mock service until then.
- */
+/** Routes the API serves today (apps/api). Add one here only when the API has it. */
 export const API_ROUTES = {
   login: '/v1/auth/login',
   otpRequest: '/v1/auth/otp/request',
@@ -27,9 +24,4 @@ export const API_ROUTES = {
   changePassword: '/v1/me/password',
   myVerificationRequests: '/v1/me/school-verification-requests',
   schoolDirectory: '/v1/directory/schools',
-  /** Tenant routes: call with schoolPath(schoolId, ...). */
-  school: {
-    profile: '',
-    members: 'members',
-  },
 } as const;

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brand Campus – Non-Teaching Staff</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&family=Source+Serif+4:wght@600&display=swap">
+<link rel="stylesheet" href="non-teaching-staff.css">
+<script>
+/* Non-Teaching Staff page: opens on the Non-Teaching Staff sign-in. A Non-Teaching Staff who is already signed in in this tab stays signed in;
+   if another role was signed in in this tab, this page starts again at the Non-Teaching Staff sign-in. */
+(function(){var R='staff',n=null;try{n=JSON.parse(sessionStorage.getItem('vps-nav')||'null');if(n&&n.role!==R){sessionStorage.removeItem('vps-nav');n=null}}catch(_){}
+ if(!location.hash&&!n)history.replaceState(null,'','#login/staff')})();
+</script>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script src="non-teaching-staff.js"></script>
+</body>
+</html>

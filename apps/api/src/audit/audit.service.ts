@@ -21,7 +21,27 @@ export type AuditAction =
   | 'verification.approved'
   | 'verification.rejected'
   | 'directory.school_added'
-  | 'platform.request';
+  | 'platform.request'
+  | 'account.password_changed'
+  | 'academics.year_created'
+  | 'academics.year_updated'
+  | 'academics.timings_saved'
+  | 'academics.class_created'
+  | 'academics.class_updated'
+  | 'academics.section_created'
+  | 'academics.section_updated'
+  | 'academics.subject_created'
+  | 'academics.subject_updated'
+  | 'academics.class_subjects_set'
+  | 'staff.designation_created'
+  | 'staff.designation_updated'
+  | 'staff.created'
+  | 'staff.updated'
+  | 'staff.password_reset'
+  | 'students.created'
+  | 'students.updated'
+  | 'students.enrolled'
+  | 'students.password_reset';
 
 /** A value safe to keep in audit metadata: never personal data, typed identifiers, codes or tokens. */
 type Scalar = string | number | boolean;
@@ -80,7 +100,15 @@ export class AuditService {
   }
 }
 
+const MODULE_BY_PREFIX: Record<string, AuditModule> = {
+  auth: 'auth',
+  account: 'auth',
+  directory: 'tenancy',
+  academics: 'academics',
+  staff: 'staff',
+  students: 'students',
+};
+
 function moduleOf(action: AuditAction): AuditModule {
-  const prefix = action.split('.')[0];
-  return prefix === 'auth' ? 'auth' : prefix === 'directory' ? 'tenancy' : 'platform';
+  return MODULE_BY_PREFIX[action.split('.')[0]!] ?? 'platform';
 }

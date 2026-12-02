@@ -125,6 +125,65 @@ beforeAll(async () => {
       (gen_random_uuid(), '${SCHOOL_B}', '${ADMIN_B}', 'test.event'),
       (gen_random_uuid(), NULL, '${ADMIN_A}', 'test.global_event');
   `);
+  // School setup, staff and students: one complete set of rows per school.
+  for (const [school, admin, n] of [
+    [SCHOOL_A, ADMIN_A, '9001'],
+    [SCHOOL_B, ADMIN_B, '9002'],
+  ] as const) {
+    const ids = {
+      year: crypto.randomUUID(),
+      cls: crypto.randomUUID(),
+      section: crypto.randomUUID(),
+      subject: crypto.randomUUID(),
+      designation: crypto.randomUUID(),
+      staffUser: crypto.randomUUID(),
+      teacherUser: crypto.randomUUID(),
+      teacher: crypto.randomUUID(),
+      studentUser: crypto.randomUUID(),
+      student: crypto.randomUUID(),
+    };
+    await owner.query(`
+      INSERT INTO username_sequences (school_id, kind, next_value) VALUES ('${school}', 's', 2);
+      INSERT INTO users (id, full_name, username, updated_at) VALUES
+        ('${ids.staffUser}', 'Staff ${n}', 'sch${n}nts0001', now()),
+        ('${ids.studentUser}', 'Student ${n}', 'sch${n}s0001', now());
+      INSERT INTO school_memberships (id, school_id, user_id, role, status, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.staffUser}', 'non_teaching_staff', 'active', now()),
+        (gen_random_uuid(), '${school}', '${ids.studentUser}', 'student', 'active', now());
+      INSERT INTO credential_issuances (id, school_id, user_id, kind, issued_by) VALUES
+        (gen_random_uuid(), '${school}', '${ids.studentUser}', 'initial', '${admin}');
+      INSERT INTO academic_years (id, school_id, name, starts_on, ends_on, status, updated_at) VALUES
+        ('${ids.year}', '${school}', '2026-27', '2026-04-01', '2027-03-31', 'active', now());
+      INSERT INTO school_timings (id, school_id, academic_year_id, working_days, day_start, day_end,
+          period_minutes, period_count, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.year}', '{1,2,3,4,5,6}', '08:00', '14:00', 45, 7, now());
+      INSERT INTO classes (id, school_id, name, grade, updated_at) VALUES
+        ('${ids.cls}', '${school}', 'Class 8', 8, now());
+      INSERT INTO sections (id, school_id, academic_year_id, class_id, name, updated_at) VALUES
+        ('${ids.section}', '${school}', '${ids.year}', '${ids.cls}', 'A', now());
+      INSERT INTO subjects (id, school_id, name, code, updated_at) VALUES
+        ('${ids.subject}', '${school}', 'Mathematics', 'MATH', now());
+      INSERT INTO class_subjects (id, school_id, class_id, subject_id) VALUES
+        (gen_random_uuid(), '${school}', '${ids.cls}', '${ids.subject}');
+      INSERT INTO staff_designations (id, school_id, name, updated_at) VALUES
+        ('${ids.designation}', '${school}', 'Lab assistant', now());
+      INSERT INTO staff (id, school_id, user_id, full_name, staff_type, designation_id, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.staffUser}', 'Staff ${n}', 'non_teaching',
+         '${ids.designation}', now());
+      INSERT INTO users (id, full_name, username, updated_at) VALUES
+        ('${ids.teacherUser}', 'Teacher ${n}', 'sch${n}ts0001', now());
+      INSERT INTO staff (id, school_id, user_id, full_name, staff_type, class_teacher_section_id, updated_at) VALUES
+        ('${ids.teacher}', '${school}', '${ids.teacherUser}', 'Teacher ${n}', 'teaching', '${ids.section}', now());
+      INSERT INTO staff_subjects (id, school_id, staff_id, subject_id) VALUES
+        (gen_random_uuid(), '${school}', '${ids.teacher}', '${ids.subject}');
+      INSERT INTO students (id, school_id, user_id, full_name, admission_number, updated_at) VALUES
+        ('${ids.student}', '${school}', '${ids.studentUser}', 'Student ${n}', 'ADM-1', now());
+      INSERT INTO student_enrollments (id, school_id, student_id, academic_year_id, section_id,
+          roll_number, started_on, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.student}', '${ids.year}', '${ids.section}', 1,
+         '2026-04-01', now());
+    `);
+  }
 });
 
 afterAll(async () => {

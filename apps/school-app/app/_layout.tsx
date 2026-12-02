@@ -1,77 +1,121 @@
 import React, { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Screen, StateView, ThemeProvider } from '@school-erp/ui';
+import { View } from 'react-native';
 import { queryClient, useAuthStore } from '@school-erp/mobile-core';
-import { landingRouteAfterSignIn, useSession } from '@/state/session';
+import { Button, ConfirmHost, Loading, StaffThemeProvider, T, ToastHost, useT } from '@/ui';
+import { signOut, useSession } from '@/state/session';
 
 /**
- * Route guard. Signed out -> (auth). Signed in -> change-password first if the account has a
- * temporary password, else (tabs). Signed in with no active membership (stale token, or every
- * membership revoked) -> signed out. UX only: the API checks every request on its own.
+ * Route guard (UX only; the API checks every request):
+ * signed out -> (auth) · temporary password -> change it first · principal still registering
+ * (no school yet) -> registration status · otherwise -> the signed-in app.
  */
-function RootNavigationGate() {
-  const segments = useSegments();
+function Gate() {
+  const segments = useSegments() as string[];
   const router = useRouter();
-
+  const { c } = useT();
   const isHydrating = useAuthStore((s) => s.isHydrating);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hydrateAuth = useAuthStore((s) => s.hydrateSession);
-  const logout = useAuthStore((s) => s.logout);
-  const sessionHydrated = useSession((s) => s.isHydrated);
-  const activeMembership = useSession((s) => s.activeMembership);
-  const mustChangePassword = useSession((s) => s.mustChangePassword);
+  const { isHydrated, me, memberships, mustChangePassword } = useSession();
 
   useEffect(() => {
-    void hydrateAuth();
-    void useSession.getState().hydrate();
+    void hydrateAuth().then(() => useSession.getState().hydrate());
   }, [hydrateAuth]);
 
-  useEffect(() => {
-    if (isHydrating || !sessionHydrated) return;
-    const path = segments as readonly string[];
-    const inAuthGroup = path[0] === '(auth)';
-    const onChangePassword = inAuthGroup && path[1] === 'change-password';
+  const group = segments[0];
+  const page = segments[1];
 
-    if (isAuthenticated && !activeMembership) {
-      void logout();
-      return;
-    }
+  useEffect(() => {
+    if (isHydrating || !isHydrated) return;
     if (!isAuthenticated) {
-      if (!inAuthGroup || onChangePassword) router.replace('/(auth)/splash');
+      const needsAuth =
+        group !== '(auth)' || ['change-password', 'register', 'pending'].includes(page ?? '');
+      if (needsAuth) router.replace('/(auth)/welcome');
       return;
     }
-    const landing = landingRouteAfterSignIn({ mustChangePassword });
-    if (mustChangePassword && !onChangePassword) router.replace(landing);
-    else if (!mustChangePassword && inAuthGroup) router.replace(landing);
+    if (!me) return; // signed in but /v1/me failed: the offline view below offers a retry
+    if (mustChangePassword) {
+      if (page !== 'change-password') router.replace('/(auth)/change-password');
+      return;
+    }
+    if (memberships.length === 0) {
+      if (me.phone) {
+        if (page !== 'register' && page !== 'pending') router.replace('/(auth)/pending');
+      }
+      return;
+    }
+    if (group !== '(app)') router.replace('/(app)/(tabs)/home');
   }, [
     isHydrating,
-    sessionHydrated,
+    isHydrated,
     isAuthenticated,
-    activeMembership,
+    me,
+    memberships.length,
     mustChangePassword,
-    segments,
+    group,
+    page,
     router,
-    logout,
   ]);
 
-  if (isHydrating || !sessionHydrated) {
+  if (isHydrating || !isHydrated) {
     return (
-      <Screen>
-        <StateView state="loading" title="Starting School ERP..." />
-      </Screen>
+      <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}>
+        <Loading text="Starting…" />
+      </View>
+    );
+  }
+
+  if (isAuthenticated && !me) {
+    return (
+      <View
+        style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24, gap: 12 }}
+      >
+        <T serif size={22} center>
+          Can’t reach the school server
+        </T>
+        <T tone="mut" center>
+          Check your internet connection and try again.
+        </T>
+        <Button
+          label="Try again"
+          onPress={() =>
+            void useSession
+              .getState()
+              .refresh()
+              .catch(() => undefined)
+          }
+        />
+        <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+      </View>
+    );
+  }
+
+  if (isAuthenticated && me && !mustChangePassword && memberships.length === 0 && !me.phone) {
+    return (
+      <View
+        style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24, gap: 12 }}
+      >
+        <T serif size={22} center>
+          No staff access
+        </T>
+        <T tone="mut" center>
+          This account is not an active staff member of any school. Ask your school admin.
+        </T>
+        <Button label="Sign out" onPress={() => void signOut()} />
+      </View>
     );
   }
 
   return (
     <>
-      <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="coming-soon" options={{ presentation: 'card' }} />
+        <Stack.Screen name="(app)" />
       </Stack>
+      <ToastHost />
+      <ConfirmHost />
     </>
   );
 }
@@ -79,9 +123,9 @@ function RootNavigationGate() {
 export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider initialMode="light">
-        <RootNavigationGate />
-      </ThemeProvider>
+      <StaffThemeProvider>
+        <Gate />
+      </StaffThemeProvider>
     </QueryClientProvider>
   );
 }

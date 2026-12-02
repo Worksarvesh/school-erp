@@ -6,6 +6,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from './demo-data.js';
+import { DEMO_STAFF, DEMO_STUDENTS, seedDemoSchool } from './demo-school.js';
 
 async function main(): Promise<void> {
   if (process.env.APP_ENV === 'production') {
@@ -20,6 +21,7 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   try {
     await seedDemoData(prisma, password);
+    await seedDemoSchool(prisma, password);
   } finally {
     await prisma.$disconnect();
   }
@@ -33,6 +35,12 @@ async function main(): Promise<void> {
     const roles = u.platformRole ?? u.roles.map((r) => r.role).join(', ');
     console.log(`  ${u.email.padEnd(40)} ${u.phone}  ${u.fullName} (${roles})`);
   }
+  console.log(
+    `Sunrise (SCH0001) setup: 2026–27, classes 1-10, ${DEMO_STAFF.length} staff and ` +
+      `${DEMO_STUDENTS.length} students with usernames (password = SEED_DEMO_PASSWORD):`,
+  );
+  console.log('  SCH0001A0001 Admin · SCH0001VP0001 Vice Principal · SCH0001TS0001 Teacher');
+  console.log('  SCH0001NTS0001 Non-teaching (Lab assistant) · SCH0001S0001 Student');
   console.log(
     'Principals also sign in by OTP: POST /v1/auth/otp/request, then /v1/auth/otp/verify with the ' +
       'fixed local code (OTP_FIXED_CODE, default 999999).',

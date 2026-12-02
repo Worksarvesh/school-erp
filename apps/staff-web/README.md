@@ -33,14 +33,16 @@ Demo sign-in, after `pnpm --filter api run seed`:
 - **Patches** are exact-match edits to the design's script. If a patch matches a different number of times than expected, the build stops, so a design update can't silently break the wiring. Each patch does one of two things:
   - hands an action to the bridge, falling back to the design's own code when the API is off;
   - removes a prototype-only hint, such as the fixed OTP or "any password works".
-  
+
   No patch changes layout, styles or a screen's structure.
+
 - **`src/bridge.js`** handles everything that talks to the API:
   - sign-in, sessions and token refresh;
   - loading the school's data into the design's own variables;
   - writes for students, staff, Admin and VP accounts, passwords, deactivation and removal.
-  
+
   The design keeps its own validation, loading states and screens. API errors appear in the design's error slots and toasts.
+
 - **Sessions:** in a browser, the session lasts for the tab. In the phone app the session survives closing the app. The page sends `{refresh token, role}` to the app, which keeps it in secure storage and restores it before the page loads.
 
 ## Proof (side by side with the design)

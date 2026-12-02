@@ -7,7 +7,11 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const proofMode = process.argv.includes('--proof');
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', proofMode ? 'dist-proof' : 'dist');
+const root = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  proofMode ? 'dist-proof' : 'dist',
+);
 const port = Number(process.env.PORT ?? (proofMode ? 5181 : 5180));
 // Each role's direct link opens that role's sign-in in the one-page app.
 const ROLE_LINKS = {
@@ -33,7 +37,14 @@ function proxy(req, res) {
   delete headers.origin;
   delete headers.referer;
   const up = request(
-    { protocol: api.protocol, hostname: api.hostname, port: api.port, method: req.method, path: req.url, headers },
+    {
+      protocol: api.protocol,
+      hostname: api.hostname,
+      port: api.port,
+      method: req.method,
+      path: req.url,
+      headers,
+    },
     (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
@@ -41,7 +52,11 @@ function proxy(req, res) {
   );
   up.on('error', () => {
     res.writeHead(502, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ error: { code: 'api_unreachable', message: 'The server can’t be reached. Try again.' } }));
+    res.end(
+      JSON.stringify({
+        error: { code: 'api_unreachable', message: 'The server can’t be reached. Try again.' },
+      }),
+    );
   });
   req.pipe(up);
 }
@@ -60,9 +75,14 @@ createServer((req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' });
     return res.end('Not found');
   }
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+  res.writeHead(200, {
+    'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'cache-control': 'no-store',
+  });
   createReadStream(file).pipe(res);
 }).listen(port, () => {
   console.log(`Staff web app: http://localhost:${port}/  (API ${api.origin})`);
-  console.log('Role sign-in links: /principal, /vice-principal, /admin, /teaching-staff, /non-teaching-staff');
+  console.log(
+    'Role sign-in links: /principal, /vice-principal, /admin, /teaching-staff, /non-teaching-staff',
+  );
 });

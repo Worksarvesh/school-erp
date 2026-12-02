@@ -1,12 +1,22 @@
 // Local server for the staff web app: serves dist/ and forwards /v1/* to the API, so the browser
-// talks to one origin (no CORS). PORT (default 5180) and API_URL (default http://localhost:3000).
+// talks to one origin (no CORS). PORT (default 5180), API_URL (default http://localhost:3000),
+// --proof serves dist-proof (the API-off build and the original design) on 5181.
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
-const port = Number(process.env.PORT ?? 5180);
+const proofMode = process.argv.includes('--proof');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', proofMode ? 'dist-proof' : 'dist');
+const port = Number(process.env.PORT ?? (proofMode ? 5181 : 5180));
+// Each role's direct link opens that role's sign-in in the one-page app.
+const ROLE_LINKS = {
+  '/principal': '/#p-phone',
+  '/vice-principal': '/#login/vp',
+  '/admin': '/#login/admin',
+  '/teaching-staff': '/#login/teacher',
+  '/non-teaching-staff': '/#login/staff',
+};
 const api = new URL(process.env.API_URL ?? 'http://localhost:3000');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -39,11 +49,13 @@ function proxy(req, res) {
 createServer((req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   if (url.pathname.startsWith('/v1/') || url.pathname === '/v1') return proxy(req, res);
-  if (url.pathname === '/') {
-    res.writeHead(302, { location: '/principal/principal.html#welcome' });
+  const link = ROLE_LINKS[url.pathname.replace(/\/$/, '')];
+  if (link) {
+    res.writeHead(302, { location: link });
     return res.end();
   }
-  const file = normalize(join(root, decodeURIComponent(url.pathname)));
+  const path = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+  const file = normalize(join(root, path));
   if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404, { 'content-type': 'text/plain' });
     return res.end('Not found');
@@ -52,6 +64,5 @@ createServer((req, res) => {
   createReadStream(file).pipe(res);
 }).listen(port, () => {
   console.log(`Staff web app: http://localhost:${port}/  (API ${api.origin})`);
-  console.log('Role pages: /principal/principal.html, /vice-principal/vice-principal.html, /admin/admin.html,');
-  console.log('            /teaching-staff/teaching-staff.html, /non-teaching-staff/non-teaching-staff.html');
+  console.log('Role sign-in links: /principal, /vice-principal, /admin, /teaching-staff, /non-teaching-staff');
 });

@@ -1,23 +1,26 @@
-// Changes applied to the prototype script at build time (see scripts/build.mjs).
+// Changes applied to the approved design's script at build time (see scripts/build.mjs).
 // Rule: wiring only. No patch changes layout, styles or a screen's design. Each one either hands an
-// action to the API bridge (BR, src/bridge.js), or removes a hint that only made sense in the
+// action to the API bridge (BR, src/bridge.js) or removes a hint that only made sense in the
 // clickable prototype ("Prototype: use 123456", "simulate approval"), because it is false in the
-// real app. `count` is how many times `find` must appear (default 1); the build fails otherwise.
-// The script holds two merged apps: part 1 (Admin, Teaching, Non-teaching) in global scope, and
+// real app. Wherever a patch replaces design code, the design's own code still runs when BR.live is
+// false (the API-off proof build), so that build behaves exactly like design/school-app-v2.html.
+// `count` is how many times `find` must appear (default 1); the build fails otherwise.
+// The design holds two merged apps: part 1 (Admin, Teaching, Non-teaching) in global scope, and
 // part 2 (Principal, Vice Principal, sign-in) inside a closure. Part 1 also keeps an unused copy
 // of the sign-in code, which is why some patches match twice.
 
 export const JS_PATCHES = [
-  // ---------- start-up: draw the first screen only after the signed-in user's data is loaded
+  // ---------- start-up: with the API, the first screen is drawn after the user's data is loaded
   {
     name: 'part 1: no early first render',
     find: "try{render()}catch(e){S.stack=[];S.tab='home';S.seg={};render()}",
-    replace: '/* staff-web: the first render happens in BR.boot, after data is loaded */',
+    replace: "if(!BR.live){try{render()}catch(e){S.stack=[];S.tab='home';S.seg={};render()}}",
   },
   {
     name: 'part 1: admin school mode comes from the API',
     find: "{var amd=null;try{amd=localStorage.getItem('vps-adm-mode')}catch(_){}if(S.role==='admin')admMode(amd==='new')}",
-    replace: '',
+    replace:
+      "if(!BR.live){var amd=null;try{amd=localStorage.getItem('vps-adm-mode')}catch(_){}if(S.role==='admin')admMode(amd==='new')}",
   },
   {
     name: 'admMode: the school is the one loaded from the API',
@@ -48,7 +51,7 @@ export const JS_PATCHES = [
     name: 'username sign-in goes to the API',
     find: "setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}break;",
     replace:
-      "BR.signIn(A.role,A.user,pw).then(function(){A.busy=false;aEnter(A.role)},function(m){A.busy=false;A.err={login:m};renderAuth()});return}break;",
+      "if(!BR.live){setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}BR.signIn(A.role,A.user,pw).then(function(){A.busy=false;aEnter(A.role)},function(m){A.busy=false;A.err={login:m};renderAuth()});return}break;",
   },
   {
     // School usernames are SCH + 4 digits + role code (S, A, VP, TS, NTS) + 4 digits.
@@ -60,32 +63,33 @@ export const JS_PATCHES = [
   {
     name: 'username examples in the real format',
     find: "var A_DEMO={vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
-    replace: "var A_DEMO={vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'};",
+    replace:
+      "var A_DEMO=BR.live?{vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'}:{vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
     count: 2,
   },
   {
     name: 'principal OTP request goes to the API',
     find: "renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}break;",
     replace:
-      "A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(){A.busy=false;ago('p-otp');toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;",
+      "if(!BR.live){renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(){A.busy=false;ago('p-otp');toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;",
     count: 2,
   },
   {
     name: 'principal OTP check goes to the API',
     find: "setTimeout(function(){A.busy=false;if(A.otp!==A_OTP){A.err={otp:'That code is incorrect. Check the SMS and try again.'};A.otp='';renderAuth()}else aPrincipalLogin()},800);return}break;",
     replace:
-      "BR.otpVerify(A.phone,A.otp).then(function(r){A.busy=false;aPrincipalLogin(r)},function(m){A.busy=false;A.err={otp:m};A.otp='';renderAuth()});return}break;",
+      "if(!BR.live){setTimeout(function(){A.busy=false;if(A.otp!==A_OTP){A.err={otp:'That code is incorrect. Check the SMS and try again.'};A.otp='';renderAuth()}else aPrincipalLogin()},800);return}BR.otpVerify(A.phone,A.otp).then(function(r){A.busy=false;aPrincipalLogin(r)},function(m){A.busy=false;A.err={otp:m};A.otp='';renderAuth()});return}break;",
   },
   {
     name: 'after OTP: the account state comes from the API',
     find: "function aPrincipalLogin(){var rec=aPrincipals()[A.phone];A.otp='';",
-    replace: "function aPrincipalLogin(rr){var rec=rr;A.otp='';",
+    replace: "function aPrincipalLogin(rr){var rec=BR.live?rr:aPrincipals()[A.phone];A.otp='';",
   },
   {
     name: 'school search by location uses the school directory',
     find: "if(!Object.keys(E).length){A.school=null;A.schq='';return ago('p-school')}break;",
     replace:
-      "if(!Object.keys(E).length){A.school=null;A.schq='';A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;toast(m);renderAuth()});return}break;",
+      "if(!Object.keys(E).length){A.school=null;A.schq='';if(!BR.live)return ago('p-school');A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;toast(m);renderAuth()});return}break;",
     count: 2,
   },
   {
@@ -97,16 +101,16 @@ export const JS_PATCHES = [
     name: 'registration is submitted as a verification request',
     find: "function aSubmit(){renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')})}",
     replace:
-      "function aSubmit(){A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;toast(m);renderAuth()})}",
+      "function aSubmit(){if(!BR.live)return renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')});A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;toast(m);renderAuth()})}",
   },
   {
     name: 'first-run Add Admin / Add Vice Principal creates real accounts',
     find: 'renderAuthBusy(600,function(){aMakeCred(m);renderAuth()});return}break;',
     replace:
-      "A.busy=true;renderAuth(true);BR.addLeader(m.role,A[nk],A[gk]).then(function(c){A.busy=false;A['cred_'+m.role]={name:A[nk],gender:A[gk],user:c.u,pw:c.p};renderAuth()},function(msg){A.busy=false;toast(msg);renderAuth()});return}break;",
+      "if(!BR.live){renderAuthBusy(600,function(){aMakeCred(m);renderAuth()});return}A.busy=true;renderAuth(true);BR.addLeader(m.role,A[nk],A[gk]).then(function(c){A.busy=false;A['cred_'+m.role]={name:A[nk],gender:A[gk],user:c.u,pw:c.p};renderAuth()},function(msg){A.busy=false;toast(msg);renderAuth()});return}break;",
   },
 
-  // ---------- prototype-only hints that are false in the real app
+  // ---------- prototype-only hints that are false in the real app (removed in every build)
   {
     name: 'remove hint: any password works',
     find: "+'<div class=\"flag info\">'+ic('info','s')+'<div>Prototype: username <b>'+A_DEMO[r]+'</b> with any password of 6 or more characters.</div></div>'",
@@ -135,6 +139,7 @@ export const JS_PATCHES = [
     replace: '',
   },
 
+  // ---------- values the API does not have are not invented
   {
     // Stored passwords are hashed: the field shows the password only when this session issued it
     // (just added or reset). Empty means "unchanged"; typing a new one resets it on save.
@@ -142,15 +147,12 @@ export const JS_PATCHES = [
     find: 'function pwOf(x){return x.pw||(x.pw=admPass())}',
     replace: "function pwOf(x){if(BR.live)return x.pw||'';return x.pw||(x.pw=admPass())}",
   },
-
   {
     // The server issues the username when the account is created (shown on the next screen).
     name: 'add Admin / Vice Principal: no invented username preview',
     find: "'Username':'<span class=\"cred\">'+admUser(rl)+'</span><small>Generated automatically</small>",
     replace: "'Username':'<span class=\"cred\">'+(BR.live?'—':admUser(rl))+'</span><small>Generated automatically</small>",
   },
-
-  // ---------- values the API does not have yet are shown as a dash, not invented
   {
     name: 'student attendance % (no attendance records yet)',
     find: "x.att+'%",

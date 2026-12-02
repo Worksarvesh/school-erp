@@ -15,11 +15,18 @@
   var DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var DAY3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  /* ---------- session (this browser tab only) ---------- */
+  /* ---------- session ----------
+     In a browser the session lasts for this tab. In the phone app (apps/school-app, a WebView of
+     this page) the app keeps {refresh token, role} in the phone's secure storage and puts it back
+     into this tab before the page loads, so the user stays signed in after the app is closed. */
   var sess = null;
   try { sess = JSON.parse(sessionStorage.getItem(SK) || 'null'); } catch (_) { sess = null; }
+  var NATIVE = window.ReactNativeWebView;
   function saveSess() {
     try { if (sess) sessionStorage.setItem(SK, JSON.stringify(sess)); else sessionStorage.removeItem(SK); } catch (_) {}
+    if (NATIVE) {
+      try { NATIVE.postMessage(JSON.stringify({ type: 'session', value: sess && sess.rt && sess.role ? { rt: sess.rt, role: sess.role } : null })); } catch (_) {}
+    }
   }
 
   /* ---------- HTTP ---------- */
@@ -105,6 +112,10 @@
   /* ---------- sign-in ---------- */
   function startSession(t, roleKey) {
     sess = { at: t.accessToken, rt: t.refreshToken };
+    return loadMe(roleKey).then(function () { return BR.hydrate(); });
+  }
+  /* Who is signed in, and in which school with which permissions. */
+  function loadMe(roleKey) {
     return http('GET', '/me').then(function (me) {
       var want = ROLE_KEY[roleKey], m = (me.schools || []).filter(function (s) { return (s.roles || []).indexOf(want) > -1; })[0];
       if (!m) {
@@ -115,11 +126,10 @@
       sess.role = roleKey; sess.school = m.schoolId; sess.perms = m.permissions || []; sess.roles = me.schools.filter(function (s) { return s.schoolId === m.schoolId; })[0].roles;
       sess.me = { id: me.id, name: me.fullName, username: me.username, phone: me.phone };
       saveSess();
-      return BR.hydrate();
     });
   }
   BR.signIn = function (roleKey, user, pw) {
-    return http('POST', '/auth/login', { identifier: String(user).trim(), password: pw, deviceName: 'Brand Campus web' }, { anon: true })
+    return http('POST', '/auth/login', { identifier: String(user).trim(), password: pw, deviceName: NATIVE ? 'Brand Campus app' : 'Brand Campus web' }, { anon: true })
       .then(function (t) { return startSession(t, roleKey); })
       .catch(function (e) {
         if (e.status === 401 || e.code === 'invalid_credentials') throw 'Username or password is incorrect.';
@@ -132,7 +142,7 @@
   /* Returns what the sign-in screens need: {status:'verified'} (school is live), a pending/rejected
      registration, or null (new number: start registration). */
   BR.otpVerify = function (phone, code) {
-    return http('POST', '/auth/otp/verify', { phone: '+91' + phone, code: code, deviceName: 'Brand Campus web' }, { anon: true })
+    return http('POST', '/auth/otp/verify', { phone: '+91' + phone, code: code, deviceName: NATIVE ? 'Brand Campus app' : 'Brand Campus web' }, { anon: true })
       .catch(function (e) { throw e.status === 429 ? msg(e) : 'That code is incorrect. Check the SMS and try again.'; })
       .then(function (t) {
         sess = { at: t.accessToken, rt: t.refreshToken }; saveSess();
@@ -193,15 +203,23 @@
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     var first = function () { try { render(); } catch (e) { S.stack = []; S.tab = 'home'; S.seg = {}; render(); } };
-    if (!S.role) { if (sess && sess.role) BR.signOut(); return first(); }
+    if (!S.role && sess && sess.role && sess.rt && ROLE_KEY[sess.role]) {
+      /* Signed in but the page's own place was lost (the app was closed): open the role's home. */
+      S.role = sess.role; S.tab = 'home'; S.stack = []; S.seg = {};
+    }
+    if (!S.role) return first();
     if (!sess || sess.role !== S.role) { S.role = null; S.stack = []; sess = null; saveSess(); history.replaceState(null, '', '#role'); return first(); }
     var app = document.getElementById('app');
     app.style.visibility = 'hidden';
-    BR.hydrate().then(function () {
+    (sess.me ? Promise.resolve() : loadMe(sess.role)).then(function () { return BR.hydrate(); }).then(function () {
       if (S.role === 'admin') admMode(false);
       app.style.visibility = ''; first();
-    }, function () {
-      app.style.visibility = ''; S.role = null; S.stack = []; sess = null; saveSess(); history.replaceState(null, '', '#role'); first();
+    }, function (e) {
+      /* The server refused the session: sign in again. No connection: keep the saved session for
+         the next try, and show the sign-in screens meanwhile. */
+      app.style.visibility = ''; S.role = null; S.stack = [];
+      if (e && e.status) { sess = null; saveSess(); } else { say(msg(e)); }
+      history.replaceState(null, '', '#role'); first();
     });
   };
   /* Admin: there is one school, the one loaded from the API; setup is pending until it has classes. */

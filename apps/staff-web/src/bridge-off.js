@@ -5,17 +5,9 @@
   'use strict';
   window.BR = {
     live: false,
-    act1: function () {
-      return false;
-    },
-    act2: function () {
-      return false;
-    },
-    boot: function (render) {
-      render();
-    },
-    pct: function (v) {
-      return v + '%';
-    },
+    act1: function () { return false; },
+    act2: function () { return false; },
+    boot: function (render) { render(); },
+    pct: function (v) { return v + '%'; },
   };
 })();

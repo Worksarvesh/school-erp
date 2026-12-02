@@ -15,29 +15,15 @@ export async function launch({ profile, width, height, port, init }) {
   const chrome = CANDIDATES.find((p) => existsSync(p));
   if (!chrome) throw new Error('Chrome not found; set CHROME_PATH');
   mkdirSync(profile, { recursive: true });
-  const proc = spawn(
-    chrome,
-    [
-      '--headless=new',
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${profile}`,
-      `--window-size=${width},${height}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--hide-scrollbars',
-      '--font-render-hinting=none',
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  );
+  const proc = spawn(chrome, [
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check',
+    '--hide-scrollbars', '--font-render-hinting=none', 'about:blank',
+  ], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 75 && !target; i++) {
     await sleep(200);
-    try {
-      target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(
-        (t) => t.type === 'page',
-      );
-    } catch {}
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
   }
   if (!target) throw new Error('Chrome did not start');
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -48,62 +34,37 @@ export async function launch({ profile, width, height, port, init }) {
   let loaded = null;
   ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) {
-      pending.get(m.id)(m);
-      pending.delete(m.id);
-    } else if (m.method === 'Runtime.exceptionThrown')
-      errors.push(
-        m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text,
-      );
-    else if (m.method === 'Page.loadEventFired' && loaded) {
-      loaded();
-      loaded = null;
-    }
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    else if (m.method === 'Page.loadEventFired' && loaded) { loaded(); loaded = null; }
   });
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      const n = ++id;
-      pending.set(n, (m) =>
-        m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result),
-      );
-      ws.send(JSON.stringify({ id: n, method, params }));
-    });
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const n = ++id;
+    pending.set(n, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
   await send('Page.enable');
   await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 1,
-    mobile: true,
-  });
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
   if (init) await send('Page.addScriptToEvaluateOnNewDocument', { source: init });
 
   const api = {
     errors,
     async go(url) {
-      const done = new Promise((r) => {
-        loaded = r;
-      });
+      const done = new Promise((r) => { loaded = r; });
       await send('Page.navigate', { url });
       await Promise.race([done, sleep(15000)]);
     },
     async eval(expr) {
-      const r = await send('Runtime.evaluate', {
-        expression: expr,
-        returnByValue: true,
-        awaitPromise: true,
-      });
-      if (r.exceptionDetails)
-        throw new Error(r.exceptionDetails.exception?.description ?? 'eval failed');
+      const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'eval failed');
       return r.result.value;
     },
     async shot() {
       return (await send('Page.captureScreenshot', { format: 'png' })).data;
     },
     async close() {
-      try {
-        await send('Browser.close');
-      } catch {}
+      try { await send('Browser.close'); } catch {}
       proc.kill();
     },
   };

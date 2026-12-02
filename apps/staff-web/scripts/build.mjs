@@ -8,15 +8,7 @@
 //   dist/        the app (index.html + bridge.js), served by scripts/serve.mjs
 //   dist-proof/  the same page with the API switched off (src/bridge-off.js), plus original.html
 //                (the design file, byte for byte), for the side-by-side screenshot proof
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JS_PATCHES } from '../src/patches.mjs';
@@ -33,9 +25,7 @@ function applyPatches(src) {
     const n = count(page, p.find);
     const want = p.count ?? 1;
     if (n !== want) {
-      throw new Error(
-        `school-app-v2.html: patch "${p.name}" expects ${want} match(es), found ${n}`,
-      );
+      throw new Error(`school-app-v2.html: patch "${p.name}" expects ${want} match(es), found ${n}`);
     }
     page = page.split(p.find).join(p.replace);
   }
@@ -44,9 +34,7 @@ function applyPatches(src) {
 
 // Empty a folder but keep it: on Windows a folder that a shell or the server has open can't be removed.
 function clean(dir) {
-  if (existsSync(dir))
-    for (const f of readdirSync(dir))
-      rmSync(join(dir, f), { recursive: true, force: true, maxRetries: 3 });
+  if (existsSync(dir)) for (const f of readdirSync(dir)) rmSync(join(dir, f), { recursive: true, force: true, maxRetries: 3 });
   mkdirSync(dir, { recursive: true });
 }
 
@@ -72,6 +60,4 @@ writeFileSync(join(proof, 'index.html'), page);
 copyFileSync(join(app, 'src/bridge-off.js'), join(proof, 'bridge.js'));
 writeFileSync(join(proof, 'original.html'), original);
 
-console.log(
-  `Built the staff web app from design/school-app-v2.html (${JS_PATCHES.length} patches): dist/ and dist-proof/.`,
-);
+console.log(`Built the staff web app from design/school-app-v2.html (${JS_PATCHES.length} patches): dist/ and dist-proof/.`);

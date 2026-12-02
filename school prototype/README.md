@@ -2,13 +2,13 @@
 
 Each role has its own folder with an `.html`, `.css` and `.js` file. Open the `.html` file in a browser and it starts at that role's sign-in.
 
-| Folder                | Opens on                          | Prototype sign-in                                                                           |
-| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------- |
-| `principal/`          | Principal sign-in (mobile number) | Mobile `9876543210`, OTP `123456`                                                           |
-| `vice-principal/`     | Vice Principal sign-in            | `sch0001vp101001`                                                                           |
-| `admin/`              | Admin sign-in                     | `sch0001a0111` for the existing school, `sch0001a0112` for a new school set up from scratch |
-| `teaching-staff/`     | Teaching Staff sign-in            | `sch0001t0201`                                                                              |
-| `non-teaching-staff/` | Non-Teaching Staff sign-in        | `sch0001s0301`                                                                              |
+| Folder | Opens on | Prototype sign-in |
+|---|---|---|
+| `principal/` | Principal sign-in (mobile number) | Mobile `9876543210`, OTP `123456` |
+| `vice-principal/` | Vice Principal sign-in | `sch0001vp101001` |
+| `admin/` | Admin sign-in | `sch0001a0111` for the existing school, `sch0001a0112` for a new school set up from scratch |
+| `teaching-staff/` | Teaching Staff sign-in | `sch0001t0201` |
+| `non-teaching-staff/` | Non-Teaching Staff sign-in | `sch0001s0301` |
 
 Usernames take any password of 6 or more characters.
 

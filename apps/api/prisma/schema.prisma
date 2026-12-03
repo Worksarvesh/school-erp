@@ -365,6 +365,29 @@ model RolePermission {
   @@map("role_permissions")
 }
 
+/// National UDISE school directory (~14.9 lakh rows). Global read-only reference data, no school_id.
+/// Loaded out of band with \copy as the owner role; the app role may only SELECT (policy in the migration).
+model SchoolDirectory {
+  udiseCode  String  @id @map("udise_code")
+  name       String?
+  stateCode  Int?    @map("state_code") @db.SmallInt
+  state      String?
+  district   String?
+  block      String?
+  pincode    Int?
+  category   String?
+  management String?
+  classFrom  Int?    @map("class_from") @db.SmallInt
+  classTo    Int?    @map("class_to") @db.SmallInt
+  board      String?
+
+  @@index([stateCode, district])
+  @@index([pincode], where: raw("pincode IS NOT NULL"))
+  // Opclass is extensions.gin_trgm_ops (see the migration); Prisma introspects it unqualified.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("school_directory")
+}
+
 // -------------------------------------------------------------------------------------------------
 // Slice 3 (part): school-issued accounts, school setup, staff, students.
 // Every tenant table has school_id; children point at parents through composite (school_id, id)

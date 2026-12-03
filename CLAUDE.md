@@ -19,7 +19,7 @@ Update this marker when a step starts or finishes.
 ## Tests (apps/api)
 
 - `*.spec.ts`: unit tests (`pnpm --filter api run test`).
-- `*.int-spec.ts`: integration tests against the local Docker database, `school_erp_test` only (`pnpm --filter api run test:int`). The test database is migrated automatically first. CI runs them in the `db-test` job against the same Docker Compose database.
+- `*.int-spec.ts`: integration tests against the local Docker database, `school_erp_test` only (`pnpm --filter api run test:int`). They connect only through `TEST_DATABASE_URL` / `TEST_MIGRATION_DATABASE_URL` (`test/support/test-db-url.ts`), never `DATABASE_URL`, and refuse to start on a Supabase host or any other database. Never weaken that check. The test database is migrated automatically first. CI runs them in the `db-test` job against the same Docker Compose database.
 - Schema changes: edit `prisma/schema.prisma`, then `pnpm --filter api exec prisma migrate dev --create-only --name <name>`, append any RLS SQL, then `pnpm --filter api run db:migrate` and `pnpm --filter api run db:generate` (Prisma 7 does not regenerate the client on migrate).
 - Migrations grant and revoke on the roles `school_erp_app` and `school_erp_auth_lookup` by name; every environment must use those names (the Docker init script creates them).
 - If `prisma migrate dev` stops with "non-interactive", generate the SQL with `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script -o prisma/migrations/<timestamp>_<name>/migration.sql`, then `prisma migrate deploy`.

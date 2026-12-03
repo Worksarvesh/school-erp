@@ -1,18 +1,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
+import { testDbUrl } from './test-db-url.js';
 
-const TEST_DB = 'school_erp_test';
-
-/** Same server and role as `envName`, but always the test database, never the dev one. */
-export function testDbUrl(envName: 'DATABASE_URL' | 'MIGRATION_DATABASE_URL'): string {
-  const value = process.env[envName];
-  if (!value) {
-    throw new Error(`${envName} is not set. See docs/local-setup.md.`);
-  }
-  const url = new URL(value);
-  url.pathname = `/${TEST_DB}`;
-  return url.toString();
-}
+export { testDbUrl };
 
 /**
  * Clears tenant data between test files. Leaves `permissions` and `role_permissions` alone:

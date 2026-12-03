@@ -572,13 +572,13 @@ describe('mandatory password change at first sign-in', () => {
       const auth = `Bearer ${first.body.accessToken as string}`;
 
       // School data, other /me routes and the directory: all refused until the change.
-      for (const blocked of [
-        as(auth).get(a('')),
-        as(auth).get(a('/staff-directory')),
-        as(auth).get('/v1/me/sessions'),
-        as(auth).get('/v1/directory/schools?q=school'),
+      for (const path of [
+        a(''),
+        a('/staff-directory'),
+        '/v1/me/sessions',
+        '/v1/directory/schools?q=school',
       ]) {
-        const refused = await blocked.expect(403);
+        const refused = await as(auth).get(path).expect(403);
         expect(refused.body.error.code).toBe('password_change_required');
       }
       // Still allowed: read itself, and set the password.

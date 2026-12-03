@@ -1,0 +1,562 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service.js';
+import { dbCall } from '../common/db-errors.js';
+import { fromDbDate, fromDbTime, toDbDate, toDbTime } from '../common/dates.js';
+import { ApiException } from '../common/errors.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { withSchoolContext } from '../database/school-context.js';
+import type { TenantContext } from '../tenancy/tenant-request.js';
+import type {
+  BulkSetupClassesDto,
+  CreateAcademicYearDto,
+  CreateClassDto,
+  CreateSectionDto,
+  CreateSubjectDto,
+  ListSectionsQuery,
+  SaveTimingsDto,
+  UpdateAcademicYearDto,
+  UpdateClassDto,
+  UpdateSectionDto,
+  UpdateSubjectDto,
+} from './academics.dto.js';
+
+const notFound = (what: string) =>
+  new ApiException(HttpStatus.NOT_FOUND, 'not_found', `${what} not found`);
+
+const YEAR_SELECT = {
+  id: true,
+  name: true,
+  startsOn: true,
+  endsOn: true,
+  status: true,
+  createdAt: true,
+} as const;
+
+type YearRow = { startsOn: Date; endsOn: Date } & Record<string, unknown>;
+const year = <T extends YearRow>(y: T) => ({
+  ...y,
+  startsOn: fromDbDate(y.startsOn),
+  endsOn: fromDbDate(y.endsOn),
+});
+
+/**
+ * Academic setup: years, timings, classes, sections, subjects and class subjects. Owns those
+ * tables. Lists here are small and bounded (at most a few dozen rows per school), so they are
+ * returned whole, not paginated.
+ */
+@Injectable()
+export class AcademicsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private run<T>(tenant: TenantContext, fn: Parameters<typeof withSchoolContext<T>>[2]) {
+    return withSchoolContext(this.prisma, tenant.schoolId, fn);
+  }
+
+  private record(
+    tenant: TenantContext,
+    action: Parameters<AuditService['record']>[0]['action'],
+    targetType: string,
+    targetId: string,
+    newValue?: Record<string, string | number | boolean | null>,
+  ) {
+    return this.audit.record({
+      action,
+      schoolId: tenant.schoolId,
+      actorUserId: tenant.userId,
+      targetType,
+      targetId,
+      newValue,
+    });
+  }
+
+  // Academic years ----------------------------------------------------------------------------------
+
+  async listYears(tenant: TenantContext) {
+    const rows = await this.run(tenant, (tx) =>
+      tx.academicYear.findMany({ orderBy: { startsOn: 'desc' }, select: YEAR_SELECT }),
+    );
+    return { items: rows.map(year) };
+  }
+
+  async createYear(tenant: TenantContext, dto: CreateAcademicYearDto) {
+    assertRange(dto.startsOn, dto.endsOn);
+    const created = await dbCall(
+      () =>
+        this.run(tenant, async (tx) => {
+          if (dto.status === 'active') {
+            await tx.academicYear.updateMany({
+              where: { status: 'active' },
+              data: { status: 'closed' },
+            });
+          }
+          return tx.academicYear.create({
+            data: {
+              schoolId: tenant.schoolId,
+              name: dto.name.trim(),
+              startsOn: toDbDate(dto.startsOn),
+              endsOn: toDbDate(dto.endsOn),
+              status: dto.status ?? 'planned',
+              createdBy: tenant.userId,
+            },
+            select: YEAR_SELECT,
+          });
+        }),
+      { conflict: 'An academic year with this name already exists' },
+    );
+    await this.record(tenant, 'academics.year_created', 'academic_year', created.id, {
+      status: created.status,
+    });
+    return year(created);
+  }
+
+  async updateYear(tenant: TenantContext, yearId: string, dto: UpdateAcademicYearDto) {
+    const updated = await dbCall(
+      () =>
+        this.run(tenant, async (tx) => {
+          const current = await tx.academicYear.findUnique({
+            where: { id: yearId },
+            select: { startsOn: true, endsOn: true },
+          });
+          if (!current) {
+            throw notFound('Academic year');
+          }
+          assertRange(
+            dto.startsOn ?? fromDbDate(current.startsOn),
+            dto.endsOn ?? fromDbDate(current.endsOn),
+          );
+          if (dto.status === 'active') {
+            await tx.academicYear.updateMany({
+              where: { status: 'active', id: { not: yearId } },
+              data: { status: 'closed' },
+            });
+          }
+          return tx.academicYear.update({
+            where: { id: yearId },
+            data: {
+              name: dto.name?.trim(),
+              startsOn: dto.startsOn ? toDbDate(dto.startsOn) : undefined,
+              endsOn: dto.endsOn ? toDbDate(dto.endsOn) : undefined,
+              status: dto.status,
+            },
+            select: YEAR_SELECT,
+          });
+        }),
+      { conflict: 'An academic year with this name already exists' },
+    );
+    await this.record(tenant, 'academics.year_updated', 'academic_year', yearId, {
+      status: updated.status,
+    });
+    return year(updated);
+  }
+
+  // Timings -----------------------------------------------------------------------------------------
+
+  async getTimings(tenant: TenantContext, academicYearId: string) {
+    const row = await this.run(tenant, (tx) =>
+      tx.schoolTiming.findUnique({
+        where: { schoolId_academicYearId: { schoolId: tenant.schoolId, academicYearId } },
+      }),
+    );
+    if (!row) {
+      throw notFound('Timings');
+    }
+    return timing(row);
+  }
+
+  async saveTimings(tenant: TenantContext, academicYearId: string, dto: SaveTimingsDto) {
+    const start = minutes(dto.dayStart);
+    if (start + dto.periodMinutes * dto.periodCount > minutes(dto.dayEnd)) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        'periods_do_not_fit',
+        'The periods do not fit between the start and end of the day',
+      );
+    }
+    const data = {
+      workingDays: [...dto.workingDays].sort((a, b) => a - b),
+      dayStart: toDbTime(dto.dayStart),
+      dayEnd: toDbTime(dto.dayEnd),
+      periodMinutes: dto.periodMinutes,
+      periodCount: dto.periodCount,
+      updatedBy: tenant.userId,
+    };
+    const row = await dbCall(() =>
+      this.run(tenant, async (tx) => {
+        const exists = await tx.academicYear.count({ where: { id: academicYearId } });
+        if (!exists) {
+          throw notFound('Academic year');
+        }
+        return tx.schoolTiming.upsert({
+          where: { schoolId_academicYearId: { schoolId: tenant.schoolId, academicYearId } },
+          create: { schoolId: tenant.schoolId, academicYearId, createdBy: tenant.userId, ...data },
+          update: data,
+        });
+      }),
+    );
+    await this.record(tenant, 'academics.timings_saved', 'school_timing', row.id, {
+      periodCount: row.periodCount,
+      periodMinutes: row.periodMinutes,
+    });
+    return timing(row);
+  }
+
+  // Classes -----------------------------------------------------------------------------------------
+
+  async listClasses(tenant: TenantContext) {
+    const rows = await this.run(tenant, (tx) =>
+      tx.class.findMany({
+        orderBy: [{ grade: 'asc' }, { displayOrder: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          grade: true,
+          displayOrder: true,
+          status: true,
+          _count: { select: { subjects: true } },
+        },
+      }),
+    );
+    return {
+      items: rows.map(({ _count, ...c }) => ({ ...c, subjectCount: _count.subjects })),
+    };
+  }
+
+  async createClass(tenant: TenantContext, dto: CreateClassDto) {
+    const created = await dbCall(
+      () =>
+        this.run(tenant, (tx) =>
+          tx.class.create({
+            data: {
+              schoolId: tenant.schoolId,
+              name: dto.name.trim(),
+              grade: dto.grade,
+              displayOrder: dto.displayOrder ?? dto.grade,
+              createdBy: tenant.userId,
+            },
+            select: { id: true, name: true, grade: true, displayOrder: true, status: true },
+          }),
+        ),
+      { conflict: 'A class with this name already exists' },
+    );
+    await this.record(tenant, 'academics.class_created', 'class', created.id, {
+      grade: created.grade,
+    });
+    return created;
+  }
+
+  async updateClass(tenant: TenantContext, classId: string, dto: UpdateClassDto) {
+    const updated = await dbCall(
+      () =>
+        this.run(tenant, (tx) =>
+          tx.class.update({
+            where: { id: classId },
+            data: { name: dto.name?.trim(), displayOrder: dto.displayOrder, status: dto.status },
+            select: { id: true, name: true, grade: true, displayOrder: true, status: true },
+          }),
+        ),
+      { conflict: 'A class with this name already exists' },
+    );
+    await this.record(tenant, 'academics.class_updated', 'class', classId, {
+      status: updated.status,
+    });
+    return updated;
+  }
+
+  /** Setup wizard: creates the classes that do not exist yet, then their sections for the year. */
+  async bulkSetup(tenant: TenantContext, dto: BulkSetupClassesDto) {
+    const result = await dbCall(() =>
+      this.run(tenant, async (tx) => {
+        const yearExists = await tx.academicYear.count({ where: { id: dto.academicYearId } });
+        if (!yearExists) {
+          throw notFound('Academic year');
+        }
+        let classesCreated = 0;
+        let sectionsCreated = 0;
+        for (const item of dto.classes) {
+          const name = item.name.trim();
+          let cls = await tx.class.findFirst({ where: { name }, select: { id: true } });
+          if (!cls) {
+            cls = await tx.class.create({
+              data: {
+                schoolId: tenant.schoolId,
+                name,
+                grade: item.grade,
+                displayOrder: item.grade,
+                createdBy: tenant.userId,
+              },
+              select: { id: true },
+            });
+            classesCreated++;
+          }
+          const created = await tx.section.createMany({
+            data: dto.sectionNames.map((s) => ({
+              schoolId: tenant.schoolId,
+              academicYearId: dto.academicYearId,
+              classId: cls.id,
+              name: s.trim(),
+              createdBy: tenant.userId,
+            })),
+            skipDuplicates: true,
+          });
+          sectionsCreated += created.count;
+        }
+        return { classesCreated, sectionsCreated };
+      }),
+    );
+    await this.audit.record({
+      action: 'academics.class_created',
+      schoolId: tenant.schoolId,
+      actorUserId: tenant.userId,
+      targetType: 'academic_year',
+      targetId: dto.academicYearId,
+      metadata: result,
+    });
+    return result;
+  }
+
+  // Sections ----------------------------------------------------------------------------------------
+
+  /** Section display data for other modules: id -> { className, name, grade }. */
+  async sectionLabels(
+    schoolId: string,
+    sectionIds: string[],
+  ): Promise<Map<string, { className: string; name: string; grade: number }>> {
+    if (sectionIds.length === 0) {
+      return new Map();
+    }
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.section.findMany({
+        where: { id: { in: [...new Set(sectionIds)] } },
+        select: { id: true, name: true, class: { select: { name: true, grade: true } } },
+      }),
+    );
+    return new Map(
+      rows.map((s) => [s.id, { className: s.class.name, name: s.name, grade: s.class.grade }]),
+    );
+  }
+
+  /**
+   * For the students module, inside its school-context transaction: the academic year of an
+   * active section of this school (null if there is none).
+   */
+  async sectionForEnrollment(
+    tx: Parameters<Parameters<typeof withSchoolContext>[2]>[0],
+    sectionId: string,
+  ): Promise<{ academicYearId: string; className: string; name: string } | null> {
+    const section = await tx.section.findFirst({
+      where: { id: sectionId, status: 'active' },
+      select: { academicYearId: true, name: true, class: { select: { name: true } } },
+    });
+    return section
+      ? {
+          academicYearId: section.academicYearId,
+          className: section.class.name,
+          name: section.name,
+        }
+      : null;
+  }
+
+  async listSections(tenant: TenantContext, query: ListSectionsQuery) {
+    const rows = await this.run(tenant, (tx) =>
+      tx.section.findMany({
+        where: { academicYearId: query.academicYearId, classId: query.classId },
+        orderBy: [{ class: { grade: 'asc' } }, { class: { name: 'asc' } }, { name: 'asc' }],
+        select: {
+          id: true,
+          academicYearId: true,
+          classId: true,
+          name: true,
+          capacity: true,
+          status: true,
+          class: { select: { name: true, grade: true } },
+          _count: { select: { enrollments: { where: { status: 'active' } } } },
+        },
+      }),
+    );
+    return {
+      items: rows.map(({ class: cls, _count, ...s }) => ({
+        ...s,
+        className: cls.name,
+        grade: cls.grade,
+        studentCount: _count.enrollments,
+      })),
+    };
+  }
+
+  async createSection(tenant: TenantContext, dto: CreateSectionDto) {
+    const created = await dbCall(
+      () =>
+        this.run(tenant, (tx) =>
+          tx.section.create({
+            data: {
+              schoolId: tenant.schoolId,
+              academicYearId: dto.academicYearId,
+              classId: dto.classId,
+              name: dto.name.trim(),
+              capacity: dto.capacity ?? null,
+              createdBy: tenant.userId,
+            },
+            select: SECTION_SELECT,
+          }),
+        ),
+      { conflict: 'This class already has a section with that name this year' },
+    );
+    await this.record(tenant, 'academics.section_created', 'section', created.id);
+    return created;
+  }
+
+  async updateSection(tenant: TenantContext, sectionId: string, dto: UpdateSectionDto) {
+    const updated = await dbCall(
+      () =>
+        this.run(tenant, (tx) =>
+          tx.section.update({
+            where: { id: sectionId },
+            data: { name: dto.name?.trim(), capacity: dto.capacity, status: dto.status },
+            select: SECTION_SELECT,
+          }),
+        ),
+      { conflict: 'This class already has a section with that name this year' },
+    );
+    await this.record(tenant, 'academics.section_updated', 'section', sectionId, {
+      status: updated.status,
+    });
+    return updated;
+  }
+
+  // Subjects ----------------------------------------------------------------------------------------
+
+  async listSubjects(tenant: TenantContext) {
+    const items = await this.run(tenant, (tx) =>
+      tx.subject.findMany({ orderBy: { name: 'asc' }, select: SUBJECT_SELECT }),
+    );
+    return { items };
+  }
+
+  async createSubject(tenant: TenantContext, dto: CreateSubjectDto) {
+    const created = await dbCall(
+      () =>
+        this.run(tenant, (tx) =>
+          tx.subject.create({
+            data: {
+              schoolId: tenant.schoolId,
+              name: dto.name.trim(),
+              code: dto.code,
+              createdBy: tenant.userId,
+            },
+            select: SUBJECT_SELECT,
+          }),
+        ),
+      { conflict: 'A subject with this code already exists' },
+    );
+    await this.record(tenant, 'academics.subject_created', 'subject', created.id);
+    return created;
+  }
+
+  async updateSubject(tenant: TenantContext, subjectId: string, dto: UpdateSubjectDto) {
+    const updated = await dbCall(() =>
+      this.run(tenant, (tx) =>
+        tx.subject.update({
+          where: { id: subjectId },
+          data: { name: dto.name?.trim(), status: dto.status },
+          select: SUBJECT_SELECT,
+        }),
+      ),
+    );
+    await this.record(tenant, 'academics.subject_updated', 'subject', subjectId, {
+      status: updated.status,
+    });
+    return updated;
+  }
+
+  // Class subjects ----------------------------------------------------------------------------------
+
+  async listClassSubjects(tenant: TenantContext, classId: string) {
+    const rows = await this.run(tenant, async (tx) => {
+      if (!(await tx.class.count({ where: { id: classId } }))) {
+        throw notFound('Class');
+      }
+      return tx.classSubject.findMany({
+        where: { classId },
+        orderBy: { subject: { name: 'asc' } },
+        select: { subject: { select: SUBJECT_SELECT } },
+      });
+    });
+    return { items: rows.map((r) => r.subject) };
+  }
+
+  /** Replaces the class's subject list with exactly these subjects. */
+  async setClassSubjects(tenant: TenantContext, classId: string, subjectIds: string[]) {
+    await dbCall(() =>
+      this.run(tenant, async (tx) => {
+        if (!(await tx.class.count({ where: { id: classId } }))) {
+          throw notFound('Class');
+        }
+        await tx.classSubject.deleteMany({ where: { classId, subjectId: { notIn: subjectIds } } });
+        await tx.classSubject.createMany({
+          data: subjectIds.map((subjectId) => ({
+            schoolId: tenant.schoolId,
+            classId,
+            subjectId,
+            createdBy: tenant.userId,
+          })),
+          skipDuplicates: true,
+        });
+      }),
+    );
+    await this.record(tenant, 'academics.class_subjects_set', 'class', classId, {
+      subjects: subjectIds.length,
+    });
+    return this.listClassSubjects(tenant, classId);
+  }
+}
+
+const SECTION_SELECT = {
+  id: true,
+  academicYearId: true,
+  classId: true,
+  name: true,
+  capacity: true,
+  status: true,
+} as const;
+
+const SUBJECT_SELECT = { id: true, name: true, code: true, status: true } as const;
+
+function assertRange(startsOn: string, endsOn: string) {
+  if (endsOn <= startsOn) {
+    throw new ApiException(
+      HttpStatus.BAD_REQUEST,
+      'invalid_dates',
+      'The end date must be after the start date',
+    );
+  }
+}
+
+function minutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h! * 60 + m!;
+}
+
+function timing(row: {
+  id: string;
+  academicYearId: string;
+  workingDays: number[];
+  dayStart: Date;
+  dayEnd: Date;
+  periodMinutes: number;
+  periodCount: number;
+  updatedAt: Date;
+}) {
+  return {
+    id: row.id,
+    academicYearId: row.academicYearId,
+    workingDays: row.workingDays,
+    dayStart: fromDbTime(row.dayStart),
+    dayEnd: fromDbTime(row.dayEnd),
+    periodMinutes: row.periodMinutes,
+    periodCount: row.periodCount,
+    updatedAt: row.updatedAt,
+  };
+}

@@ -5,6 +5,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from '../src/seed/demo-data.js';
+import { DEMO_STAFF, DEMO_STUDENTS, seedDemoSchool } from '../src/seed/demo-school.js';
 import { createTestApp } from './support/test-app.js';
 import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
 
@@ -118,5 +119,64 @@ describe('seedDemoData', () => {
 
   it('refuses a password that breaks the policy', async () => {
     await expect(seedDemoData(ownerPrisma, 'short')).rejects.toThrow(/10-128/);
+  });
+
+  describe('demo school (Sunrise setup, staff and students)', () => {
+    const schoolCounts = async () =>
+      (
+        await owner.query(
+          `SELECT (SELECT count(*)::int FROM staff) AS staff,
+                  (SELECT count(*)::int FROM students) AS students,
+                  (SELECT count(*)::int FROM student_enrollments) AS enrollments,
+                  (SELECT count(*)::int FROM sections) AS sections`,
+        )
+      ).rows[0];
+
+    it('can run twice without duplicating anything', async () => {
+      await seedDemoSchool(ownerPrisma, PASSWORD);
+      const first = await schoolCounts();
+      await seedDemoSchool(ownerPrisma, PASSWORD);
+      expect(await schoolCounts()).toEqual(first);
+      expect(first).toEqual({
+        staff: DEMO_STAFF.length,
+        students: DEMO_STUDENTS.length,
+        enrollments: DEMO_STUDENTS.length,
+        sections: 23, // classes 1-7 x 2 + classes 8-10 x 3
+      });
+    }, 60_000);
+
+    it('lets each role sign in with its username', async () => {
+      for (const [username, permission] of [
+        ['SCH0001A0001', 'students.manage'],
+        ['SCH0001VP0001', 'staff.read'],
+        ['SCH0001TS0001', 'students.read'],
+        ['SCH0001NTS0001', 'academics.read'],
+        ['SCH0001S0001', 'school.read'],
+      ] as const) {
+        const res = await request(app.getHttpServer())
+          .post('/v1/auth/login')
+          .send({ identifier: username, password: PASSWORD })
+          .expect(200);
+        expect(res.body.mustChangePassword).toBe(false);
+        const me = await request(app.getHttpServer())
+          .get('/v1/me')
+          .set('Authorization', `Bearer ${res.body.accessToken}`)
+          .expect(200);
+        expect(me.body.username).toBe(username);
+        expect(me.body.schools[0].permissions).toContain(permission);
+      }
+    });
+
+    it('continues numbering after the seeded accounts', async () => {
+      const { rows } = await owner.query(
+        `SELECT kind::text, next_value FROM username_sequences ORDER BY kind`,
+      );
+      expect(rows).toEqual(
+        expect.arrayContaining([
+          { kind: 's', next_value: DEMO_STUDENTS.length + 1 },
+          { kind: 'ts', next_value: 7 },
+        ]),
+      );
+    });
   });
 });

@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "School ERP - School",
+    "name": "Brand Campus",
     "slug": "school-erp-school-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "scheme": "school-erp-school",
     "splash": {
       "backgroundColor": "#4B18AA"

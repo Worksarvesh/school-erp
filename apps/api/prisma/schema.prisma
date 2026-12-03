@@ -142,6 +142,19 @@ model School {
 
   memberships          SchoolMembership[]
   verificationRequests SchoolVerificationRequest[]
+  usernameSequences    UsernameSequence[]
+  credentialIssuances  CredentialIssuance[]
+  academicYears        AcademicYear[]
+  schoolTimings        SchoolTiming[]
+  classes              Class[]
+  sections             Section[]
+  subjects             Subject[]
+  classSubjects        ClassSubject[]
+  staffDesignations    StaffDesignation[]
+  staff                Staff[]
+  staffSubjects        StaffSubject[]
+  students             Student[]
+  studentEnrollments   StudentEnrollment[]
 
   @@map("schools")
 }
@@ -150,7 +163,8 @@ model School {
 /// RLS: visible when it is app.user_id, or when the user is a member of app.school_id.
 /// phone (E.164) and email (lower case) are stored normalised, in plain text: a deliberate
 /// deviation from "encrypt sensitive columns", to revisit in the DPDP review.
-/// username: school-issued login (staff, students), unused until slice 3.
+/// username: school-issued login (staff, students), stored lower case, e.g. sch0001ts0001
+/// (school code + role code s/a/vp/ts/nts + 4-digit number). Shown in capitals by the apps.
 model User {
   id              String     @id @default(uuid(7)) @db.Uuid
   fullName        String     @map("full_name")
@@ -168,6 +182,8 @@ model User {
   sessions      Session[]
   platformStaff PlatformStaff?
   verifications SchoolVerificationRequest[]
+  staffRecords  Staff[]
+  studentRecord Student?
 
   @@map("users")
 }
@@ -233,9 +249,9 @@ model AuditLog {
   metadata    Json          @default("{}")
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
 
+  @@id([id, createdAt])
   @@index([schoolId, createdAt])
   @@index([actorUserId, createdAt])
-  @@id([id, createdAt])
   @@index([schoolId, module, createdAt])
   @@map("audit_logs")
 }
@@ -347,4 +363,370 @@ model RolePermission {
 
   @@unique([role, permissionId])
   @@map("role_permissions")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Slice 3 (part): school-issued accounts, school setup, staff, students.
+// Every tenant table has school_id; children point at parents through composite (school_id, id)
+// foreign keys, so a row can never reference another school's row. RLS is in the SQL migration.
+// -------------------------------------------------------------------------------------------------
+
+/// Role code inside a username: sch0001 + code + 0001.
+enum UsernameKind {
+  s
+  a
+  vp
+  ts
+  nts
+
+  @@map("username_kind")
+}
+
+enum CredentialIssuanceKind {
+  initial
+  reset
+
+  @@map("credential_issuance_kind")
+}
+
+enum AcademicYearStatus {
+  planned
+  active
+  closed
+
+  @@map("academic_year_status")
+}
+
+enum RecordStatus {
+  active
+  inactive
+
+  @@map("record_status")
+}
+
+enum StaffType {
+  admin
+  vice_principal
+  teaching
+  non_teaching
+
+  @@map("staff_type")
+}
+
+enum StaffStatus {
+  active
+  inactive
+
+  @@map("staff_status")
+}
+
+enum StudentStatus {
+  admitted
+  active
+  inactive
+  transferred
+
+  @@map("student_status")
+}
+
+enum EnrollmentStatus {
+  active
+  completed
+  transferred
+  withdrawn
+
+  @@map("enrollment_status")
+}
+
+enum Gender {
+  male
+  female
+  other
+
+  @@map("gender")
+}
+
+/// Next username number per school and role code. Written only by the school_issue_account()
+/// SECURITY DEFINER function (row-locking upsert, so two Admins never get the same number).
+model UsernameSequence {
+  schoolId  String       @map("school_id") @db.Uuid
+  kind      UsernameKind
+  nextValue Int          @default(1) @map("next_value")
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@id([schoolId, kind])
+  @@map("username_sequences")
+}
+
+/// History of temporary passwords issued (initial and resets). Metadata only, never a password.
+model CredentialIssuance {
+  id       String                 @id @default(uuid(7)) @db.Uuid
+  schoolId String                 @map("school_id") @db.Uuid
+  userId   String                 @map("user_id") @db.Uuid
+  kind     CredentialIssuanceKind
+  issuedBy String                 @map("issued_by") @db.Uuid
+  issuedAt DateTime               @default(now()) @map("issued_at") @db.Timestamptz
+  reason   String?
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId, issuedAt])
+  @@index([userId, issuedAt])
+  @@map("credential_issuances")
+}
+
+/// One active year per school (partial unique index).
+model AcademicYear {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  schoolId  String             @map("school_id") @db.Uuid
+  name      String
+  startsOn  DateTime           @map("starts_on") @db.Date
+  endsOn    DateTime           @map("ends_on") @db.Date
+  status    AcademicYearStatus @default(planned)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?            @map("created_by") @db.Uuid
+
+  school      School              @relation(fields: [schoolId], references: [id])
+  timing      SchoolTiming?
+  sections    Section[]
+  enrollments StudentEnrollment[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@unique([schoolId], map: "academic_years_one_active", where: raw("status = 'active'"))
+  @@map("academic_years")
+}
+
+/// Working days (1 = Monday ... 7 = Sunday) and the period grid for one academic year.
+model SchoolTiming {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  workingDays    Int[]    @map("working_days") @db.SmallInt
+  dayStart       DateTime @map("day_start") @db.Time(0)
+  dayEnd         DateTime @map("day_end") @db.Time(0)
+  periodMinutes  Int      @map("period_minutes") @db.SmallInt
+  periodCount    Int      @map("period_count") @db.SmallInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?  @map("created_by") @db.Uuid
+  updatedBy      String?  @map("updated_by") @db.Uuid
+
+  school       School       @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+
+  @@unique([schoolId, academicYearId])
+  @@map("school_timings")
+}
+
+/// Classes 1 to 12, school-wide (not per year).
+model Class {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  schoolId     String       @map("school_id") @db.Uuid
+  name         String
+  grade        Int          @db.SmallInt
+  displayOrder Int          @default(0) @map("display_order") @db.SmallInt
+  status       RecordStatus @default(active)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy    String?      @map("created_by") @db.Uuid
+
+  school   School         @relation(fields: [schoolId], references: [id])
+  sections Section[]
+  subjects ClassSubject[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, name])
+  @@map("classes")
+}
+
+/// A section of a class in one academic year.
+model Section {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  schoolId       String       @map("school_id") @db.Uuid
+  academicYearId String       @map("academic_year_id") @db.Uuid
+  classId        String       @map("class_id") @db.Uuid
+  name           String
+  capacity       Int?         @db.SmallInt
+  status         RecordStatus @default(active)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?      @map("created_by") @db.Uuid
+
+  school       School              @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear        @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  class        Class               @relation(fields: [schoolId, classId], references: [schoolId, id])
+  enrollments  StudentEnrollment[]
+  classTeacher Staff[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, academicYearId, classId, name])
+  @@map("sections")
+}
+
+model Subject {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  schoolId  String       @map("school_id") @db.Uuid
+  name      String
+  code      String
+  status    RecordStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?      @map("created_by") @db.Uuid
+
+  school  School         @relation(fields: [schoolId], references: [id])
+  classes ClassSubject[]
+  staff   StaffSubject[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, code])
+  @@map("subjects")
+}
+
+/// Which subjects a class studies.
+model ClassSubject {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  classId   String   @map("class_id") @db.Uuid
+  subjectId String   @map("subject_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdBy String?  @map("created_by") @db.Uuid
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  class   Class   @relation(fields: [schoolId, classId], references: [schoolId, id])
+  subject Subject @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+
+  @@unique([schoolId, classId, subjectId])
+  @@map("class_subjects")
+}
+
+/// School-configured non-teaching job title. Never grants permissions. Never deleted.
+model StaffDesignation {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  schoolId  String       @map("school_id") @db.Uuid
+  name      String
+  status    RecordStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?      @map("created_by") @db.Uuid
+  updatedBy String?      @map("updated_by") @db.Uuid
+
+  school School  @relation(fields: [schoolId], references: [id])
+  staff  Staff[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status])
+  @@map("staff_designations")
+}
+
+/// Employee record (Admin, Vice Principal, teaching, non-teaching) with its login account.
+model Staff {
+  id                    String      @id @default(uuid(7)) @db.Uuid
+  schoolId              String      @map("school_id") @db.Uuid
+  userId                String      @map("user_id") @db.Uuid
+  fullName              String      @map("full_name")
+  staffType             StaffType   @map("staff_type")
+  designationId         String?     @map("designation_id") @db.Uuid
+  mobile                String?
+  email                 String?
+  joiningDate           DateTime?   @map("joining_date") @db.Date
+  status                StaffStatus @default(active)
+  /// Optional; collected by the Add Teacher / Add Staff forms.
+  gender                Gender?
+  /// Teaching staff: the section this teacher is class teacher of (at most one teacher per section).
+  classTeacherSectionId String?     @map("class_teacher_section_id") @db.Uuid
+  createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy             String?     @map("created_by") @db.Uuid
+  updatedBy             String?     @map("updated_by") @db.Uuid
+
+  school              School            @relation(fields: [schoolId], references: [id])
+  user                User              @relation(fields: [userId], references: [id])
+  designation         StaffDesignation? @relation(fields: [schoolId, designationId], references: [schoolId, id])
+  classTeacherSection Section?          @relation(fields: [schoolId, classTeacherSectionId], references: [schoolId, id])
+  subjects            StaffSubject[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, userId])
+  @@unique([schoolId, classTeacherSectionId])
+  @@index([schoolId, staffType, status])
+  @@map("staff")
+}
+
+/// Subjects a teacher teaches. A plain link, owned by the staff module.
+model StaffSubject {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  subjectId String   @map("subject_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdBy String?  @map("created_by") @db.Uuid
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  staff   Staff   @relation(fields: [schoolId, staffId], references: [schoolId, id])
+  subject Subject @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+
+  @@unique([schoolId, staffId, subjectId])
+  @@map("staff_subjects")
+}
+
+/// Student record. Creating it is the admission (status admitted); the first active enrollment
+/// makes it active.
+model Student {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  schoolId        String        @map("school_id") @db.Uuid
+  userId          String        @unique @map("user_id") @db.Uuid
+  fullName        String        @map("full_name")
+  admissionNumber String        @map("admission_number")
+  dateOfBirth     DateTime?     @map("date_of_birth") @db.Date
+  gender          Gender?
+  status          StudentStatus @default(admitted)
+  guardianName    String?       @map("guardian_name")
+  guardianPhone   String?       @map("guardian_phone")
+  address         String?
+  customFields    Json          @default("{}") @map("custom_fields")
+  admittedAt      DateTime      @default(now()) @map("admitted_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy       String?       @map("created_by") @db.Uuid
+  updatedBy       String?       @map("updated_by") @db.Uuid
+
+  school      School              @relation(fields: [schoolId], references: [id])
+  user        User                @relation(fields: [userId], references: [id])
+  enrollments StudentEnrollment[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, admissionNumber])
+  @@index([schoolId, fullName])
+  @@map("students")
+}
+
+/// A student in a section for one year. Promotion and transfer close a row and add a new one.
+model StudentEnrollment {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  schoolId       String           @map("school_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  sectionId      String           @map("section_id") @db.Uuid
+  rollNumber     Int?             @map("roll_number") @db.SmallInt
+  status         EnrollmentStatus @default(active)
+  startedOn      DateTime         @map("started_on") @db.Date
+  endedOn        DateTime?        @map("ended_on") @db.Date
+  endReason      String?          @map("end_reason")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?          @map("created_by") @db.Uuid
+
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [schoolId, studentId], references: [schoolId, id])
+  academicYear AcademicYear @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  section      Section      @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+
+  @@unique([schoolId, studentId, academicYearId])
+  @@unique([schoolId, sectionId, rollNumber], map: "student_enrollments_active_roll", where: raw("status = 'active'"))
+  @@index([schoolId, sectionId, status])
+  @@map("student_enrollments")
 }

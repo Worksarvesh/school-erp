@@ -1,0 +1,15 @@
+{
+  "name": "staff-web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Staff app (Principal, Vice Principal, Admin, Teaching and Non-teaching staff): design/school-app-v2.html, unchanged, wired to the API",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs",
+    "serve:proof": "node scripts/serve.mjs --proof",
+    "proof:off": "node proof/run.mjs off",
+    "proof:live": "node proof/run.mjs live"
+  }
+}

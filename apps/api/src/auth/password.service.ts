@@ -6,6 +6,8 @@ export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
 export const TEMPORARY_PASSWORD_LENGTH = 6;
 export const TEMPORARY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+/** A temporary password, generated or typed by the issuer: 6 letters and digits, with Aa1. */
+export const TEMPORARY_PASSWORD = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d]{6}$/;
 
 // OWASP minimum for argon2id: 19 MiB memory, 2 iterations, 1 lane.
 const OPTIONS = {
@@ -32,24 +34,29 @@ export class PasswordService {
   }
 
   /**
-   * A temporary password for a school-issued account: 6 random characters from 56 that cannot be
-   * mistaken for each other when copied by hand (no 0/O, 1/l/I). 56^6 is about 3,000 crore.
-   * Shown once; the account must set its own password at first sign-in.
+   * A temporary password for a school-issued account: 6 characters from 56 that cannot be
+   * mistaken for each other when copied by hand (no 0/O, 1/l/I), with a capital, a small letter
+   * and a digit, and no character twice (no 111111 or aaaaaa). Drawn with crypto.randomInt and
+   * redrawn until it fits (about 1 in 3 draws does). Shown once.
    */
   generateTemporary(): string {
-    let password = '';
-    for (let i = 0; i < TEMPORARY_PASSWORD_LENGTH; i++) {
-      password += TEMPORARY_ALPHABET[randomInt(TEMPORARY_ALPHABET.length)];
+    for (;;) {
+      const password = Array.from(
+        { length: TEMPORARY_PASSWORD_LENGTH },
+        () => TEMPORARY_ALPHABET[randomInt(TEMPORARY_ALPHABET.length)],
+      ).join('');
+      if (TEMPORARY_PASSWORD.test(password) && new Set(password).size === password.length) {
+        return password;
+      }
     }
-    return password;
   }
 
   /**
-   * Hash for a temporary password, generated here or chosen by the issuer (6-20 characters,
+   * Hash for a temporary password, generated here or typed by the issuer (TEMPORARY_PASSWORD, also
    * checked by the DTO). Still temporary: must be changed at first sign-in.
    */
   hashIssued(password: string): Promise<string> {
-    if (password.length < TEMPORARY_PASSWORD_LENGTH || password.length > 20) {
+    if (!TEMPORARY_PASSWORD.test(password)) {
       throw new Error('Not an issued password');
     }
     return argon2.hash(password, OPTIONS);

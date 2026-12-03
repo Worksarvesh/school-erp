@@ -5,7 +5,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from '../src/seed/demo-data.js';
-import { DEMO_STAFF, DEMO_STUDENTS, seedDemoSchool } from '../src/seed/demo-school.js';
+import { seedDemoSchool } from '../src/seed/demo-school.js';
 import { createTestApp } from './support/test-app.js';
 import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
 
@@ -83,6 +83,11 @@ describe('seedDemoData', () => {
       .send({ phone: principal.phone, code: '999999' })
       .expect(200);
     expect(res.body).toMatchObject({ isNewUser: false, user: { id: principal.id } });
+    // OTP principals have no temporary password: the first-sign-in password block never applies.
+    await request(app.getHttpServer())
+      .get(`/v1/schools/${DEMO_SCHOOLS[0].id}`)
+      .set('Authorization', `Bearer ${res.body.accessToken}`)
+      .expect(200);
   });
 
   it("puts the applicant's request in the demo verifier's queue", async () => {
@@ -121,62 +126,29 @@ describe('seedDemoData', () => {
     await expect(seedDemoData(ownerPrisma, 'short')).rejects.toThrow(/10-128/);
   });
 
-  describe('demo school (Sunrise setup, staff and students)', () => {
+  describe('demo school (Sunrise setup, no people)', () => {
     const schoolCounts = async () =>
       (
         await owner.query(
           `SELECT (SELECT count(*)::int FROM staff) AS staff,
                   (SELECT count(*)::int FROM students) AS students,
-                  (SELECT count(*)::int FROM student_enrollments) AS enrollments,
-                  (SELECT count(*)::int FROM sections) AS sections`,
+                  (SELECT count(*)::int FROM sections) AS sections,
+                  (SELECT count(*)::int FROM school_memberships
+                    WHERE role NOT IN ('principal')) AS "otherMembers"`,
         )
       ).rows[0];
 
-    it('can run twice without duplicating anything', async () => {
-      await seedDemoSchool(ownerPrisma, PASSWORD);
+    it('can run twice without duplicating anything, and adds no staff or students', async () => {
+      await seedDemoSchool(ownerPrisma);
       const first = await schoolCounts();
-      await seedDemoSchool(ownerPrisma, PASSWORD);
+      await seedDemoSchool(ownerPrisma);
       expect(await schoolCounts()).toEqual(first);
       expect(first).toEqual({
-        staff: DEMO_STAFF.length,
-        students: DEMO_STUDENTS.length,
-        enrollments: DEMO_STUDENTS.length,
+        staff: 0,
+        students: 0,
         sections: 23, // classes 1-7 x 2 + classes 8-10 x 3
+        otherMembers: 0,
       });
     }, 60_000);
-
-    it('lets each role sign in with its username', async () => {
-      for (const [username, permission] of [
-        ['SCH0001A0001', 'students.manage'],
-        ['SCH0001VP0001', 'staff.read'],
-        ['SCH0001TS0001', 'students.read'],
-        ['SCH0001NTS0001', 'academics.read'],
-        ['SCH0001S0001', 'school.read'],
-      ] as const) {
-        const res = await request(app.getHttpServer())
-          .post('/v1/auth/login')
-          .send({ identifier: username, password: PASSWORD })
-          .expect(200);
-        expect(res.body.mustChangePassword).toBe(false);
-        const me = await request(app.getHttpServer())
-          .get('/v1/me')
-          .set('Authorization', `Bearer ${res.body.accessToken}`)
-          .expect(200);
-        expect(me.body.username).toBe(username);
-        expect(me.body.schools[0].permissions).toContain(permission);
-      }
-    });
-
-    it('continues numbering after the seeded accounts', async () => {
-      const { rows } = await owner.query(
-        `SELECT kind::text, next_value FROM username_sequences ORDER BY kind`,
-      );
-      expect(rows).toEqual(
-        expect.arrayContaining([
-          { kind: 's', next_value: DEMO_STUDENTS.length + 1 },
-          { kind: 'ts', next_value: 7 },
-        ]),
-      );
-    });
   });
 });

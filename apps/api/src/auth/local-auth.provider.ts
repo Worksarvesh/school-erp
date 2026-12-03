@@ -155,6 +155,7 @@ export class LocalAuthProvider extends AuthProvider {
       targetId: session.sessionId,
       ip: meta.ip,
     });
+    await this.users.recordLogin(user.userId);
     const profile = await this.users.getOwnProfile(user.userId);
     return {
       ...(await this.tokens(

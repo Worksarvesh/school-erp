@@ -22,10 +22,9 @@ The server forwards `/v1/*` to the API, so the browser talks to one origin. Two 
 - `API_URL`: where the API runs (default `http://localhost:3000`);
 - `PORT`: this server's port (default 5180).
 
-Demo sign-in, after `pnpm --filter api run seed`:
+Demo sign-in, after `pnpm --filter api run seed`: Principal, mobile `9000010101` and OTP `999999` (the local fixed OTP provider). The seed adds no Admin, Vice Principal, staff or students; the Principal adds them in the app, and each gets a username (`SCH0001A0001`, …) and a temporary password.
 
-- Usernames `SCH0001A0001`, `SCH0001VP0001`, `SCH0001TS0001` and `SCH0001NTS0001`, all with the password in `SEED_DEMO_PASSWORD`.
-- Principal: mobile `9000010101` and OTP `999999`, from the local fixed OTP provider.
+`proof:live` signs in as `SCH0001VP0001`, `SCH0001A0001`, `SCH0001TS0001` and `SCH0001NTS0001` with the password in `SEED_DEMO_PASSWORD`, so create those accounts first.
 
 ## How it works
 

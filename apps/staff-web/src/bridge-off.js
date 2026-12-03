@@ -11,6 +11,9 @@
     act2: function () {
       return false;
     },
+    aNext: function () {
+      return false;
+    },
     boot: function (render) {
       render();
     },

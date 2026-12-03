@@ -52,8 +52,11 @@
   }
   var NATIVE = window.ReactNativeWebView;
   function saveSess() {
+    /* A session on a temporary password lives in memory only: after a reload or an app restart
+       the person signs in again, so the temporary password is never kept anywhere. */
+    var keep = sess && !sess.mustChange ? sess : null;
     try {
-      if (sess) sessionStorage.setItem(SK, JSON.stringify(sess));
+      if (keep) sessionStorage.setItem(SK, JSON.stringify(keep));
       else sessionStorage.removeItem(SK);
     } catch (_) {}
     if (NATIVE) {
@@ -61,7 +64,7 @@
         NATIVE.postMessage(
           JSON.stringify({
             type: 'session',
-            value: sess && sess.rt && sess.role ? { rt: sess.rt, role: sess.role } : null,
+            value: keep && keep.rt && keep.role ? { rt: keep.rt, role: keep.role } : null,
           }),
         );
       } catch (_) {}
@@ -71,7 +74,11 @@
   /* ---------- HTTP ---------- */
   var refreshing = null;
   function fail(status, j) {
-    var e = new Error((j && j.error && j.error.message) || 'Something went wrong. Try again.');
+    var er = (j && j.error) || {};
+    /* A rejected field: its message is written for people (e.g. the temporary password rule). */
+    var e = new Error(
+      (er.details && er.details[0]) || er.message || 'Something went wrong. Try again.',
+    );
     e.status = status;
     e.code = j && j.error && j.error.code;
     return e;
@@ -218,6 +225,23 @@
     else if (window.__P2) __P2.toast(m);
   }
 
+  /* Temporary password for "Generate new password": the API's rule (6 characters, a capital, a
+     small letter and a digit, no character twice, no look-alikes 0 O 1 l I), drawn with
+     crypto.getRandomValues instead of the design's Math.random. 224 = 4 x 56 keeps it unbiased. */
+  var PW_SET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  BR.pass = function () {
+    for (;;) {
+      var p = '',
+        b = new Uint8Array(32);
+      crypto.getRandomValues(b);
+      for (var i = 0; i < b.length && p.length < 6; i++) {
+        var c = b[i] < 224 && PW_SET[b[i] % 56];
+        if (c && p.indexOf(c) < 0) p += c;
+      }
+      if (/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6}$/.test(p)) return p;
+    }
+  };
+
   /* Values with no records behind them yet are shown as a dash, not invented. */
   BR.pct = function (v) {
     return v == null || isNaN(v) ? '—' : v + '%';
@@ -225,9 +249,10 @@
 
   /* ---------- sign-in ---------- */
   function startSession(t, roleKey) {
-    sess = { at: t.accessToken, rt: t.refreshToken };
+    sess = { at: t.accessToken, rt: t.refreshToken, mustChange: !!t.mustChangePassword };
     return loadMe(roleKey).then(function () {
-      return BR.hydrate();
+      /* The API refuses school data until a temporary password is replaced. */
+      return sess.mustChange ? false : BR.hydrate();
     });
   }
   /* Who is signed in, and in which school with which permissions. */
@@ -254,6 +279,8 @@
       }
       sess.role = roleKey;
       sess.school = m.schoolId;
+      sess.schoolCode = String(m.code || '').toUpperCase();
+      sess.schoolName = m.name;
       sess.perms = m.permissions || [];
       sess.roles = me.schools.filter(function (s) {
         return s.schoolId === m.schoolId;
@@ -262,6 +289,116 @@
       saveSess();
     });
   }
+  /* ---------- first sign-in: set your own password ----------
+     A temporary password (new account, or reset by the school) must be replaced before anything
+     else; the API refuses every other route until then. The step is drawn with the design's own
+     sign-in parts (aHead, aField, aIn, aBtn). The temporary password stays in memory only. */
+  var tempPw = null;
+  function showSetPw() {
+    var A = __P2.A;
+    A.err = {};
+    A.busy = false;
+    A.scr = 'setpw';
+    history.replaceState(null, '', '#setpw');
+    __P2.renderAuth();
+  }
+  function setPwView() {
+    var P2 = __P2,
+      A = P2.A;
+    if (!tempPw || !sess) {
+      /* Opened from the address bar or after a reload: start from the role choice. */
+      A.scr = 'role';
+      history.replaceState(null, '', '#role');
+      return P2.AS.role();
+    }
+    var pwIn = function (k, ph) {
+      return P2.aIn(k, A[k], ph, 'password', ' autocomplete="new-password" maxlength="128"');
+    };
+    return {
+      title: 'Set your password',
+      sub: P2.aRoleName(A.role),
+      body:
+        P2.aHead(
+          'Set your password',
+          'You signed in with a temporary password. Choose your own password to continue.',
+        ) +
+        P2.aField('New password', 'np', pwIn('np', 'At least 10 characters')) +
+        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')),
+      dock: P2.aBtn('Save and continue', 'next') + P2.aBtn('Sign out', 'signout', 'ol'),
+    };
+  }
+  /* The sign-in "next" button on the Set your password step. */
+  BR.aNext = function () {
+    var P2 = window.__P2;
+    if (!P2 || P2.A.scr !== 'setpw') return false;
+    var A = P2.A;
+    if (A.busy) return true;
+    var np = (document.getElementById('f-np') || {}).value || '',
+      np2 = (document.getElementById('f-np2') || {}).value || '';
+    A.np = np;
+    A.np2 = np2;
+    A.err = {};
+    if (np.length < 10 || np.length > 128) A.err.np = 'Use 10 to 128 characters.';
+    else if (np2 !== np) A.err.np2 = 'The passwords don’t match.';
+    if (A.err.np || A.err.np2) {
+      P2.renderAuth(true);
+      return true;
+    }
+    A.busy = true;
+    P2.renderAuth(true);
+    http('POST', '/me/password', { currentPassword: tempPw, newPassword: np })
+      .then(function () {
+        tempPw = null;
+        delete A.np;
+        delete A.np2;
+        sess.mustChange = false;
+        saveSess();
+        return BR.hydrate();
+      })
+      .then(
+        function () {
+          A.busy = false;
+          P2.aEnter(A.role);
+        },
+        function (e) {
+          A.busy = false;
+          A.err = { np: msg(e) };
+          P2.renderAuth(true);
+        },
+      );
+    return true;
+  };
+
+  /* ---------- credentials file ----------
+     Right after an account is created, from what the screen already shows: the plain password
+     is never asked of the API again (it only returns it once, in the create response). */
+  function downloadCredentials(c) {
+    var text =
+      [
+        'Brand Campus login details',
+        '',
+        'School ID: ' + (sess.schoolCode || ''),
+        'School: ' + (sess.schoolName || ''),
+        'Name: ' + c.n,
+        'Role: ' + c.role,
+        'Username: ' + c.u,
+        'Initial password: ' + c.pw,
+        '',
+        'Sign in with the username and the initial password, then set your own password.',
+      ].join('\r\n') + '\r\n';
+    var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
+      link = document.createElement('a');
+    link.href = url;
+    link.download = c.u + '-login.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+    say('Login details downloaded');
+  }
+
   BR.signIn = function (roleKey, user, pw) {
     return http(
       'POST',
@@ -274,7 +411,13 @@
       { anon: true },
     )
       .then(function (t) {
-        return startSession(t, roleKey);
+        return startSession(t, roleKey).then(function (go) {
+          if (go === false) {
+            tempPw = pw;
+            showSetPw();
+          }
+          return go;
+        });
       })
       .catch(function (e) {
         if (e.status === 401 || e.code === 'invalid_credentials')
@@ -391,6 +534,11 @@
   };
   BR.signOut = function () {
     if (sess && sess.at) http('POST', '/auth/logout').catch(function () {});
+    tempPw = null;
+    if (window.__P2) {
+      delete __P2.A.np;
+      delete __P2.A.np2;
+    }
     sess = null;
     saveSess();
   };
@@ -409,6 +557,7 @@
 
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
+    __P2.AS.setpw = setPwView;
     var first = function () {
       try {
         render();
@@ -852,6 +1001,13 @@
 
   BR.act1 = function (a) {
     if (!S.role) return false;
+    /* Download credentials (Login details, right after adding a student or staff member) */
+    if (a === 'rqdl') {
+      var dr = S.req;
+      if (dr && dr.rec && dr.rec.u && dr.rec.pw)
+        downloadCredentials({ n: dr.n, role: dr.role, u: dr.rec.u, pw: dr.rec.pw });
+      return true;
+    }
     /* Add Student: the prototype checks the form; only a complete form reaches the API */
     if (a === 'addStu') {
       if (FS.pending) return false;
@@ -1231,6 +1387,12 @@
     }
     if (a.indexOf('role:') === 0) {
       BR.switchRole(a.slice(5));
+      return true;
+    }
+    /* Download credentials (Principal, right after adding an Admin or Vice Principal) */
+    if (a === 'credDl') {
+      var dc = P2.getCR();
+      if (dc && dc.pw && !dc.reset) downloadCredentials(dc);
       return true;
     }
     /* Add admin / Add Vice Principal (Principal) */

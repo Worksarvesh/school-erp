@@ -31,7 +31,7 @@ export const JS_PATCHES = [
     name: 'part 2: hand its own data to the bridge, then boot',
     find: '__unpatchEL();\nrender();\n\n})();',
     replace:
-      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v}};\n__unpatchEL();\nBR.boot(render);\n\n})();',
+      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
   },
 
   // ---------- actions: the bridge gets the first look at every button action
@@ -51,7 +51,37 @@ export const JS_PATCHES = [
     name: 'username sign-in goes to the API',
     find: "setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}break;",
     replace:
-      "if(!BR.live){setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}BR.signIn(A.role,A.user,pw).then(function(){A.busy=false;aEnter(A.role)},function(m){A.busy=false;A.err={login:m};renderAuth()});return}break;",
+      "if(!BR.live){setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}BR.signIn(A.role,A.user,pw).then(function(go){A.busy=false;if(go!==false)aEnter(A.role)},function(m){A.busy=false;A.err={login:m};renderAuth()});return}break;",
+  },
+  {
+    // A temporary password must be replaced before anything else: the bridge's "Set your password"
+    // sign-in step (built from the design's own sign-in parts) takes the sign-in "next" button.
+    // Part 1 keeps an unused copy of the sign-in code, hence 2.
+    name: 'sign-in next: the bridge first (set your password)',
+    find: 'function aNext(){',
+    replace: 'function aNext(){if(BR.aNext())return;',
+    count: 2,
+  },
+  {
+    // Download, next to Copy, only right after an account is created with the API (never in the
+    // API-off proof build, which must stay identical to the design). Uses the shown state only.
+    name: 'login details: Download credentials (Admin adds staff and students)',
+    find: "<button class=\"bt ol\" data-act=\"rqcp:all\">'+ic('attach','s')+'Copy login details</button></div>'",
+    replace:
+      "<button class=\"bt ol\" data-act=\"rqcp:all\">'+ic('attach','s')+'Copy login details</button>'+(BR.live?'<button class=\"bt ol\" data-act=\"rqdl\">'+ic('upload','s dl')+'Download credentials</button>':'')+'</div>'",
+  },
+  {
+    name: 'login details: Download credentials (Principal adds Admin or Vice Principal)',
+    find: "+'<span class=\"lbl\">Share login details</span><div class=\"shr v2s\">'+['whatsapp','copy','sms','email','more'].map(pShareBtn).join('')+'</div>'",
+    replace:
+      "+'<span class=\"lbl\">Share login details</span><div class=\"shr v2s\">'+['whatsapp','copy','sms','email','more'].map(pShareBtn).join('')+'</div>'+(BR.live&&!c.reset?'<div class=\"btns\" style=\"margin:-4px 0 6px\"><button class=\"bt ol\" data-act=\"credDl\">'+ic('upload','s dl')+'Download credentials</button></div>':'')",
+  },
+  {
+    // The design draws passwords with Math.random and may leave out a capital or a small letter,
+    // which the API refuses; the bridge draws them securely, by the API's rule.
+    name: 'generated passwords come from the bridge',
+    find: 'function admPass(){',
+    replace: 'function admPass(){if(BR.live)return BR.pass();',
   },
   {
     // School usernames are SCH + 4 digits + role code (S, A, VP, TS, NTS) + 4 digits.

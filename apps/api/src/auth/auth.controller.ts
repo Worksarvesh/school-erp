@@ -7,6 +7,7 @@ import { AuthenticatedGuard, CurrentIdentity } from './authenticated.guard.js';
 import { LoginDto, OtpRequestDto, OtpVerifyDto, PasswordResetDto, RefreshDto } from './auth.dto.js';
 import { AuthProvider, type RequestMeta } from './auth-provider.js';
 import type { Identity } from './identity.js';
+import { AllowTemporaryPassword } from './temporary-password.guard.js';
 
 export const metaOf = (request: Request): RequestMeta => ({ ip: request.ip ?? null });
 
@@ -54,6 +55,7 @@ export class AuthController {
   /** Ends the session of the access token used for this call. */
   @Post('logout')
   @HttpCode(204)
+  @AllowTemporaryPassword()
   @ApiBearerAuth()
   @UseGuards(AuthenticatedGuard)
   async logout(@CurrentIdentity() identity: Identity, @Req() request: Request): Promise<void> {
@@ -63,6 +65,7 @@ export class AuthController {
   /** Ends every session of the user, on every device. */
   @Post('logout-all')
   @HttpCode(200)
+  @AllowTemporaryPassword()
   @ApiBearerAuth()
   @UseGuards(AuthenticatedGuard)
   async logoutAll(@CurrentIdentity() identity: Identity, @Req() request: Request) {

@@ -26,6 +26,7 @@ import { CredentialsService } from './credentials.service.js';
 import { displayUsername } from './identifier.js';
 import type { Identity } from './identity.js';
 import { SessionsService } from './sessions.service.js';
+import { AllowTemporaryPassword } from './temporary-password.guard.js';
 import { StepUpProvider } from './otp.js';
 
 /** /v1/me: the signed-in user's profile, schools and devices. */
@@ -45,6 +46,7 @@ export class MeController {
   ) {}
 
   @Get()
+  @AllowTemporaryPassword()
   async me(@CurrentIdentity() identity: Identity) {
     const profile = await this.users.getOwnProfile(identity.userId);
     if (!profile) {
@@ -84,6 +86,7 @@ export class MeController {
    */
   @Post('password')
   @HttpCode(204)
+  @AllowTemporaryPassword()
   async changePassword(
     @CurrentIdentity() identity: Identity,
     @Body() body: ChangePasswordDto,

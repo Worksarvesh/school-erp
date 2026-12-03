@@ -14,15 +14,13 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { TEMPORARY_PASSWORD } from '../auth/password.service.js';
 import { DATE_PATTERN } from '../common/dates.js';
 
 export const STAFF_TYPES = ['admin', 'vice_principal', 'teaching', 'non_teaching'] as const;
 export type StaffTypeKey = (typeof STAFF_TYPES)[number];
 const STATUSES = ['active', 'inactive'] as const;
 const GENDERS = ['male', 'female', 'other'] as const;
-
-/** School-issued temporary password chosen by the issuer: 6-20 characters, letters and digits. */
-export const ISSUED_PASSWORD = /^(?=.*[A-Za-z])(?=.*\d)[!-~]{6,20}$/;
 
 /** Optional fields shared by create and update. */
 class StaffProfileFields {
@@ -156,8 +154,9 @@ export class ResetPasswordDto {
 
   /** Optional password chosen by the issuer (else one is generated). Still temporary: the person sets their own at first sign-in. */
   @IsOptional()
-  @Matches(ISSUED_PASSWORD, {
-    message: 'password must be 6-20 characters with letters and numbers',
+  @Matches(TEMPORARY_PASSWORD, {
+    message:
+      'Password must be exactly 6 letters and numbers, with a capital letter, a small letter and a number',
   })
   password?: string;
 }

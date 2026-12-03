@@ -16,6 +16,9 @@ coverage/
 .env.*
 !.env.example
 
+# Database CA certificates (public, but machine-local)
+*.crt
+
 # Logs and OS files
 *.log
 npm-debug.log*

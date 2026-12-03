@@ -113,4 +113,4 @@ Update this marker when a step starts or finishes.
 
 ## Open decisions (design section 16), do not decide alone
 
-DB hosting (Supabase chosen in principle; setup on hold) · school directory seed source · SMS/email provider · payment gateway · DPDP legal review (includes plain-text phone/email and audit retention). Auth is decided: own auth.
+DB hosting (Supabase chosen in principle; setup on hold) · SMS/email provider · payment gateway · DPDP legal review (includes plain-text phone/email and audit retention). Auth is decided: own auth.

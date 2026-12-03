@@ -64,16 +64,16 @@ Turn the HTML prototype (`design/school-app-v2.html`; the per-role copies in `sc
 
 ## 4. Needed right now (blocks a real launch)
 
-| #   | Item                                                   | Why it matters                                                                                                            | Status                     |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| N1  | **SMS OTP provider** (`OTP_PROVIDER=sms`)              | Principal sign-in and registration use a fixed code today; the API refuses `fixed` in production                          | ❓ provider not chosen     |
-| N2  | **Email provider**                                     | Password recovery and notices by email                                                                                    | ❓ provider not chosen     |
-| N3  | **Push notifications** (Expo push + outbox worker)     | Notification bell and alerts are in-app only until then                                                                   | 🧊 slice 5                 |
-| N4  | **Hosting** (Supabase in principle)                    | No staging or production database yet; 9 open hosting questions                                                           | ❓ on hold                 |
-| N5  | **Object storage** (private bucket, presigned uploads) | Homework attachments, syllabus PDFs, logos, profile photos                                                                | ⏳                         |
-| N6  | **Password recovery for username accounts**            | Admin/Principal reset is built (audited, new temporary password). Self-service "forgot password" still needs OTP or email | ✅ reset · ❓ self-service |
-| N7  | **DPDP legal review**                                  | Plain-text phone/email, audit retention                                                                                   | ❓                         |
-| N8  | **School directory seed source**                       | Principal "select your school" list                                                                                       | ❓                         |
+| #   | Item                                                   | Why it matters                                                                                                            | Status                                                                                        |
+| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| N1  | **SMS OTP provider** (`OTP_PROVIDER=sms`)              | Principal sign-in and registration use a fixed code today; the API refuses `fixed` in production                          | ❓ provider not chosen                                                                        |
+| N2  | **Email provider**                                     | Password recovery and notices by email                                                                                    | ❓ provider not chosen                                                                        |
+| N3  | **Push notifications** (Expo push + outbox worker)     | Notification bell and alerts are in-app only until then                                                                   | 🧊 slice 5                                                                                    |
+| N4  | **Hosting** (Supabase in principle)                    | No staging or production database yet; 9 open hosting questions                                                           | ❓ on hold                                                                                    |
+| N5  | **Object storage** (private bucket, presigned uploads) | Homework attachments, syllabus PDFs, logos, profile photos                                                                | ⏳                                                                                            |
+| N6  | **Password recovery for username accounts**            | Admin/Principal reset is built (audited, new temporary password). Self-service "forgot password" still needs OTP or email | ✅ reset · ❓ self-service                                                                    |
+| N7  | **DPDP legal review**                                  | Plain-text phone/email, audit retention                                                                                   | ❓                                                                                            |
+| N8  | **School directory seed source**                       | Principal "select your school" list                                                                                       | ✅ UDISE (2026-12-03); `/v1/school-directory` built. Principal claim still searches `schools` |
 
 ## 5. Backend still to build (after phase B)
 

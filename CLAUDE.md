@@ -12,7 +12,7 @@ Workflow per slice: new branch `feat/<slice>` from an up-to-date `main` → shor
 
 Frontend: `apps/school-app` (staff Expo app) foundation started on branch `feat/school-app-foundation` (mock data, permission-driven modules; rules and open questions in `apps/school-app/README.md`). Screens for a module are wired to the API only after its backend slice is merged.
 
-On hold: Supabase staging (9 open questions from the hosting plan).
+Dev database: Supabase (2026-12-03, `docs/local-setup.md` "Dev database on Supabase"); integration tests still use Docker. Supabase staging and production remain on hold (9 open questions from the hosting plan).
 
 Update this marker when a step starts or finishes.
 

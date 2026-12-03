@@ -75,6 +75,17 @@ export class UsersService {
     );
   }
 
+  /** After a password login: the login time. */
+  async recordLogin(userId: string): Promise<void> {
+    await withUserContext(this.prisma, userId, (tx) =>
+      tx.user.update({
+        where: { id: userId },
+        data: { lastLoginAt: new Date() },
+        select: { id: true },
+      }),
+    );
+  }
+
   /** The user's display name, set by the user (e.g. a principal's name on registration). */
   async setOwnName(userId: string, fullName: string): Promise<void> {
     await withUserContext(this.prisma, userId, (tx) =>

@@ -9,7 +9,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
 import request from 'supertest';
-import { TEMPORARY_ALPHABET } from '../src/auth/password.service.js';
+import { TEMPORARY_ALPHABET, TEMPORARY_PASSWORD } from '../src/auth/password.service.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { bearer, createTestApp } from './support/test-app.js';
 import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
@@ -20,7 +20,13 @@ const SCHOOL_B = id('b');
 const PRINCIPAL_A = id('a1');
 const PRINCIPAL_B = id('b1');
 const NEW_PASSWORD = 'my-own-password-123';
-const TEMP = new RegExp(`^[${TEMPORARY_ALPHABET}]{6}$`);
+const TEMP = {
+  asymmetricMatch: (p: unknown) =>
+    typeof p === 'string' &&
+    TEMPORARY_PASSWORD.test(p) &&
+    new Set(p).size === 6 &&
+    [...p].every((c) => TEMPORARY_ALPHABET.includes(c)),
+};
 
 let owner: pg.Client;
 let prisma: PrismaClient;
@@ -90,7 +96,7 @@ describe('Admin and Vice Principal accounts (Principal only)', () => {
       .post(a('/staff'), { fullName: 'Kavita Joshi', staffType: 'admin', mobile: '9876500001' })
       .expect(201);
     expect(first.body.credentials.username).toBe('SCH9001A0001');
-    expect(first.body.credentials.temporaryPassword).toMatch(TEMP);
+    expect(first.body.credentials.temporaryPassword).toEqual(TEMP);
     expect(first.body.staff).toMatchObject({
       fullName: 'Kavita Joshi',
       staffType: 'admin',
@@ -143,6 +149,10 @@ describe('first sign-in with a temporary password', () => {
     const { username, temporaryPassword } = res.body.credentials;
     const signedIn = await login(username.toLowerCase(), temporaryPassword).expect(200);
     expect(signedIn.body.mustChangePassword).toBe(true);
+    const seen = await owner.query(`SELECT last_login_at FROM users WHERE username = $1`, [
+      username.toLowerCase(),
+    ]);
+    expect(seen.rows[0].last_login_at).toBeInstanceOf(Date);
     const me = await as(`Bearer ${signedIn.body.accessToken}`).get('/v1/me').expect(200);
     expect(me.body).toMatchObject({ username, mustChangePassword: true });
     expect(me.body.schools[0].permissions).toContain('students.read');
@@ -417,7 +427,7 @@ describe('password reset and deactivation', () => {
       .expect(201);
     expect(res.body.credentials).toEqual({
       username: 'SCH9001TS0001',
-      temporaryPassword: expect.stringMatching(TEMP),
+      temporaryPassword: TEMP,
     });
     await login('SCH9001TS0001', NEW_PASSWORD).expect(401);
     const signedIn = await login('SCH9001TS0001', res.body.credentials.temporaryPassword).expect(
@@ -512,12 +522,106 @@ describe('teacher profile and issuer-chosen passwords', () => {
     await as(adminAuth)
       .post(a(`/staff/${t.id as string}/reset-password`), { password: 'short' })
       .expect(400);
+    // Exactly 6 letters and digits with a capital, a small letter and a digit.
+    for (const password of ['abc123', 'ABC123', 'Abcdef', 'Abc1234', 'Ab12_c']) {
+      const refused = await as(adminAuth)
+        .post(a(`/staff/${t.id as string}/reset-password`), { password })
+        .expect(400);
+      expect(refused.body.error.details[0]).toMatch(/exactly 6/);
+    }
     const res = await as(adminAuth)
-      .post(a(`/staff/${t.id as string}/reset-password`), { password: 'Chosen2026' })
+      .post(a(`/staff/${t.id as string}/reset-password`), { password: 'Kp7mQ2' })
       .expect(201);
-    expect(res.body.credentials.temporaryPassword).toBe('Chosen2026');
-    const signedIn = await login(t.username, 'Chosen2026').expect(200);
+    expect(res.body.credentials.temporaryPassword).toBe('Kp7mQ2');
+    const signedIn = await login(t.username, 'Kp7mQ2').expect(200);
     expect(signedIn.body.mustChangePassword).toBe(true);
+  });
+});
+
+describe('mandatory password change at first sign-in', () => {
+  it('blocks every role from protected routes until the temporary password is changed', async () => {
+    const designations = await as(principalA).get(a('/staff-designations')).expect(200);
+    const designationId = designations.body.items.find(
+      (d: { status: string }) => d.status === 'active',
+    ).id;
+    const created = [
+      await as(principalA).post(a('/staff'), {
+        fullName: 'First Login VP',
+        staffType: 'vice_principal',
+      }),
+      await as(principalA).post(a('/staff'), { fullName: 'First Login Admin', staffType: 'admin' }),
+      await as(principalA).post(a('/staff'), {
+        fullName: 'First Login Teacher',
+        staffType: 'teaching',
+      }),
+      await as(principalA).post(a('/staff'), {
+        fullName: 'First Login Staff',
+        staffType: 'non_teaching',
+        designationId,
+      }),
+      await as(principalA).post(a('/students'), {
+        fullName: 'First Login Student',
+        admissionNumber: 'FL-0001',
+      }),
+    ];
+    for (const res of created) {
+      expect(res.status).toBe(201);
+      const { username, temporaryPassword } = res.body.credentials;
+      const first = await login(username, temporaryPassword).expect(200);
+      expect(first.body.mustChangePassword).toBe(true);
+      const auth = `Bearer ${first.body.accessToken as string}`;
+
+      // School data, other /me routes and the directory: all refused until the change.
+      for (const path of [
+        a(''),
+        a('/staff-directory'),
+        '/v1/me/sessions',
+        '/v1/directory/schools?q=school',
+      ]) {
+        const refused = await as(auth).get(path).expect(403);
+        expect(refused.body.error.code).toBe('password_change_required');
+      }
+      // Still allowed: read itself, and set the password.
+      await as(auth).get('/v1/me').expect(200);
+      await as(auth)
+        .post('/v1/me/password', { currentPassword: temporaryPassword, newPassword: NEW_PASSWORD })
+        .expect(204);
+
+      // The flag is cleared, only the argon2id hash is stored, and the same session goes on.
+      const { rows } = await owner.query(
+        `SELECT c.must_change_password, c.password_hash FROM credentials c
+         JOIN users u ON u.id = c.user_id WHERE u.username = $1`,
+        [username.toLowerCase()],
+      );
+      expect(rows[0].must_change_password).toBe(false);
+      expect(rows[0].password_hash).toMatch(/^\$argon2id\$/);
+      expect(rows[0].password_hash).not.toContain(NEW_PASSWORD);
+      await as(auth).get(a('')).expect(200);
+
+      // Normal sign-in afterwards: new password only, no change asked.
+      await login(username, temporaryPassword).expect(401);
+      const again = await login(username, NEW_PASSWORD).expect(200);
+      expect(again.body.mustChangePassword).toBe(false);
+      await as(`Bearer ${again.body.accessToken as string}`)
+        .get(a(''))
+        .expect(200);
+    }
+  }, 60_000);
+
+  it('a reset puts the account back on a temporary password, and blocks it again', async () => {
+    const list = await as(principalA).get(a('/staff?q=first login teacher')).expect(200);
+    const teacher = list.body.items[0];
+    const reset = await as(principalA)
+      .post(a(`/staff/${teacher.id as string}/reset-password`))
+      .expect(201);
+    const signedIn = await login(teacher.username, reset.body.credentials.temporaryPassword).expect(
+      200,
+    );
+    expect(signedIn.body.mustChangePassword).toBe(true);
+    const refused = await as(`Bearer ${signedIn.body.accessToken as string}`)
+      .get(a(''))
+      .expect(403);
+    expect(refused.body.error.code).toBe('password_change_required');
   });
 });
 

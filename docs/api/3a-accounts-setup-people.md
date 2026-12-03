@@ -4,16 +4,16 @@ Endpoints added for the staff app (branch `feat/staff-app-full`), with PowerShel
 
 ## Usernames and temporary passwords
 
-| Rule               | Detail                                                                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Format             | `SCH` + 4-digit school number + role code + 4-digit number, e.g. `SCH0001TS0001`                                                                                                                             |
-| Role codes         | `S` student · `A` admin · `VP` vice principal · `TS` teaching staff · `NTS` non-teaching staff                                                                                                               |
-| Numbering          | Per school and per role code, from 1. Allocated in the database with a row-locking upsert, so two Admins adding people at the same moment never get the same number                                          |
-| Case               | Stored lower case (`sch0001ts0001`), shown in capitals. Sign-in ignores case                                                                                                                                 |
-| Never changes      | A username stays the same after it is issued, even if the person's role changes                                                                                                                              |
-| Temporary password | 6 random characters from 56 that cannot be confused when copied by hand (no `0 O 1 l I`): about 3,000 crore combinations. Returned **once** in the create or reset response, stored only as an argon2id hash |
-| First sign-in      | `POST /v1/auth/login` answers `mustChangePassword: true`; the app must call `POST /v1/me/password` before anything else. The user's own password is 10-128 characters                                        |
-| OTP                | Username accounts have no phone, so OTP sign-in never reaches them                                                                                                                                           |
+| Rule               | Detail                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Format             | `SCH` + 4-digit school number + role code + 4-digit number, e.g. `SCH0001TS0001`                                                                                                                                                                                                                                                                                                                                |
+| Role codes         | `S` student · `A` admin · `VP` vice principal · `TS` teaching staff · `NTS` non-teaching staff                                                                                                                                                                                                                                                                                                                  |
+| Numbering          | Per school and per role code, from 1. Allocated in the database with a row-locking upsert, so two Admins adding people at the same moment never get the same number                                                                                                                                                                                                                                             |
+| Case               | Stored lower case (`sch0001ts0001`), shown in capitals. Sign-in ignores case                                                                                                                                                                                                                                                                                                                                    |
+| Never changes      | A username stays the same after it is issued, even if the person's role changes                                                                                                                                                                                                                                                                                                                                 |
+| Temporary password | 6 random characters from 56 that cannot be confused when copied by hand (no `0 O 1 l I`), with at least one capital, one small letter and one digit and no character twice (generated with `crypto.randomInt`; a password the issuer types must be exactly 6 letters and digits with a capital, a small letter and a digit). Returned **once** in the create or reset response, stored only as an argon2id hash |
+| First sign-in      | `POST /v1/auth/login` answers `mustChangePassword: true`; every other signed-in route answers 403 `password_change_required` (only `GET /v1/me`, `POST /v1/me/password` and logout are open) until `POST /v1/me/password` succeeds. The user's own password is 10-128 characters                                                                                                                                |
+| OTP                | Username accounts have no phone, so OTP sign-in never reaches them                                                                                                                                                                                                                                                                                                                                              |
 
 Accounts are created by the SECURITY DEFINER functions `school_issue_account()` and `school_reset_password()` (migration `20261202100000_accounts_setup_people`). They run inside the caller's school context and re-check the actor's permission in the database, because `users` and `credentials` are never writable from a school context.
 
@@ -95,11 +95,11 @@ pnpm --filter api run seed
 pnpm --filter api run start:dev
 ```
 
-In a second window, sign in as the demo Admin (password = `SEED_DEMO_PASSWORD` from `.env`):
+In a second window, sign in as the demo Principal (password = `SEED_DEMO_PASSWORD` from `.env`; the seed adds no Admin, staff or students):
 
 ```powershell
 $pw = (Get-Content .env | Where-Object { $_ -like 'SEED_DEMO_PASSWORD=*' }) -replace '^SEED_DEMO_PASSWORD=', ''
-$login = Invoke-RestMethod -Method Post -Uri http://localhost:3000/v1/auth/login -ContentType 'application/json' -Body (@{ identifier = 'SCH0001A0001'; password = $pw } | ConvertTo-Json)
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:3000/v1/auth/login -ContentType 'application/json' -Body (@{ identifier = 'principal.sunrise@demo.school-erp.test'; password = $pw } | ConvertTo-Json)
 $h = @{ Authorization = "Bearer $($login.accessToken)" }
 $me = Invoke-RestMethod -Uri http://localhost:3000/v1/me -Headers $h
 $school = "http://localhost:3000/v1/schools/$($me.schools[0].schoolId)"

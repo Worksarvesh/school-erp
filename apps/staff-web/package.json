@@ -10,6 +10,7 @@
     "serve": "node scripts/serve.mjs",
     "serve:proof": "node scripts/serve.mjs --proof",
     "proof:off": "node proof/run.mjs off",
-    "proof:live": "node proof/run.mjs live"
+    "proof:live": "node proof/run.mjs live",
+    "test": "node --test"
   }
 }

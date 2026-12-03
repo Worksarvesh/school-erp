@@ -8,7 +8,7 @@ Last updated: 2 December 2026 · Branch: `feat/staff-app-full`
 
 ## 1. Current goal
 
-Turn the HTML prototype (`school prototype/`, five role folders) into a working staff app in `apps/school-app` (Expo: Android, iOS, web) for **Principal, Vice Principal, Admin, Teaching staff and Non-teaching staff**, backed by the real NestJS API wherever the backend exists. OTP, SMS, email and push integrations are deferred; the app works without them.
+Turn the HTML prototype (`design/school-app-v2.html`; the per-role copies in `school prototype/` were removed) into a working staff app in `apps/school-app` (Expo: Android, iOS, web) for **Principal, Vice Principal, Admin, Teaching staff and Non-teaching staff**, backed by the real NestJS API wherever the backend exists. OTP, SMS, email and push integrations are deferred; the app works without them.
 
 | Phase | What                                                                                                                                                | Status |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |

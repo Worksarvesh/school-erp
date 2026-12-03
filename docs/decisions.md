@@ -186,7 +186,7 @@ Fixes Phase 0 audit finding R1. Branch `fix/api-users-rls-security`, migration `
 
 ## Staff app and slice 3A (accounts, setup, staff, students), agreed 2026-12-02
 
-Product owner decisions for building the full staff app from the HTML prototype (`school prototype/`). Tracker: `docs/ROADMAP.md` (+ PDF).
+Product owner decisions for building the full staff app from the HTML prototype (now `design/school-app-v2.html`; the five per-role copies in `school prototype/` were removed). Tracker: `docs/ROADMAP.md` (+ PDF).
 
 | Topic                         | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

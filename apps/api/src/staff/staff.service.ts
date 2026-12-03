@@ -285,11 +285,13 @@ export class StaffService {
               fullName: dto.fullName?.trim(),
               designationId: dto.designationId,
               mobile,
-              email: dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined,
+              email:
+                dto.email === undefined ? undefined : (dto.email?.trim().toLowerCase() ?? null),
               joiningDate: dto.joiningDate ? toDbDate(dto.joiningDate) : undefined,
               status: dto.status,
               gender: dto.gender,
-              classTeacherSectionId: dto.classTeacherOfSectionId,
+              // A removed teacher frees their section for the next class teacher.
+              classTeacherSectionId: dto.status === 'inactive' ? null : dto.classTeacherOfSectionId,
               updatedBy: tenant.userId,
             },
             select: STAFF_SELECT,

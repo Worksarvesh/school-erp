@@ -73,13 +73,16 @@ export default function StaffApp() {
     }
   }, []);
 
-  if (Platform.OS === 'web' || saved === undefined) return <View style={[styles.fill, { backgroundColor: header }]} />;
+  if (Platform.OS === 'web' || saved === undefined)
+    return <View style={[styles.fill, { backgroundColor: header }]} />;
 
   if (failed) {
     return (
       <SafeAreaView style={[styles.fill, styles.center, { backgroundColor: header }]}>
         <StatusBar style="light" />
-        <Text style={styles.msg}>The school app can’t be reached. Check your connection and try again.</Text>
+        <Text style={styles.msg}>
+          The school app can’t be reached. Check your connection and try again.
+        </Text>
         <Pressable
           accessibilityRole="button"
           style={styles.btn}
@@ -102,7 +105,13 @@ export default function StaffApp() {
         ref={web}
         source={{ uri: STAFF_WEB_URL }}
         style={styles.fill}
-        originWhitelist={[new URL(STAFF_WEB_URL).origin, 'about:blank', 'about:srcdoc', 'blob:*', 'data:*']}
+        originWhitelist={[
+          new URL(STAFF_WEB_URL).origin,
+          'about:blank',
+          'about:srcdoc',
+          'blob:*',
+          'data:*',
+        ]}
         injectedJavaScriptBeforeContentLoaded={restoreScript(saved)}
         injectedJavaScript={chromeScript}
         onMessage={onMessage}
@@ -111,7 +120,11 @@ export default function StaffApp() {
         }}
         onShouldStartLoadWithRequest={(req: ShouldStartLoadRequest) => {
           // Links outside the app (WhatsApp, SMS, mail, other sites) open in the phone's own apps.
-          if (req.url.startsWith(new URL(STAFF_WEB_URL).origin) || /^(about|blob|data):/.test(req.url)) return true;
+          if (
+            req.url.startsWith(new URL(STAFF_WEB_URL).origin) ||
+            /^(about|blob|data):/.test(req.url)
+          )
+            return true;
           void Linking.openURL(req.url).catch(() => {});
           return false;
         }}

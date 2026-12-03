@@ -36,7 +36,7 @@ export class AccountsService {
       return { password: chosen, hash: await this.passwords.hashIssued(chosen) };
     }
     const password = this.passwords.generateTemporary();
-    return { password, hash: await this.passwords.hashTemporary(password) };
+    return { password, hash: await this.passwords.hashIssued(password) };
   }
 
   /** Creates the account; returns the new user id and the credentials to show once. */

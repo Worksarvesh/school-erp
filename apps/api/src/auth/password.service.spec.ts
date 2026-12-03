@@ -18,14 +18,15 @@ describe('PasswordService temporary passwords', () => {
 
   it('hashes a temporary password with argon2id and verifies it', async () => {
     const password = passwords.generateTemporary();
-    const hash = await passwords.hashTemporary(password);
+    const hash = await passwords.hashIssued(password);
     expect(hash).toMatch(/^\$argon2id\$/);
     expect(await passwords.verify(hash, password)).toBe(true);
     expect(await passwords.verify(hash, `${password}x`)).toBe(false);
   });
 
-  it('refuses to treat a chosen password as temporary, and keeps the 10-character rule for those', () => {
-    expect(() => passwords.hashTemporary('longer-than-six')).toThrow('Not a temporary password');
+  it('keeps temporary passwords to 6-20 characters, and the 10-character rule for own ones', () => {
+    expect(() => passwords.hashIssued('abc12')).toThrow('Not an issued password');
+    expect(() => passwords.hashIssued('a1'.repeat(11))).toThrow('Not an issued password');
     expect(() => passwords.hash('abc123')).toThrow(/10-128/);
   });
 });

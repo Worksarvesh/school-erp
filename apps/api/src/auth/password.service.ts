@@ -44,17 +44,9 @@ export class PasswordService {
     return password;
   }
 
-  /** Hash for a generated temporary password (exempt from the length rule for chosen ones). */
-  hashTemporary(password: string): Promise<string> {
-    if (password.length !== TEMPORARY_PASSWORD_LENGTH) {
-      throw new Error('Not a temporary password');
-    }
-    return argon2.hash(password, OPTIONS);
-  }
-
   /**
-   * Hash for a temporary password the issuer typed or generated in the app (6-20 characters,
-   * letters and digits, checked by the DTO). Still temporary: must be changed at first sign-in.
+   * Hash for a temporary password, generated here or chosen by the issuer (6-20 characters,
+   * checked by the DTO). Still temporary: must be changed at first sign-in.
    */
   hashIssued(password: string): Promise<string> {
     if (password.length < TEMPORARY_PASSWORD_LENGTH || password.length > 20) {

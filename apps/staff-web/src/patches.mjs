@@ -95,7 +95,8 @@ export const JS_PATCHES = [
   {
     name: 'school list comes from the directory',
     find: 'function schoolsFor(){var place=A.loc.village||A.loc.city,h=aHash(',
-    replace: 'function schoolsFor(){if(BR.live)return BR.schoolList();var place=A.loc.village||A.loc.city,h=aHash(',
+    replace:
+      'function schoolsFor(){if(BR.live)return BR.schoolList();var place=A.loc.village||A.loc.city,h=aHash(',
   },
   {
     name: 'registration is submitted as a verification request',
@@ -129,7 +130,7 @@ export const JS_PATCHES = [
   },
   {
     name: 'remove: simulate verification approved',
-    find: "foot:'<button class=\"lk sm\" data-ago=\"verified\">Prototype: simulate verification approved</button>'",
+    find: 'foot:\'<button class="lk sm" data-ago="verified">Prototype: simulate verification approved</button>\'',
     replace: "foot:''",
     count: 2,
   },
@@ -151,7 +152,8 @@ export const JS_PATCHES = [
     // The server issues the username when the account is created (shown on the next screen).
     name: 'add Admin / Vice Principal: no invented username preview',
     find: "'Username':'<span class=\"cred\">'+admUser(rl)+'</span><small>Generated automatically</small>",
-    replace: "'Username':'<span class=\"cred\">'+(BR.live?'—':admUser(rl))+'</span><small>Generated automatically</small>",
+    replace:
+      "'Username':'<span class=\"cred\">'+(BR.live?'—':admUser(rl))+'</span><small>Generated automatically</small>",
   },
   {
     name: 'student attendance % (no attendance records yet)',

@@ -382,6 +382,7 @@ model SchoolDirectory {
   board      String?
 
   @@index([stateCode, district])
+  @@index([stateCode, udiseCode]) // browse one state in keyset order
   @@index([pincode], where: raw("pincode IS NOT NULL"))
   // Opclass is extensions.gin_trgm_ops (see the migration); Prisma introspects it unqualified.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)

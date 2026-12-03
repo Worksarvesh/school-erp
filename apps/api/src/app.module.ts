@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from './config/app-config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { PlatformModule } from './platform/platform.module.js';
+import { SchoolDirectoryModule } from './school-directory/school-directory.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { StudentsModule } from './students/students.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
@@ -22,6 +23,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     AcademicsModule,
     StaffModule,
     StudentsModule,
+    SchoolDirectoryModule,
   ],
   controllers: [AppController],
   providers: [AppService],

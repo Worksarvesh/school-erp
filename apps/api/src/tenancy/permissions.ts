@@ -13,6 +13,8 @@ export const PERMISSIONS = [
   'students.read',
   'students.manage',
   'credentials.reset',
+  'approvals.request',
+  'approvals.decide',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

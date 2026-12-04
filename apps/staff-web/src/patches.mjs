@@ -9,7 +9,62 @@
 // part 2 (Principal, Vice Principal, sign-in) inside a closure. Part 1 also keeps an unused copy
 // of the sign-in code, which is why some patches match twice.
 
+import { readFileSync } from 'node:fs';
+
+// The Admin Timetable tab shows the user's School Timetable file (src/school-timetable.html,
+// supplied 2026-12-03) exactly as given, in place of the older copy embedded in the design.
+const ADMIN_TIMETABLE_B64 = readFileSync(
+  new URL('./school-timetable.html', import.meta.url),
+).toString('base64');
+
+// The timetable file's fixed colours, restated in the app's theme colours (see the Admin Timetable patch).
+const mix = (c, pct, base = 'var(--card)') => `color-mix(in srgb,${c} ${pct}%,${base})`;
+const TT_APP_CSS = [
+  `html body .chip{background:${mix('hsl(var(--h) 55% 50%)', 22)}!important;color:var(--ink)!important;border-left:3px solid hsl(var(--h) 50% 55%)}`,
+  'html body .chip span{color:var(--mute)!important;opacity:1}',
+  // sections as boxes like the app's cards (Academic setup), user's request 2026-12-03
+  // text in the app's type (Public Sans, lighter weights and sizes), so the boxes read like the app's
+  'html body{font-size:14px}html body h2{font-weight:600;font-size:16px;letter-spacing:0}html body label{font-size:12.5px}',
+  'html body .logo{font-weight:700;font-size:20px;letter-spacing:-.02em}html body nav button{font-size:14px}html body .btn,html body nav button.btn{font-weight:600;font-size:13px}',
+  'html body .card:not(.nowbox){background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0 0}',
+  'html body .logo u{background:var(--acc);color:var(--accT)}',
+  `html body .bar{background:${mix('var(--ink)', 14, 'transparent')}}`,
+  'html body .bar i{background:var(--acc)}',
+  'html body td.now .chip,html body .dr.on .chip,html body .av.nowc{outline-color:var(--now)}',
+  `html body .who.present i{background:${mix('var(--ok)', 22)};border-color:var(--ok);color:var(--ok)}`,
+  `html body .who.absent i{background:${mix('var(--bad)', 18)};border-color:var(--bad);color:var(--bad)}`,
+  `html body .stc.P,html body .av.free,html body .seg button.on.p{background:${mix('var(--ok)', 20)};color:var(--ok)}`,
+  `html body .stc.A,html body .av.need,html body .seg button.on.a{background:${mix('var(--bad)', 18)};color:var(--bad)}`,
+  `html body .av.busy{background:${mix('var(--acc)', 22)};color:var(--ink)}`,
+  // period column (P1 + time) stays in view while the days scroll sideways, on phone and laptop alike
+  'html body .wrap tr>th:first-child{position:sticky;left:0;z-index:2;background:var(--card);min-width:64px;padding-right:6px;box-shadow:6px 0 0 var(--card)}',
+  'html body .wrap tr>th:first-child small{white-space:nowrap;font-size:11px}',
+].join('');
+
 export const JS_PATCHES = [
+  // ---------- approvals (slice 3 rest): "Your requests" / "My approval requests" list the signed-in
+  // member's own requests from the API, not the prototype's sample requester by name
+  {
+    name: 'my approval requests: own requests',
+    find: "APPROVALS.filter(function(a){return a.by==='Kavita Joshi'})",
+    replace: "APPROVALS.filter(function(a){return BR.live?!!a.mine:a.by==='Kavita Joshi'})",
+    count: 3,
+  },
+  // The Principal's and Vice Principal's approval lists and "waiting" counts hold requests they
+  // can decide: their own requests show only under "Your requests" (the server refuses them too).
+  {
+    name: 'approver lists: not their own requests (pending)',
+    find: "function pending(){return APPROVALS.filter(function(a){return a.status==='pending'})}",
+    replace:
+      "function pending(){return APPROVALS.filter(function(a){return a.status==='pending'&&!(BR.live&&a.mine&&(S.role==='principal'||S.role==='vp'))})}",
+    count: 2,
+  },
+  {
+    name: 'approver lists: not their own requests (Approvals tab)',
+    find: 'items=APPROVALS.filter(function(a){return a.status===f}),c=function(k){return APPROVALS.filter(function(a){return a.status===k}).length}',
+    replace:
+      'items=APPROVALS.filter(function(a){return a.status===f&&!(BR.live&&a.mine)}),c=function(k){return APPROVALS.filter(function(a){return a.status===k&&!(BR.live&&a.mine)}).length}',
+  },
   // ---------- start-up: with the API, the first screen is drawn after the user's data is loaded
   {
     name: 'part 1: no early first render',
@@ -190,5 +245,133 @@ export const JS_PATCHES = [
     find: "x.att+'%",
     replace: "BR.pct(x.att)+'",
     count: 7,
+  },
+
+  // ---------- home greetings use the signed-in person's name, not the design's sample person
+  ...[
+    ['admin', 'Kavita'],
+    ['vp', 'Meera'],
+    ['teacher', 'Rahul'],
+    ['staff', 'Prakash'],
+  ].map(([role, sample]) => ({
+    name: `home greeting: ${role} name`,
+    find: `title:'Good morning, ${sample}'`,
+    replace: `title:'Good morning, '+(BR.live?ROLES.${role}.short:'${sample}')`,
+    count: 2,
+  })),
+
+  // ---------- Admin dashboard: numbers with no records behind them yet (fees, attendance and
+  // notices have no backend), so a new school starts at zero instead of the design's sample school
+  {
+    name: 'admin home: pending fees (no fees records yet)',
+    find: "'Pending Fees','₹61,900'",
+    replace: "'Pending Fees',BR.live?'₹0':'₹61,900'",
+  },
+  {
+    name: 'admin home: no invented "2 new" communication badge',
+    find: '<span class="nb2">2 new</span>',
+    replace: "'+(BR.live?'':'<span class=\"nb2\">2 new</span>')+'",
+  },
+  {
+    name: "admin home: today's student attendance (no attendance records yet)",
+    find: '<b>96%</b><small>1,186 of 1,229 present</small>',
+    replace:
+      "'+(BR.live?'<b>—</b><small>0 of '+STU.length.toLocaleString('en-IN')+' marked</small>':'<b>96%</b><small>1,186 of 1,229 present</small>')+'",
+  },
+  {
+    name: "admin home: today's staff attendance (no attendance records yet)",
+    find: "<small>Staff Attendance</small><b>'+Math.round((tp+np)*100/(TCH.length+NON.length))+'%</b><small>'+(tp+np)+' of '+(TCH.length+NON.length)+' present</small>",
+    replace:
+      "<small>Staff Attendance</small>'+(BR.live?'<b>—</b><small>0 of '+(TCH.length+NON.length)+' marked</small>':'<b>'+Math.round((tp+np)*100/(TCH.length+NON.length))+'%</b><small>'+(tp+np)+' of '+(TCH.length+NON.length)+' present</small>')+'",
+  },
+
+  // ---------- Holidays: dates follow the form (user's report 2026-12-03). Changing the holiday type clears
+  // the chosen dates (one-day and date-range types read them differently), and opening Add Holidays from
+  // another screen starts an empty form instead of showing dates left from an earlier, unsaved try.
+  {
+    name: 'render: remember the screen shown before this one',
+    find: "var key=curKey(),parts=key.split(':'),fn=V[parts[0]]||V[S.role+'.'+parts[0]]",
+    replace:
+      "var key=curKey();if(window.__curKey!==key){window.__prevKey=window.__curKey;window.__curKey=key}var parts=key.split(':'),fn=V[parts[0]]||V[S.role+'.'+parts[0]]",
+    count: 2,
+  },
+  {
+    name: 'holidays: a form opened from another screen starts empty',
+    find: "V['holiday']=function(ed){var G=S.seg;if(!ed&&G.hEdit!=null)holClear();",
+    replace:
+      "V['holiday']=function(ed){var G=S.seg;if(!ed&&G.hEdit!=null)holClear();if(BR.live&&!ed&&window.__curKey==='holiday'&&!/^hol/.test(window.__prevKey||'')){holClear();window.__prevKey='holiday'}",
+  },
+  {
+    name: 'holidays: changing the type clears the chosen dates',
+    find: "if(ev.target.id==='hT'){holSave();if(!HOL_MULTI[S.seg.hT])S.seg.hTo='';render(true)}",
+    replace:
+      "if(ev.target.id==='hT'){holSave();if(BR.live){S.seg.hF='';S.seg.hTo='';delete S.seg.hDates}else if(!HOL_MULTI[S.seg.hT])S.seg.hTo='';render(true)}",
+  },
+
+  // ---------- Exam timetable (user's report 2026-12-03): Save added nothing, the prototype only showed a
+  // toast. A saved timetable now joins the exam list (Upcoming / All) and opens in its detail page. Exams
+  // are not in the API yet, so the list lives in the app until that slice is built.
+  {
+    name: 'exam timetable: Save adds it to the exam list',
+    find: "S.exF=null;toast('Exam timetable saved. Sent for approval');return act('back')}",
+    replace:
+      "if(BR.live)BR.addExam(F);S.exF=null;toast('Exam timetable saved. Sent for approval');return act('back')}",
+  },
+
+  // ---------- Exam timetable date (user's request 2026-12-03): the app's own calendar (as for the academic
+  // year and notices) instead of the browser's date box. Opening and closing it redraws the form, so the
+  // subject, time and date chosen are kept in the form (S.exF) and cleared once the subject is added.
+  {
+    name: 'exam timetable: date uses the app calendar',
+    find: '+field(\'Exam Date\'+rq,\'<div class="ifld">\'+ic(\'cal\')+\'<input class="in" type="date" id="exD"></div>\')',
+    replace:
+      "+field('Exam Date'+rq,BR.live?(CALK.exD=CALK.exD||BR.examCal(),calTrig('exD',F.d?dayShort(F.d):'Select date')):'<div class=\"ifld\">'+ic('cal')+'<input class=\"in\" type=\"date\" id=\"exD\"></div>')",
+  },
+  {
+    name: 'exam timetable: the chosen subject stays chosen',
+    find: "sl('exSub','Select Subject',SUBJ,'')",
+    replace: "sl('exSub','Select Subject',SUBJ,BR.live?F.sub||'':'')",
+  },
+  {
+    name: 'exam timetable: the chosen time stays chosen',
+    find: "'1:00 – 3:00 PM'],'').replace('</select>','<option value=\"custom\">Custom time…</option></select>')",
+    replace:
+      "'1:00 – 3:00 PM'],BR.live?F.t||'':'').replace('</select>','<option value=\"custom\"'+(BR.live&&F.t==='custom'?' selected':'')+'>Custom time…</option></select>')",
+  },
+  {
+    name: 'exam timetable: custom time stays open',
+    find: '<div class="two" id="exTC" hidden>',
+    replace: "<div class=\"two\" id=\"exTC\"'+(BR.live&&F.t==='custom'?'':' hidden')+'>",
+  },
+  {
+    name: 'exam timetable: custom start time kept',
+    find: '<input class="in" type="time" id="exTs">',
+    replace: '<input class="in" type="time" id="exTs" value="\'+(BR.live?F.ts||\'\':\'\')+\'">',
+  },
+  {
+    name: 'exam timetable: custom end time kept',
+    find: '<input class="in" type="time" id="exTe">',
+    replace: '<input class="in" type="time" id="exTe" value="\'+(BR.live?F.te||\'\':\'\')+\'">',
+  },
+  {
+    name: 'exam timetable: a subject added clears its subject, date and time',
+    find: 'F.rows.push([su,dt,tm]);',
+    replace: "F.rows.push([su,dt,tm]);if(BR.live){F.sub='';F.d='';F.t='';F.ts='';F.te=''}",
+  },
+
+  // ---------- Admin Timetable tab: the user's School Timetable file, unchanged (teacher view keeps the design's copy).
+  // Colours follow the app (user's request 2026-12-03): the file's dark-mode rules apply when the app is
+  // dark, and its colour variables and fixed colours take the app's theme values and the tab's accent,
+  // read when the frame is drawn. Class picker: classes six to a row, Section as its own block.
+  // The file itself is untouched; these rules are added after its own styles. Its time field uses the
+  // app's clock (BR.tpSrc, the same picker as the rest of the app).
+  {
+    name: 'admin timetable tab: School Timetable file as given, in the app colours',
+    find: 'function ttSrc(m){if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))',
+    replace: `var TTSRC_ADMIN='${ADMIN_TIMETABLE_B64}';
+function ttTheme(){var r=getComputedStyle(document.documentElement),g=function(k){return r.getPropertyValue(k).trim()},ro=ROLES[S.role],ti=ro?ro.tabs.findIndex(function(t){return t[0]===S.tab}):0,ac=g(TAB_AC[ti<0?0:ti]||'--c1')||g('--c1');
+ return ':root:root:root{--bg:'+g('--bg')+';--card:'+g('--card')+';--ink:'+g('--ink')+';--mute:'+g('--mut')+';--line:'+g('--line')+';--acc:'+ac+';--accT:'+g('--on')+';--ok:'+g('--ok')+';--bad:'+g('--bad')+';--now:'+g('--c4')+'}body[data-role][data-role]{--acc:'+ac+';--accT:'+g('--on')+'}'+TT_APP_CSS}
+var TT_APP_CSS='${TT_APP_CSS}';
+function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:8px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}'+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script></body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
   },
 ];

@@ -1,6 +1,7 @@
 import { AcademicsModule } from './academics/academics.module.js';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
+import { ApprovalsModule } from './approvals/approvals.module.js';
 import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -22,6 +23,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     AcademicsModule,
     StaffModule,
     StudentsModule,
+    ApprovalsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -6,6 +6,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from './demo-data.js';
+import { DEMO_REQUESTERS, seedDemoApprovals } from './demo-approvals.js';
 import { seedDemoSchool } from './demo-school.js';
 
 async function main(): Promise<void> {
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
   try {
     await seedDemoData(prisma, password);
     await seedDemoSchool(prisma);
+    await seedDemoApprovals(prisma, password);
   } finally {
     await prisma.$disconnect();
   }
@@ -39,6 +41,12 @@ async function main(): Promise<void> {
     'Sunrise (SCH0001) setup: 2026–27, classes 1-10, subjects and designations. No staff or ' +
       'students: sign in as the Principal and add them.',
   );
+  console.log(
+    'Sunrise approvals: 5 demo requests (3 pending) from these sign-ins (same password):',
+  );
+  for (const u of DEMO_REQUESTERS) {
+    console.log(`  ${u.email.padEnd(40)} ${u.fullName} (${u.role})`);
+  }
   console.log(
     'Principals also sign in by OTP: POST /v1/auth/otp/request, then /v1/auth/otp/verify with the ' +
       'fixed local code (OTP_FIXED_CODE, default 999999).',

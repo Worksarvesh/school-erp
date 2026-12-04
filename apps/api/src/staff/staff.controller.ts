@@ -85,7 +85,11 @@ export class StaffController {
     return this.staff.get(tenant, staffId);
   }
 
-  /** Admin and Vice Principal also need `staff.leadership.manage` (Principal). */
+  /**
+   * Admin and Vice Principal also need `staff.leadership.manage` (Principal). An Admin is created
+   * in a new school of their own (Admin workspace) under this main school; `schoolId` in the
+   * response is the school the new record belongs to.
+   */
   @Post()
   @RequirePermission('staff.manage')
   create(@CurrentTenant() tenant: TenantContext, @Body() body: CreateStaffDto) {

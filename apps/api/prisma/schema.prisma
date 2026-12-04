@@ -121,25 +121,30 @@ enum AuditModule {
 /// when app.user_id has an active membership in it, or on the platform path.
 /// code is sch + 4+ digits from school_code_seq (CHECK, NOT VALID until old demo codes are gone).
 model School {
-  id           String       @id @default(uuid(7)) @db.Uuid
-  name         String
-  code         String       @unique
-  udiseCode    String?      @unique @map("udise_code")
-  status       SchoolStatus @default(active)
-  shardKey     Int          @default(0) @map("shard_key") @db.SmallInt
-  addressLine  String?      @map("address_line")
-  city         String?
-  state        String?
-  pinCode      String?      @map("pin_code")
-  contactPhone String?      @map("contact_phone")
-  contactEmail String?      @map("contact_email")
-  logoFileId   String?      @map("logo_file_id") @db.Uuid
-  timezone     String       @default("Asia/Kolkata")
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz
-  createdBy    String?      @map("created_by") @db.Uuid
-  updatedBy    String?      @map("updated_by") @db.Uuid
+  id             String       @id @default(uuid(7)) @db.Uuid
+  name           String
+  code           String       @unique
+  udiseCode      String?      @unique @map("udise_code")
+  status         SchoolStatus @default(active)
+  shardKey       Int          @default(0) @map("shard_key") @db.SmallInt
+  addressLine    String?      @map("address_line")
+  city           String?
+  state          String?
+  pinCode        String?      @map("pin_code")
+  contactPhone   String?      @map("contact_phone")
+  contactEmail   String?      @map("contact_email")
+  logoFileId     String?      @map("logo_file_id") @db.Uuid
+  timezone       String       @default("Asia/Kolkata")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?      @map("created_by") @db.Uuid
+  updatedBy      String?      @map("updated_by") @db.Uuid
+  /// Admin workspace: the Principal's main school this Admin's school belongs to (null for a main
+  /// school). Created only by school_open_admin_workspace(); workspaces never nest.
+  parentSchoolId String?      @map("parent_school_id") @db.Uuid
 
+  parent               School?                     @relation("AdminWorkspaces", fields: [parentSchoolId], references: [id], onDelete: Restrict)
+  workspaces           School[]                    @relation("AdminWorkspaces")
   memberships          SchoolMembership[]
   verificationRequests SchoolVerificationRequest[]
   usernameSequences    UsernameSequence[]
@@ -155,7 +160,9 @@ model School {
   staffSubjects        StaffSubject[]
   students             Student[]
   studentEnrollments   StudentEnrollment[]
+  approvalRequests     ApprovalRequest[]
 
+  @@index([parentSchoolId])
   @@map("schools")
 }
 
@@ -332,10 +339,13 @@ model SchoolMembership {
   updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz
   createdBy String?          @map("created_by") @db.Uuid
 
-  school School @relation(fields: [schoolId], references: [id])
-  user   User   @relation(fields: [userId], references: [id])
+  school             School            @relation(fields: [schoolId], references: [id])
+  user               User              @relation(fields: [userId], references: [id])
+  approvalsRequested ApprovalRequest[] @relation("ApprovalRequester")
+  approvalsDecided   ApprovalRequest[] @relation("ApprovalDecider")
 
   @@unique([userId, schoolId, role])
+  @@unique([schoolId, id])
   @@index([schoolId])
   @@map("school_memberships")
 }
@@ -729,4 +739,74 @@ model StudentEnrollment {
   @@unique([schoolId, sectionId, rollNumber], map: "student_enrollments_active_roll", where: raw("status = 'active'"))
   @@index([schoolId, sectionId, status])
   @@map("student_enrollments")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Slice 3 (rest): approvals engine. One table for every approval type; who may decide comes from
+// the requester's role (apps/api/src/approvals/approval-rules.ts), not from a column.
+// -------------------------------------------------------------------------------------------------
+
+/// What a request asks for. The staff app's prototype set; setup_change covers the six class and
+/// section changes (payload.op).
+enum ApprovalType {
+  student_admission
+  teacher_addition
+  non_teaching_staff_addition
+  setup_change
+  academic_year
+  holiday
+  fee_structure
+  timetable
+  timetable_publication
+  staff_leave
+  room_swap
+  results_publication
+  teacher_assignment_change
+  fees_allocation
+
+  @@map("approval_type")
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  cancelled
+
+  @@map("approval_status")
+}
+
+/// A request that needs a Vice Principal or the Principal (first decision wins). A Principal's own
+/// request is stored already approved (applied directly). Rows are never deleted.
+model ApprovalRequest {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  schoolId              String         @map("school_id") @db.Uuid
+  type                  ApprovalType
+  /// Type-specific data, validated by the API per type (approvals.payloads.ts).
+  payload               Json           @default("{}")
+  /// What the screens show: e.g. "Teacher addition", "Science department", the details text.
+  title                 String
+  scope                 String         @default("")
+  detail                String         @default("")
+  requestedByMembership String         @map("requested_by") @db.Uuid
+  requesterRole         Role           @map("requester_role")
+  status                ApprovalStatus @default(pending)
+  decidedByMembership   String?        @map("decided_by") @db.Uuid
+  decidedRole           Role?          @map("decided_role")
+  decidedAt             DateTime?      @map("decided_at") @db.Timestamptz
+  decisionNote          String?        @map("decision_note")
+  rejectReason          String?        @map("reject_reason")
+  /// Id of the record the approval created (staff, student), when the type applies one.
+  appliedRef            String?        @map("applied_ref") @db.Uuid
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  school      School            @relation(fields: [schoolId], references: [id])
+  requestedBy SchoolMembership  @relation("ApprovalRequester", fields: [schoolId, requestedByMembership], references: [schoolId, id])
+  decidedBy   SchoolMembership? @relation("ApprovalDecider", fields: [schoolId, decidedByMembership], references: [schoolId, id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status])
+  @@index([schoolId, requestedByMembership])
+  @@map("approval_requests")
 }

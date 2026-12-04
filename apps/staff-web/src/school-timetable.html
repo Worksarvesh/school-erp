@@ -17,6 +17,7 @@ nav button,.btn{font:inherit;border:1px solid var(--line);background:var(--card)
 nav button[aria-selected="true"],.btn.p{background:var(--acc);color:var(--accT);border-color:var(--acc);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.prow{flex-wrap:nowrap}.prow>label{flex:1 1 0;min-width:0}.prow>label>input,.prow>label>.tpx-b{width:100%;min-width:0;box-sizing:border-box}.prow>.btn{flex:none}
 label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
 select,input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
 .wrap{overflow-x:auto}
@@ -33,8 +34,8 @@ td.now{box-shadow:inset 0 0 0 3px var(--now)}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:18px;width:min(92vw,360px)}
 dialog::backdrop{background:#0008}
 .legend{font-size:12px;color:var(--mute);margin-top:8px}
-body[data-role=teacher]{--acc:#0e7c7b;--accT:#fff}body[data-role=student]{--acc:#6a4bd6;--accT:#fff}
-@media (prefers-color-scheme:dark){body[data-role=teacher]{--acc:#4fd1c5;--accT:#0f1824}body[data-role=student]{--acc:#a99bff;--accT:#0f1824}}
+body[data-role=teacher]{--acc:#0e7c7b;--accT:#fff}body[data-role=student]{--acc:#2f8fd8;--accT:#fff}
+@media (prefers-color-scheme:dark){body[data-role=teacher]{--acc:#4fd1c5;--accT:#0f1824}body[data-role=student]{--acc:#8cc8f5;--accT:#0f1824}}
 nav{background:var(--card);border:1px solid var(--line);padding:5px;border-radius:12px;display:inline-flex}
 nav button{border:0;background:transparent;font-weight:600;color:var(--mute)}nav button[aria-selected="true"]{background:var(--acc);color:var(--accT)}
 .card{border-radius:14px;box-shadow:0 1px 2px #0001}
@@ -107,6 +108,12 @@ select,input{border:2px solid var(--line);border-radius:8px;background:var(--car
 .stc{text-align:center;font-weight:800;font-size:18px;min-width:72px}.stc.P{color:#1f6a4a;background:#e2f5ea}.stc.A{color:#b3402f;background:#fde8e6}.stc small{display:block;font-size:11px;font-weight:400}
 @media (prefers-color-scheme:dark){.stc.P{color:#d7ffee;background:#25513f}.stc.A{color:#ffd0cb;background:#4a2a2e}}
 .pl{font-weight:600;font-size:13px;color:var(--mute);align-self:center;margin:0 4px 0 8px}
+.cth{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}.cth h2{margin:0}.cth span{font-size:13px;font-weight:600;color:var(--mute)}
+.row:has([data-cls]) .btn{padding:6px 0;min-width:0}
+.ddw{position:relative}.dd{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;font:inherit;font-weight:600;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}.dd.ph{color:var(--mute);font-weight:500}.dd i{font-style:normal;color:var(--mute)}
+.ddp{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px;box-shadow:0 8px 24px #0003}
+.cpg{display:grid;grid-template-columns:minmax(70px,1.4fr) repeat(4,minmax(34px,1fr));gap:6px}.cpg .btn{padding:6px 0;min-width:0;text-align:center}.cpg .cpr{font-size:12.5px;color:var(--mute)}.cpg .cpr.p{color:var(--accT)}.cpg .btn.me{opacity:.35;cursor:default}.btn[disabled]{opacity:.5;cursor:default}
+.cta{margin-top:12px;gap:8px}.cta .btn{flex:1 1 auto;padding:7px 10px}.card .legend{margin:6px 0 10px}.card .msg:empty{display:none}
 .av{height:44px;text-align:center;border-radius:8px;font-size:15px;font-weight:700;min-width:46px;line-height:1.15}
 .av small{display:block;font-size:10px;font-weight:500;opacity:.7;line-height:1}
 th.gh{text-align:left;font-size:13px;color:var(--ink);padding-bottom:6px}
@@ -123,8 +130,8 @@ th.gh{text-align:left;font-size:13px;color:var(--ink);padding-bottom:6px}
 :root{--bg:#f7faff;--card:#fff;--ink:#2a3552;--mute:#7482a3;--line:#e3e9f6;--acc:#d9e6ff;--accT:#22305a;--bad:#c9524a;--ok:#2f8a63}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a2e;--card:#1c2440;--ink:#e9eeff;--mute:#9aa6cc;--line:#2c3760;--acc:#34437a;--accT:#eef1ff;--bad:#ff9a90;--ok:#7fdcb0}}
 :root[data-theme="dark"]{--bg:#141a2e;--card:#1c2440;--ink:#e9eeff;--mute:#9aa6cc;--line:#2c3760;--acc:#34437a;--accT:#eef1ff;--bad:#ff9a90;--ok:#7fdcb0}
-body[data-role]{--acc:#d9e6ff;--accT:#22305a}body[data-role=teacher]{--acc:#d5f1e3;--accT:#1f4a38}body[data-role=student]{--acc:#e6defc;--accT:#3a2f73}
-@media (prefers-color-scheme:dark){body[data-role]{--acc:#34437a;--accT:#eef1ff}body[data-role=teacher]{--acc:#2b5a48;--accT:#e6fff3}body[data-role=student]{--acc:#4a4088;--accT:#f2edff}}
+body[data-role]{--acc:#d9e6ff;--accT:#22305a}body[data-role=teacher]{--acc:#d5f1e3;--accT:#1f4a38}body[data-role=student]{--acc:#d6ecfb;--accT:#1d4a6b}
+@media (prefers-color-scheme:dark){body[data-role]{--acc:#34437a;--accT:#eef1ff}body[data-role=teacher]{--acc:#2b5a48;--accT:#e6fff3}body[data-role=student]{--acc:#2f6c96;--accT:#eaf6ff}}
 .logo u{background:#fff0a6;color:#2a3552}
 nav{border:1px solid var(--line)}
 .card{border-top:1px solid var(--line)}
@@ -210,13 +217,13 @@ function render(){
 }
 function admin(){
   var cfg=S.cfg;
-  var h=tiles()+'<div class="card"><h2>Period settings</h2><div class="row">'+
-  '<label>Periods for all classes<input type="number" id="cp" min="1" max="15" value="'+cfg.periods+'"></label>'+
-  '<label>Minutes per period<input type="number" id="cd" min="10" max="120" value="'+cfg.dur+'"></label>'+
-  '<label>School starts<input type="time" id="cs" value="'+cfg.start+'"></label>'+
-  '<label>Break after period (0 = none)<input type="number" id="cb" min="0" max="14" value="'+(cfg.brA||0)+'"></label><label>Break minutes<input type="number" id="cbd" min="0" max="120" value="'+(cfg.brD||0)+'"></label><button class="btn p" id="csave">Apply</button></div></div>';
-  h+='<div class="card"><div class="row"><h2 style="margin:0">Class timetable</h2><button class="btn" id="padd">+ Add period</button><button class="btn" id="pdel">− Remove period</button><b>'+np(ui.cls)+' periods in Class '+ui.cls+'</b><label>Class<select id="ccls">'+opts(S.classes.map(function(c){return [c,"Class "+c]}),ui.cls)+'</select></label></div>'+
-  '<div class="row" style="margin-top:10px">'+clsPick()+'</div><div class="row" style="margin-top:10px"><button class="btn" id="clrall">'+(ui.clrc?'Tap again to confirm clear':'Clear Class '+ui.cls)+'</button></div><div class="msg ok">'+(ui.cpm||'')+(ui.undo?' <button class="btn" id="undo">Undo</button>':'')+'</div><p class="legend"><b>Editing Class '+ui.cls+'.</b> Click any slot to assign or change its teacher. A teacher can’t be booked in two classes in the same period.</p>'+
+  var h=tiles()+'<div class="card"><h2>Period settings</h2><div class="row prow">'+
+  '<label>Periods<input type="number" id="cp" min="1" max="15" value="'+cfg.periods+'"></label>'+
+  '<label>Minutes each<input type="number" id="cd" min="10" max="120" value="'+cfg.dur+'"></label>'+
+  '<label>Starts at<input type="time" id="cs" value="'+cfg.start+'"></label></div><div class="row prow" style="margin-top:10px">'+
+  '<label>Break after<input placeholder="0 = none" type="number" id="cb" min="0" max="14" value="'+(cfg.brA||0)+'"></label><label>Break mins<input type="number" id="cbd" min="0" max="120" value="'+(cfg.brD||0)+'"></label><button class="btn p" id="csave">Apply</button></div></div>';
+  h+='<div class="card"><div class="cth"><h2>Class timetable</h2><span>Class '+ui.cls+' · '+np(ui.cls)+' periods</span></div>'+
+  '<div class="row">'+clsPick()+'</div><div class="row cta"><button class="btn" id="padd">+ Add period</button><button class="btn" id="pdel">− Remove period</button><button class="btn" id="clrall">'+(ui.clrc?'Tap again to clear':'Clear '+ui.cls)+'</button></div><div class="msg ok">'+(ui.cpm||'')+(ui.cpm&&ui.undo&&!ui.cprm?' <button class="btn" id="undo">Undo</button>':'')+'</div><p class="legend">Tap any slot to set its teacher. A teacher can’t be in two classes in the same period.</p></div>'+sameCard()+'<div class="card"><div class="cth"><h2>Periods</h2><span>Class '+ui.cls+'</span></div>'+
   grid(function(d,p){var t=tObj(S.tt[ui.cls+"|"+d+"|"+p]);
     return {cls:"c"+(S.sub&&S.sub[ui.cls+"|"+d+"|"+p]?" sub":""),attr:'data-d="'+d+'" data-p="'+p+'"',html:t?chip(t,t.name+(isAbs(t.id,d)?" · absent":"")):'<span class="empty">+ add</span>'}},ui.cls)+
   '<div class="legend">Amber tint = substitute assigned.</div></div>';
@@ -287,12 +294,34 @@ function teacher(){
   else{var c=null;S.classes.forEach(function(x){if(S.tt[x+"|"+n.d+"|"+n.p]==t.id)c=x});
     here=c?"Right now: <b>Class "+c+"</b> · "+t.sub+" · Period "+(n.p+1)+", until "+fmt(pStart(n.p)+S.cfg.dur):"Right now: free period (Period "+(n.p+1)+")."}
   return '<div class="card"><div class="row"><label>Teacher<select id="tsel">'+opts(S.teachers.map(function(x){return [x.id,x.name]}),ui.tch)+'</select></label>'+timeCtl()+'</div></div>'+
-  '<div class="card"><div class="row"><div><b>Today:</b> '+statusLabel(t.id,n.d)+'</div>'+(n.d<=5&&!(S.chk&&S.chk[t.id+"|"+n.d])?'<button class="btn p" id="chk">Check in</button>':'')+'</div></div><div class="card nowbox"><div class="hi">'+greet()+', '+t.name+'.</div>'+here+' <span class="empty" style="font-size:13px">('+DAYS[Math.min(n.d,5)]+(n.d>5?" – Sun":"")+", "+fmt(n.m)+')</span>'+bar(n)+'<div class="next">'+nextLine(function(d,p){var c=null;S.classes.forEach(function(x){if(S.tt[x+"|"+d+"|"+p]==t.id)c=x});return c?"Class "+c:""})+'</div></div>'+
+  '<div class="card"><div class="row"><div><b>Today:</b> '+statusLabel(t.id,n.d)+'</div>'+(n.d<=5&&!(S.chk&&S.chk[t.id+"|"+n.d])?'<button class="btn p" id="chk">Check in</button>':'')+'</div></div>'+
   '<div class="card"><h2>'+t.name+' — '+(ui.view=="week"?"this week":"today")+'</h2>'+gv(function(d,p){
     var c=null;S.classes.forEach(function(x){if(S.tt[x+"|"+d+"|"+p]==t.id)c=x});
     return {html:c?chip(t,t.sub,"Class "+c):'<span class="empty">Free</span>',cls:""}},null,n.p>=0?n:null)+'</div>';
 }
-function snap(){ui.undo=JSON.stringify({tt:S.tt,sub:S.sub||{},abs:S.abs||{}})}
+function snap(){ui.undo=JSON.stringify({tt:S.tt,sub:S.sub||{},abs:S.abs||{},cp:S.cp||{}})}
+/* Same timetable for other classes: the open class's timetable (same subject in each period) goes to the ticked classes.
+   A teacher can't be in two classes at once, so each slot gets a free teacher of that subject. */
+function cpSel(){if(!ui.cps)ui.cps={};delete ui.cps[ui.cls];return ui.cps}
+function cpN(){return Object.keys(cpSel()).length}
+function sameCard(){var sel=cpSel(),n=cpN(),ks=Object.keys(sel).sort(function(a,b){return parseInt(a)-parseInt(b)||a.localeCompare(b)}),
+ sum=n?(n>4?ks.slice(0,4).join(", ")+" +"+(n-4)+" more":ks.join(", ")):"Choose classes",
+ h='<div class="card"><div class="cth"><h2>Same timetable for other classes</h2></div>'+
+ '<p class="legend" style="margin:0 0 8px">Give Class '+ui.cls+'’s timetable to other classes: same periods, same subject in each period.</p>'+
+ '<div class="ddw"><button class="dd'+(n?'':' ph')+'" id="cpdd" aria-expanded="'+!!ui.cpo+'">'+sum+'<i aria-hidden="true">'+(ui.cpo?'▴':'▾')+'</i></button>';
+ if(ui.cpo){h+='<div class="ddp"><div class="cpg">';
+  for(var i=1;i<=10;i++){var row=["A","B","C","D"].map(function(x){return i+x}),all=row.every(function(c){return c==ui.cls||sel[c]});
+   h+='<button class="btn cpr'+(all?' p':'')+'" data-cpr="'+i+'" aria-pressed="'+all+'">Class '+i+'</button>'+row.map(function(c){var me=c==ui.cls;
+    return '<button class="btn'+(sel[c]?' p':'')+(me?' me':'')+'" data-cpt="'+c+'" aria-pressed="'+!!sel[c]+'"'+(me?' disabled title="Class '+c+' (this timetable)"':'')+'>'+c.slice(-1)+'</button>'}).join("")}
+  h+='</div><div class="row cta"><button class="btn" id="cpall">'+(n>=S.classes.length-1?'Clear all':'Select all')+'</button><button class="btn p" id="cpdone">Done'+(n?' ('+n+')':'')+'</button></div></div>'}
+ h+='</div>'+(ui.cpo?'':'<div class="row cta"><button class="btn p" id="cpapply"'+(n?'':' disabled')+'>'+(ui.cpc?'Tap again to replace '+n+' timetable'+(n>1?'s':''):'Apply to '+(n?n+' class'+(n==1?'':'es'):'classes'))+'</button></div>')+
+ '<div class="msg '+(ui.cpbad?'bad':'ok')+'">'+(ui.cprm||'')+(ui.cprm&&ui.undo?' <button class="btn" id="undo">Undo</button>':'')+'</div></div>';return h}
+function applySame(){var src=ui.cls,n=np(src),tg=Object.keys(cpSel()),empty=0;snap();
+ tg.forEach(function(c){setNp(c,n);
+  for(var d=0;d<6;d++)for(var p=0;p<n;p++){var k=c+"|"+d+"|"+p,t0=tObj(S.tt[src+"|"+d+"|"+p]);delete S.tt[k];if(S.sub)delete S.sub[k];if(!t0)continue;
+   var pick=S.teachers.filter(function(t){return t.sub==t0.sub&&!busy(t.id,d,p,c)})[0];if(pick)S.tt[k]=pick.id;else empty++}});
+ sync();ui.cps={};ui.cpc=false;ui.cpbad=!!empty;
+ ui.cprm=tg.length+' class'+(tg.length>1?'es':'')+' now follow Class '+src+'’s timetable ('+tg.sort().join(", ")+').'+(empty?' '+empty+' slot'+(empty>1?'s':'')+' left empty: no free teacher of that subject in that period. Tap them in each class to fill.':'');save();render()}
 function dayList(cellFn,cls,nowCell){var n=nowInfo(),d=n.d>5?0:n.d,P=cls?np(cls):S.cfg.periods,h='<div class="dl">';
  for(var p=0;p<P;p++){var r=cellFn(d,p);h+='<div class="dr'+(nowCell&&nowCell.p==p&&nowCell.d==d?' on':'')+'"><div class="dt">P'+(p+1)+'<small>'+fmt(pStart(p))+'</small></div><div class="dc">'+r.html+'</div></div>';
   if(S.cfg.brA>0&&p==S.cfg.brA-1&&p<P-1)h+='<div class="dr brk"><div class="dt">Break<small>'+fmt(pStart(p)+S.cfg.dur)+'</small></div><div class="dc">'+S.cfg.brD+' minutes</div></div>'}
@@ -306,7 +335,9 @@ function clsPick(){var cn=ui.cls.replace(/[A-D]$/,""),sc=ui.cls.slice(-1),h='<b 
  return h}
 function greet(){var h=new Date().getHours();return h<12?"Good morning":h<17?"Good afternoon":"Good evening"}
 function hue(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))%360;return h}
-function chip(t,l2,l1){return '<div class="chip" style="--h:'+hue(t.sub)+'"><b>'+(l1||t.sub)+'</b><span>'+l2+'</span></div>'}
+/* no purple in the timetable: subjects whose colour falls in the purple range use the light blue (user's request 2026-12-04) */
+function chipHue(sub){var h=hue(sub);return h>=225&&h<=330?188:h}
+function chip(t,l2,l1){return '<div class="chip" style="--h:'+chipHue(t.sub)+'"><b>'+(l1||t.sub)+'</b><span>'+l2+'</span></div>'}
 function nextLine(fn){var n=nowInfo();if(n.d>5)return "";for(var p=0;p<S.cfg.periods;p++){if(pStart(p)>n.m){var r=fn(n.d,p);if(r)return "Next: "+r+" · P"+(p+1)+" at "+fmt(pStart(p))}}return "No more classes today."}
 function studentNow(n){var x=n.p>=0?tObj(S.tt[ui.cls+"|"+n.d+"|"+n.p]):null,h;
  if(n.br)h="Break time";else if(n.p<0||n.p>=np(ui.cls))h="Outside school hours";else h=x?"Now: <b>"+x.sub+"</b> with "+x.name+(isAbs(x.id,n.d)?" (absent)":""):"Now: free period";
@@ -323,9 +354,8 @@ function tilesOld(){var n=nowInfo(),d=Math.min(n.d,5),a=0,p=0,w=0,f=0;S.teachers
 function student(){
   var n=nowInfo();
   return '<div class="card"><div class="row"><label>Class<select id="scls">'+opts(S.classes.map(function(c){return [c,"Class "+c]}),ui.cls)+'</select></label>'+timeCtl()+'</div></div>'+
-  '<div class="card nowbox"><div class="hi">'+greet()+'!</div>'+studentNow(n)+'</div>'+
   '<div class="card"><h2>Class '+ui.cls+' — '+(ui.view=="week"?"this week":"today")+'</h2>'+gv(function(d,p){var t=tObj(S.tt[ui.cls+"|"+d+"|"+p]);
-    return {html:t?chip(t,t.name+(isAbs(t.id,d)?" · absent":"")):'<span class="empty">—</span>'}},ui.cls,n.p>=0?n:null)+'<div class="legend">Amber outline = current period.</div></div>';
+    return {html:t?chip(t,t.name+(isAbs(t.id,d)?" · absent":"")):'<span class="empty">—</span>'}},ui.cls,n.p>=0?n:null)+'</div>';
 }
 function timeCtl(){var n=nowInfo();return '<label>Live clock<b style="padding:7px 0">'+(n.d>5?"Sun":DAYS[n.d])+' '+fmt(n.m)+'</b></label>'}
 function timeCtlOld(){
@@ -340,8 +370,14 @@ document.addEventListener("click",function(e){
     if(p>0&&d>=10&&s){var old=S.cfg.periods;S.cfg={periods:p,dur:d,start:s,brA:(+document.getElementById("cbd").value>0?Math.max(0,+document.getElementById("cb").value||0):0),brD:Math.max(0,+document.getElementById("cbd").value||0)};S.classes.forEach(function(c){setNp(c,p)});save();render()}}
   var st=e.target.closest("[data-st]");if(st){var q=st.dataset.st.split(":"),k2=q[0]+"|"+ui.adDay;S.abs=S.abs||{};S.pre=S.pre||{};delete S.abs[k2];delete S.pre[k2];if(q[1]=="a")S.abs[k2]=1;if(q[1]=="p")S.pre[k2]=1;if(q[1]=="r"&&S.chk)delete S.chk[k2];save();render();return}
   var vb=e.target.closest("[data-v]");if(vb){ui.view=vb.dataset.v;render();return}
-  if(e.target.id=="undo"&&ui.undo){var uu=JSON.parse(ui.undo);S.tt=uu.tt;S.sub=uu.sub;S.abs=uu.abs;ui.undo=null;ui.cpm="Change undone.";save();render();return}
-  var cc=e.target.closest("[data-cls]");if(cc){ui.cls=cc.dataset.cls;ui.cpm="";ui.clrc=false;render();return}
+  if(e.target.id=="undo"&&ui.undo){var uu=JSON.parse(ui.undo);S.tt=uu.tt;S.sub=uu.sub;S.abs=uu.abs;if(uu.cp){S.cp=uu.cp;sync()}ui.undo=null;if(ui.cprm){ui.cprm="Change undone.";ui.cpbad=false}else ui.cpm="Change undone.";save();render();return}
+  var ct=e.target.closest("[data-cpt]");if(ct){var cs=cpSel(),cv=ct.dataset.cpt;if(cs[cv])delete cs[cv];else cs[cv]=1;ui.cpc=false;ui.cprm="";render();return}
+  var cr=e.target.closest("[data-cpr]");if(cr){var cs2=cpSel(),rw=["A","B","C","D"].map(function(x){return cr.dataset.cpr+x}).filter(function(c){return c!=ui.cls}),on=rw.every(function(c){return cs2[c]});rw.forEach(function(c){if(on)delete cs2[c];else cs2[c]=1});ui.cpc=false;ui.cprm="";render();return}
+  if(e.target.id=="cpall"){var cs3=cpSel();if(cpN()>=S.classes.length-1)ui.cps={};else S.classes.forEach(function(c){if(c!=ui.cls)cs3[c]=1});ui.cpc=false;ui.cprm="";render();return}
+  if(e.target.closest("#cpdd")){ui.cpo=!ui.cpo;ui.cpc=false;render();return}
+  if(e.target.id=="cpdone"){ui.cpo=false;render();return}
+  if(e.target.id=="cpapply"){if(!cpN())return;if(!ui.cpc){ui.cpc=true;render();return}applySame();return}
+  var cc=e.target.closest("[data-cls]");if(cc){ui.cls=cc.dataset.cls;ui.cpm="";ui.clrc=false;ui.cpc=false;ui.cprm="";ui.cpo=false;render();return}
   if(e.target.id=="cpgo"){var src=document.getElementById("cpf").value,ok=0,sk=0;for(var d=0;d<6;d++)for(var p=0;p<S.cfg.periods;p++){var t0=S.tt[src+"|"+d+"|"+p];if(!t0)continue;if(busy(t0,d,p,ui.cls)){sk++;continue}S.tt[ui.cls+"|"+d+"|"+p]=t0;ok++}ui.cpm="Copied "+ok+" slots from Class "+src+"."+(sk?" Skipped "+sk+" because that teacher is already busy in another class.":"");save();render();return}
   if(e.target.id=="clrall"){if(!ui.clrc){ui.clrc=true;render();return}snap();for(var d2=0;d2<6;d2++)for(var p2=0;p2<S.cfg.periods;p2++)delete S.tt[ui.cls+"|"+d2+"|"+p2];ui.clrc=false;ui.cpm="Class "+ui.cls+" timetable cleared.";save();render();return}
   if(e.target.id=="padd"||e.target.id=="pdel"){var nn=np(ui.cls)+(e.target.id=="padd"?1:-1);if(nn>=1&&nn<=15){setNp(ui.cls,nn);save();render()}return}

@@ -24,8 +24,12 @@ const TT_APP_CSS = [
   'html body .chip span{color:var(--mute)!important;opacity:1}',
   // sections as boxes like the app's cards (Academic setup), user's request 2026-12-03
   // text in the app's type (Public Sans, lighter weights and sizes), so the boxes read like the app's
+  // no side gap of its own: the app's screen already has one (user's request 2026-12-04)
+  'html body main{padding-left:0;padding-right:0}',
   'html body{font-size:14px}html body h2{font-weight:600;font-size:16px;letter-spacing:0}html body label{font-size:12.5px}',
-  'html body .logo{font-weight:700;font-size:20px;letter-spacing:-.02em}html body nav button{font-size:14px}html body .btn,html body nav button.btn{font-weight:600;font-size:13px}',
+  // title on its own line at the top, the Admin / Teacher / Student tabs below it (user's request 2026-12-04)
+  'html body .top{flex-direction:column;align-items:flex-start;flex-wrap:nowrap;padding:0 0 4px;gap:10px}html body .top nav{margin:0;display:flex;align-self:stretch;width:100%}html body .top nav button{flex:1 1 0;text-align:center;justify-content:center}',
+  'html body .logo{font-weight:700;font-size:26px;letter-spacing:-.02em;white-space:nowrap}html body nav button{font-size:13px}html body .btn,html body nav button.btn{font-weight:600;font-size:13px}',
   'html body .card:not(.nowbox){background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0 0}',
   'html body .logo u{background:var(--acc);color:var(--accT)}',
   `html body .bar{background:${mix('var(--ink)', 14, 'transparent')}}`,
@@ -41,7 +45,31 @@ const TT_APP_CSS = [
   'html body .wrap tr>th:first-child small{white-space:nowrap;font-size:11px}',
 ].join('');
 
+// Holiday dots in the date picker: a clearer red than the theme's soft --bad (user's request 2026-12-04).
+const HOL_RED = 'color-mix(in srgb,var(--bad) 40%,#ff2b2b)';
+
 export const JS_PATCHES = [
+  // Fee Structure: no "Development Fee" type, also not in the sample Class 10 structure (user's request 2026-12-04).
+  {
+    name: 'fee structure: no Development Fee type',
+    find: "var FEE_T=['Admission Fee','Tuition Fee','Annual Charges','Development Fee','Examination Fee'];",
+    replace: "var FEE_T=['Admission Fee','Tuition Fee','Annual Charges','Examination Fee'];",
+  },
+  {
+    name: 'fee structure: sample Class 10 without Development Fee',
+    find: "10:{'Tuition Fee':34000,'Annual Charges':5000,'Development Fee':3000,'Examination Fee':2500}",
+    replace: "10:{'Tuition Fee':34000,'Annual Charges':5000,'Examination Fee':2500}",
+  },
+  {
+    name: 'holiday picker: red dot on days that are already holidays',
+    find: '.hpc button.hol::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--bad);z-index:2}',
+    replace: `.hpc button.hol::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:${HOL_RED};z-index:2}`,
+  },
+  {
+    name: 'holiday picker: red dot in the "Already a holiday" key',
+    find: '.hpdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:1px}',
+    replace: `.hpdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:${HOL_RED};margin-right:6px;vertical-align:1px}`,
+  },
   // ---------- approvals (slice 3 rest): "Your requests" / "My approval requests" list the signed-in
   // member's own requests from the API, not the prototype's sample requester by name
   {
@@ -262,6 +290,35 @@ export const JS_PATCHES = [
 
   // ---------- Admin dashboard: numbers with no records behind them yet (fees, attendance and
   // notices have no backend), so a new school starts at zero instead of the design's sample school
+  // Admin home stat tiles: icons chosen by the user (2026-12-04) from the options shown in chat.
+  // Same size, colours and line style as the design's icons. Students keep the design's cap; Teaching
+  // Staff get a blackboard, Non-Teaching Staff a person with a gear (support), Pending Fees a rupee
+  // with a clock (due). API-off build unchanged.
+  {
+    name: 'admin home icons: new icon shapes',
+    find: "P.tchr='",
+    replace:
+      'P.aTch=\'<rect x="3" y="3.5" width="18" height="11" rx="1"/><path d="M7 7.5h10M7 10.5h6"/><path d="M12 14.5v3M8 21l4-3.5 4 3.5"/>\';\n' +
+      'P.aNon=\'<circle cx="9" cy="7" r="3.2"/><path d="M3 20v-1a5 5 0 0 1 5-5h2.5"/><circle cx="17" cy="17" r="2.2"/><path d="M17 13.3v1.5M17 19.2v1.5M13.3 17h1.5M19.2 17h1.5M14.4 14.4l1 1M18.6 18.6l1 1M14.4 19.6l1-1M18.6 15.4l1-1"/>\';\n' +
+      'P.aFee=\'<circle cx="10" cy="11" r="7.5"/><path d="M7.2 7.8h5.6M7.2 10.2h5.6M9.2 7.8c1.7 0 2.6.8 2.6 1.9s-1 2-2.7 2H8.2l3.6 3.9"/><circle cx="18" cy="17.5" r="4" style="fill:var(--ac)"/><path d="M18 15.6v2.1l1.4.9"/>\';\n' +
+      'P.aSet=\'<path d="M2 9l9-4.5L20 9l-9 4.5z"/><path d="M5.5 11v4c0 1.4 2.3 2.6 5.5 2.6"/><circle cx="18" cy="17" r="2.2"/><path d="M18 13.3v1.5M18 19.2v1.5M14.3 17h1.5M20.2 17h1.5M15.4 14.4l1 1M19.6 18.6l1 1M15.4 19.6l1-1M19.6 15.4l1-1"/>\';\n' +
+      "P.tchr='",
+  },
+  {
+    // Academic Setup quick action: graduation cap with a gear (user's pick, 2026-12-04).
+    name: 'admin home icons: Academic Setup',
+    find: "qa('setup','Academic Setup','layers','--c2')",
+    replace: "qa('setup','Academic Setup',BR.live?'aSet':'layers','--c2')",
+  },
+  ...[
+    ["stc('staffreg:t','tchr','Teaching Staff'", 'aTch', 'tchr'],
+    ["stc('staffreg:n','badge','Non-Teaching Staff'", 'aNon', 'badge'],
+    ["stc('fees','bill','Pending Fees'", 'aFee', 'bill'],
+  ].map(([find, icon, old]) => ({
+    name: `admin home icons: ${icon}`,
+    find,
+    replace: find.replace(`'${old}'`, `BR.live?'${icon}':'${old}'`),
+  })),
   {
     name: 'admin home: pending fees (no fees records yet)',
     find: "'Pending Fees','₹61,900'",
@@ -285,6 +342,70 @@ export const JS_PATCHES = [
       "<small>Staff Attendance</small>'+(BR.live?'<b>—</b><small>0 of '+(TCH.length+NON.length)+' marked</small>':'<b>'+Math.round((tp+np)*100/(TCH.length+NON.length))+'%</b><small>'+(tp+np)+' of '+(TCH.length+NON.length)+' present</small>')+'",
   },
 
+  // ---------- Vice Principal = Principal (user's decision 2026-12-04): the VP signs in with their
+  // username and gets the Principal's console (same tabs, screens and Profile menu), except Admin
+  // accounts (no Admins list and no "Add admin"). The VP keeps their own name and role label.
+  // API-off build unchanged.
+  {
+    name: 'vice principal: Principal console (tabs, Profile menu, screens)',
+    find: "function curKey(){var t=S.stack[S.stack.length-1];if(t)return t;return V[S.role+'.'+S.tab]?S.role+'.'+S.tab:S.tab}",
+    replace:
+      "if(BR.live&&ROLES.vp&&ROLES.principal){ROLES.vp.tabs=ROLES.principal.tabs;MORE.vp=MORE.principal}\nfunction curKey(){var t=S.stack[S.stack.length-1];if(t)return t;var q=BR.live&&S.role==='vp'?'principal':S.role;return V[q+'.'+S.tab]?q+'.'+S.tab:S.tab}",
+    count: 2,
+  },
+  {
+    // The VP's Staff leave shortcut icon: a person with a calendar (user's pick, 2026-12-04).
+    // Messages stays (user's correction 2026-12-04: only the Communication card was to go).
+    name: 'vice principal: Staff leave icon on home',
+    find: "+sk([['comm','Messages','msg'],['calendar','Calendar','cal'],['leaves','Staff leave','clock'],['perf','Reports','chart']])",
+    replace:
+      "+sk([['comm','Messages','msg'],['calendar','Calendar','cal'],['leaves','Staff leave',BR.live&&S.role==='vp'?(P.vpLeave='<circle cx=\"8\" cy=\"7\" r=\"3\"/><path d=\"M2.5 20v-1a5 5 0 0 1 5-5h1.5\"/><rect x=\"12.5\" y=\"12\" width=\"9\" height=\"9\" rx=\"1.5\"/><path d=\"M12.5 15h9M15 10.5v3M19 10.5v3\"/>','vpLeave'):'clock'],['perf','Reports','chart']])",
+  },
+  {
+    name: 'vice principal: Principal header on the Performance tab',
+    find: "hb=inStack||(S.role==='principal'&&S.tab==='perf')",
+    replace: "hb=inStack||((S.role==='principal'||BR.live&&S.role==='vp')&&S.tab==='perf')",
+  },
+  {
+    name: 'vice principal: Principal header (Profile is a tab)',
+    find: "(inStack||S.role==='principal'?'':",
+    replace: "(inStack||S.role==='principal'||BR.live&&S.role==='vp'?'':",
+  },
+  {
+    name: 'vice principal: Profile page like the Principal',
+    find: "title:S.role==='principal'?'Profile':'More'",
+    replace: "title:S.role==='principal'||BR.live&&S.role==='vp'?'Profile':'More'",
+  },
+  {
+    name: 'vice principal: Profile card like the Principal',
+    find: "pr=S.role==='principal'",
+    replace: "pr=S.role==='principal'||BR.live&&S.role==='vp'",
+  },
+  {
+    name: 'vice principal: home greets the VP by name',
+    find: "title:'Good morning, '+ROLES.principal.short",
+    replace: "title:'Good morning, '+(BR.live&&S.role==='vp'?ROLES.vp:ROLES.principal).short",
+  },
+  {
+    name: 'vice principal: Admin accounts page subtitle',
+    find: "sub:'Only the Principal can create these',body:",
+    replace:
+      "sub:BR.live&&S.role==='vp'?'Vice Principal accounts':'Only the Principal can create these',body:",
+    count: 2,
+  },
+  {
+    name: 'vice principal: Admin accounts page without Admins',
+    find: "sec('Admins')+(ad.length?'<div class=\"card\">'+ad.join('')+'</div>':'<div class=\"card empty\">No admins yet.</div>')",
+    replace:
+      "(BR.live&&S.role==='vp'?'':sec('Admins')+(ad.length?'<div class=\"card\">'+ad.join('')+'</div>':'<div class=\"card empty\">No admins yet.</div>'))",
+  },
+  {
+    name: 'vice principal: no Add admin button',
+    find: "<button class=\"bt ol\" data-go=\"addacct:admin\">'+ic('plus','s')+'Add admin</button>",
+    replace:
+      "'+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-go=\"addacct:admin\">'+ic('plus','s')+'Add admin</button>')+'",
+  },
+
   // ---------- Holidays: dates follow the form (user's report 2026-12-03). Changing the holiday type clears
   // the chosen dates (one-day and date-range types read them differently), and opening Add Holidays from
   // another screen starts an empty form instead of showing dates left from an earlier, unsaved try.
@@ -293,6 +414,16 @@ export const JS_PATCHES = [
     find: "var key=curKey(),parts=key.split(':'),fn=V[parts[0]]||V[S.role+'.'+parts[0]]",
     replace:
       "var key=curKey();if(window.__curKey!==key){window.__prevKey=window.__curKey;window.__curKey=key}var parts=key.split(':'),fn=V[parts[0]]||V[S.role+'.'+parts[0]]",
+    count: 2,
+  },
+  {
+    // Vice Principal = Principal (user's report 2026-12-04): screens that only exist as Principal
+    // screens (People directory from the home tiles) open for the VP too, instead of stopping the
+    // page (no screen, so Back did nothing).
+    name: 'vice principal: Principal-only screens open',
+    find: "var parts=key.split(':'),fn=V[parts[0]]||V[S.role+'.'+parts[0]]",
+    replace:
+      "var parts=key.split(':'),fn=V[parts[0]]||V[(BR.live&&S.role==='vp'?'principal':S.role)+'.'+parts[0]]",
     count: 2,
   },
   {
@@ -359,6 +490,8 @@ export const JS_PATCHES = [
     replace: "F.rows.push([su,dt,tm]);if(BR.live){F.sub='';F.d='';F.t='';F.ts='';F.te=''}",
   },
 
+  // Timetable accent: sky blue (sample 1, chosen by the user 2026-12-04) in place of the tab's theme colour, also for
+  // the current-period outline; light theme uses a deeper blue so white text stays readable.
   // ---------- Admin Timetable tab: the user's School Timetable file, unchanged (teacher view keeps the design's copy).
   // Colours follow the app (user's request 2026-12-03): the file's dark-mode rules apply when the app is
   // dark, and its colour variables and fixed colours take the app's theme values and the tab's accent,
@@ -366,12 +499,21 @@ export const JS_PATCHES = [
   // The file itself is untouched; these rules are added after its own styles. Its time field uses the
   // app's clock (BR.tpSrc, the same picker as the rest of the app).
   {
+    // The page title "Timetable" is not shown: the file's own "Timetable" heading is the page's heading
+    // (user's request 2026-12-04).
+    name: 'admin timetable tab: no page title above the file heading',
+    find: "V['admin.timetable']=function(){return {title:'Timetable',body:ttFrame()}};",
+    replace:
+      "V['admin.timetable']=function(){return {title:'Timetable',body:(BR.live?'<style>#main>.pt{display:none}</style>':'')+ttFrame()}};",
+  },
+  {
     name: 'admin timetable tab: School Timetable file as given, in the app colours',
     find: 'function ttSrc(m){if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))',
     replace: `var TTSRC_ADMIN='${ADMIN_TIMETABLE_B64}';
 function ttTheme(){var r=getComputedStyle(document.documentElement),g=function(k){return r.getPropertyValue(k).trim()},ro=ROLES[S.role],ti=ro?ro.tabs.findIndex(function(t){return t[0]===S.tab}):0,ac=g(TAB_AC[ti<0?0:ti]||'--c1')||g('--c1');
- return ':root:root:root{--bg:'+g('--bg')+';--card:'+g('--card')+';--ink:'+g('--ink')+';--mute:'+g('--mut')+';--line:'+g('--line')+';--acc:'+ac+';--accT:'+g('--on')+';--ok:'+g('--ok')+';--bad:'+g('--bad')+';--now:'+g('--c4')+'}body[data-role][data-role]{--acc:'+ac+';--accT:'+g('--on')+'}'+TT_APP_CSS}
+ var dk=document.documentElement.getAttribute('data-theme')==='dark';ac=dk?'#7DB9F0':'#2F7FC8';var on=dk?'#0B2236':'#FFFFFF';
+ return ':root:root:root{--bg:'+g('--bg')+';--card:'+g('--card')+';--ink:'+g('--ink')+';--mute:'+g('--mut')+';--line:'+g('--line')+';--acc:'+ac+';--accT:'+on+';--ok:'+g('--ok')+';--bad:'+g('--bad')+';--now:'+ac+'}body[data-role][data-role]{--acc:'+ac+';--accT:'+on+'}'+TT_APP_CSS}
 var TT_APP_CSS='${TT_APP_CSS}';
-function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:8px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}'+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script></body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
+function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:6px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}'+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script></body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
   },
 ];

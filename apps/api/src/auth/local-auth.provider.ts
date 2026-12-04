@@ -116,6 +116,7 @@ export class LocalAuthProvider extends AuthProvider {
     return {
       ...(await this.tokens(userId, session.sessionId, session.refreshToken, session.expiresAt)),
       user: { id: userId, fullName: profile?.fullName ?? '' },
+      mustChangePassword: false,
       isNewUser: !existing,
     };
   }
@@ -154,6 +155,7 @@ export class LocalAuthProvider extends AuthProvider {
       targetId: session.sessionId,
       ip: meta.ip,
     });
+    await this.users.recordLogin(user.userId);
     const profile = await this.users.getOwnProfile(user.userId);
     return {
       ...(await this.tokens(
@@ -163,6 +165,7 @@ export class LocalAuthProvider extends AuthProvider {
         session.expiresAt,
       )),
       user: { id: user.userId, fullName: profile?.fullName ?? '' },
+      mustChangePassword: await this.credentials.mustChangePassword(user.userId),
     };
   }
 

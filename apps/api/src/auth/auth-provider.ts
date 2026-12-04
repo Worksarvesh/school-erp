@@ -14,6 +14,8 @@ export interface TokenPair {
 
 export interface LoginResult extends TokenPair {
   user: { id: string; fullName: string };
+  /** True while the account has a temporary password: the app must ask for a new one first. */
+  mustChangePassword: boolean;
 }
 
 export interface LoginInput {

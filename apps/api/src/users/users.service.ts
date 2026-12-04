@@ -20,6 +20,20 @@ export class UsersService {
     return new Map(users.map((u) => [u.id, u.fullName]));
   }
 
+  /** Usernames (display form, capitals) of the given users, limited by RLS to `schoolId`. */
+  async findUsernames(schoolId: string, userIds: string[]): Promise<Map<string, string>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+    const users = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.user.findMany({
+        where: { id: { in: userIds }, username: { not: null } },
+        select: { id: true, username: true },
+      }),
+    );
+    return new Map(users.map((u) => [u.id, u.username!.toUpperCase()]));
+  }
+
   /**
    * Who signs in with this normalised phone/email? Exact match through the
    * auth_find_login_user() SECURITY DEFINER function (RLS hides users before login).
@@ -61,6 +75,17 @@ export class UsersService {
     );
   }
 
+  /** After a password login: the login time. */
+  async recordLogin(userId: string): Promise<void> {
+    await withUserContext(this.prisma, userId, (tx) =>
+      tx.user.update({
+        where: { id: userId },
+        data: { lastLoginAt: new Date() },
+        select: { id: true },
+      }),
+    );
+  }
+
   /** The user's display name, set by the user (e.g. a principal's name on registration). */
   async setOwnName(userId: string, fullName: string): Promise<void> {
     await withUserContext(this.prisma, userId, (tx) =>
@@ -73,7 +98,14 @@ export class UsersService {
     return withUserContext(this.prisma, userId, (tx) =>
       tx.user.findUnique({
         where: { id: userId },
-        select: { id: true, fullName: true, phone: true, email: true, status: true },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          phone: true,
+          email: true,
+          status: true,
+        },
       }),
     );
   }

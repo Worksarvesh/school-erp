@@ -4,6 +4,7 @@ node_modules/
 
 # Build output
 dist/
+dist-proof/
 build/
 .expo/
 .next/
@@ -14,6 +15,9 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Database CA certificates (public, but machine-local)
+*.crt
 
 # Logs and OS files
 *.log

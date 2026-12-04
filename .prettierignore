@@ -6,6 +6,12 @@ coverage
 .next
 pnpm-lock.yaml
 
+# The approved design: served byte for byte, never reformatted
+design/school-app-v2.html
+# staff-web build and proof output
+dist-proof
+apps/staff-web/proof/out
+
 # Prisma client, generated on install
 apps/api/src/generated
 

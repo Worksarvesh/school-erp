@@ -44,25 +44,10 @@ interface DemoUser {
 }
 
 // Fictional people. Phones use the +91 90000 1xxxx range, emails the reserved .test domain.
-// Students and parents are users with memberships for now; student records and guardian links
-// arrive in slice 4.
+// Only the Principals: Admins, Vice Principals, staff and students are added in the app.
 export const DEMO_USERS: DemoUser[] = [
   user(101, 'Anita Sharma', 'principal.sunrise', [[SUNRISE.id, 'principal']]),
-  user(102, 'Rahul Verma', 'admin.sunrise', [[SUNRISE.id, 'school_admin']]),
-  user(103, 'Priya Nair', 'priya.teacher', [[SUNRISE.id, 'teacher']]),
-  user(104, 'Arjun Mehta', 'arjun.teacher', [[SUNRISE.id, 'teacher']]),
-  user(105, 'Kavya Iyer', 'kavya.student', [[SUNRISE.id, 'student']]),
-  user(106, 'Rohan Das', 'rohan.student', [[SUNRISE.id, 'student']]),
-  user(107, 'Sunita Iyer', 'sunita.parent', [[SUNRISE.id, 'parent']]),
-  // In two schools: parent at Sunrise, teacher at Lakeview.
-  user(108, 'Vikram Das', 'vikram.parent', [
-    [SUNRISE.id, 'parent'],
-    [LAKEVIEW.id, 'teacher'],
-  ]),
   user(201, 'Meera Pillai', 'principal.lakeview', [[LAKEVIEW.id, 'principal']]),
-  user(202, 'Sanjay Gupta', 'sanjay.teacher', [[LAKEVIEW.id, 'teacher']]),
-  user(203, 'Ishaan Rao', 'ishaan.student', [[LAKEVIEW.id, 'student']]),
-  user(204, 'Lakshmi Rao', 'lakshmi.parent', [[LAKEVIEW.id, 'parent']]),
   // Company staff: sign in with email + password; they review principal registrations.
   { ...user(301, 'Vera Verifier (Demo)', 'verifier', []), platformRole: 'verifier' },
   { ...user(302, 'Sam Super Admin (Demo)', 'superadmin', []), platformRole: 'super_admin' },

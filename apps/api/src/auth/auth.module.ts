@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { UsersModule } from '../users/users.module.js';
@@ -14,6 +15,7 @@ import { OtpRequestLimiter } from './otp-request-limiter.js';
 import { OtpService } from './otp.service.js';
 import { PasswordService } from './password.service.js';
 import { SessionsService } from './sessions.service.js';
+import { TemporaryPasswordGuard } from './temporary-password.guard.js';
 
 /** Sign-in, sessions and /v1/me. Owns the `credentials` and `sessions` tables. */
 @Module({
@@ -40,6 +42,8 @@ import { SessionsService } from './sessions.service.js';
     // Only "fixed" exists; loadAppConfig() rejects anything else and refuses it in production.
     { provide: OtpProvider, useClass: FixedOtpProvider },
     { provide: StepUpProvider, useClass: DisabledStepUpProvider },
+    // Every route: an account on a temporary password must set its own first.
+    { provide: APP_GUARD, useClass: TemporaryPasswordGuard },
   ],
 })
 export class AuthModule {}

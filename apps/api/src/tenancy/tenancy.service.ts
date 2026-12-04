@@ -138,6 +138,10 @@ export class TenancyService {
         select: { role: true, school: { select: { id: true, name: true, code: true } } },
       }),
     );
+    const grants = await this.prisma.rolePermission.findMany({
+      where: { role: { in: [...new Set(memberships.map((m) => m.role))] } },
+      select: { role: true, permission: { select: { key: true } } },
+    });
     const bySchool = new Map<string, MySchool>();
     for (const { role, school } of memberships) {
       const entry = bySchool.get(school.id) ?? {
@@ -145,11 +149,43 @@ export class TenancyService {
         name: school.name,
         code: school.code,
         roles: [],
+        permissions: [],
       };
       entry.roles.push(role);
       bySchool.set(school.id, entry);
     }
+    // What each school's roles grant, so the app can show the right modules (UX only: the API
+    // checks every route on its own).
+    for (const entry of bySchool.values()) {
+      const keys = grants.filter((g) => entry.roles.includes(g.role)).map((g) => g.permission.key);
+      entry.permissions = [...new Set(keys)].sort() as PermissionKey[];
+    }
     return [...bySchool.values()];
+  }
+
+  /**
+   * Gives a newly issued account its role in the school. Called by the staff and students modules
+   * inside their school-context transaction, so the account and its membership commit together.
+   */
+  async addMembership(
+    tx: Prisma.TransactionClient,
+    input: { schoolId: string; userId: string; role: Role; createdBy: string },
+  ): Promise<void> {
+    await tx.schoolMembership.create({
+      data: { ...input, status: 'active' },
+      select: { id: true },
+    });
+  }
+
+  /** Suspends or restores a member's access to the school (staff or student deactivated). */
+  async setMembershipStatus(
+    tx: Prisma.TransactionClient,
+    input: { schoolId: string; userId: string; role: Role; status: 'active' | 'suspended' },
+  ): Promise<void> {
+    await tx.schoolMembership.updateMany({
+      where: { schoolId: input.schoolId, userId: input.userId, role: input.role },
+      data: { status: input.status },
+    });
   }
 }
 
@@ -199,4 +235,5 @@ export interface MySchool {
   name: string;
   code: string;
   roles: Role[];
+  permissions: PermissionKey[];
 }

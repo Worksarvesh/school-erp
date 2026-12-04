@@ -54,6 +54,41 @@
 pnpm run check
 ```
 
+## Dev database on Supabase instead of Docker
+
+Used since 2026-12-03. Integration tests (step 9) still need the Docker test database.
+
+1. New project: leave **Enable Data API**, **Grant API access to new tables automatically** and **Enable RLS on new tables automatically** off. The API is the only way in, and the migrations do their own grants and RLS. Pick the Mumbai region (`ap-south-1`) for real school data.
+2. In the SQL Editor, create the roles (replace both passwords; letters and digits only, because they go into URLs):
+
+   ```sql
+   CREATE ROLE school_erp_owner LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'OWNER_PASSWORD';
+   CREATE ROLE school_erp_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD 'APP_PASSWORD';
+   CREATE ROLE school_erp_auth_lookup NOLOGIN NOSUPERUSER NOBYPASSRLS;
+   GRANT school_erp_auth_lookup TO school_erp_owner;
+   GRANT school_erp_owner TO postgres;
+   ALTER SCHEMA public OWNER TO school_erp_owner;
+   REVOKE ALL ON SCHEMA public FROM PUBLIC;
+   GRANT USAGE ON SCHEMA public TO school_erp_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE school_erp_owner IN SCHEMA public
+     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO school_erp_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE school_erp_owner IN SCHEMA public
+     GRANT USAGE, SELECT ON SEQUENCES TO school_erp_app;
+   ```
+
+   Without the schema owner change, migrations fail with `permission denied for schema public`.
+
+3. Download the CA certificate (Project Settings → Database → SSL Configuration) into the repo folder (`*.crt` is git-ignored). Then, in `.env`, use the pooler host from **Connect → Direct → Session pooler**. The direct host is IPv6 only. The user name is `<role>.<project-ref>`:
+
+   ```env
+   DATABASE_URL=postgresql://school_erp_app.<ref>:<APP_PASSWORD>@<pooler-host>:6543/postgres?sslmode=require&sslrootcert=C:/school-erp/school-erp/prod-ca-2021.crt
+   MIGRATION_DATABASE_URL=postgresql://school_erp_owner.<ref>:<OWNER_PASSWORD>@<pooler-host>:5432/postgres?sslmode=require&sslrootcert=C:/school-erp/school-erp/prod-ca-2021.crt
+   ```
+
+   The API uses the transaction pooler (6543); migrations and the seed use the session pooler (5432). Without `sslrootcert` the seed and API fail with `self-signed certificate in certificate chain`.
+
+4. Run steps 6 to 8 above. Use `prisma migrate deploy`, never `db:migrate` (`migrate dev` needs a shadow database).
+
 **If `corepack enable` fails with a permission error:** open PowerShell as Administrator once, or run `npm install -g pnpm@12.16.1` instead.
 
 **Line endings:** the repo enforces LF through `.gitattributes` and `.editorconfig`. Keep VS Code's end-of-line setting on LF.

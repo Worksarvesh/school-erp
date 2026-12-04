@@ -17,6 +17,27 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, document);
   }
 
+  // Browser clients (Expo web) on other origins. Native apps do not need CORS. Tokens travel in the
+  // Authorization header, never cookies, so credentials stay off. Only listed origins are allowed;
+  // development defaults to the Expo web dev server.
+  const appEnv = app.get<AppConfig>(APP_CONFIG).appEnv;
+  const origins = (
+    process.env.CORS_ORIGINS ||
+    (appEnv === 'development' ? 'http://localhost:8081,http://localhost:19006' : '')
+  )
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (origins.length > 0) {
+    app.enableCors({
+      origin: origins,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
+      exposedHeaders: ['X-Request-Id'],
+      credentials: false,
+    });
+  }
+
   await app.listen(process.env.API_PORT ?? 3000);
 }
 await bootstrap();

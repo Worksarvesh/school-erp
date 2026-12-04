@@ -1,4 +1,9 @@
-import { normalizeIdentifier, normalizePhone } from './identifier.js';
+import {
+  displayUsername,
+  normalizeIdentifier,
+  normalizePhone,
+  normalizeUsername,
+} from './identifier.js';
 
 describe('normalizePhone', () => {
   it('normalises Indian numbers and rejects emails and junk', () => {
@@ -29,4 +34,29 @@ describe('normalizeIdentifier', () => {
       expect(normalizeIdentifier(input)).toBeNull();
     },
   );
+});
+
+describe('normalizeUsername', () => {
+  it.each([
+    ['SCH0001S0001', 'sch0001s0001'],
+    [' sch0001ts0042 ', 'sch0001ts0042'],
+    ['Sch0002Nts0001', 'sch0002nts0001'],
+    ['SCH0001VP0001', 'sch0001vp0001'],
+    ['SCH0001A0001', 'sch0001a0001'],
+    ['SCH10000S12345', 'sch10000s12345'],
+  ])('accepts %s', (input, expected) => {
+    expect(normalizeUsername(input)).toBe(expected);
+    expect(normalizeIdentifier(input)).toBe(expected);
+  });
+
+  it.each(['SCH001S0001', 'SCH0001E0001', 'SCH0001S001', 'SCH0001X0001', 'sch0001', '9876543210'])(
+    'rejects %s',
+    (input) => {
+      expect(normalizeUsername(input)).toBeNull();
+    },
+  );
+
+  it('shows usernames in capitals', () => {
+    expect(displayUsername('sch0001nts0001')).toBe('SCH0001NTS0001');
+  });
 });

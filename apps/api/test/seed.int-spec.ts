@@ -5,6 +5,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from '../src/seed/demo-data.js';
+import { seedDemoSchool } from '../src/seed/demo-school.js';
 import { createTestApp } from './support/test-app.js';
 import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
 
@@ -82,6 +83,11 @@ describe('seedDemoData', () => {
       .send({ phone: principal.phone, code: '999999' })
       .expect(200);
     expect(res.body).toMatchObject({ isNewUser: false, user: { id: principal.id } });
+    // OTP principals have no temporary password: the first-sign-in password block never applies.
+    await request(app.getHttpServer())
+      .get(`/v1/schools/${DEMO_SCHOOLS[0].id}`)
+      .set('Authorization', `Bearer ${res.body.accessToken}`)
+      .expect(200);
   });
 
   it("puts the applicant's request in the demo verifier's queue", async () => {
@@ -118,5 +124,31 @@ describe('seedDemoData', () => {
 
   it('refuses a password that breaks the policy', async () => {
     await expect(seedDemoData(ownerPrisma, 'short')).rejects.toThrow(/10-128/);
+  });
+
+  describe('demo school (Sunrise setup, no people)', () => {
+    const schoolCounts = async () =>
+      (
+        await owner.query(
+          `SELECT (SELECT count(*)::int FROM staff) AS staff,
+                  (SELECT count(*)::int FROM students) AS students,
+                  (SELECT count(*)::int FROM sections) AS sections,
+                  (SELECT count(*)::int FROM school_memberships
+                    WHERE role NOT IN ('principal')) AS "otherMembers"`,
+        )
+      ).rows[0];
+
+    it('can run twice without duplicating anything, and adds no staff or students', async () => {
+      await seedDemoSchool(ownerPrisma);
+      const first = await schoolCounts();
+      await seedDemoSchool(ownerPrisma);
+      expect(await schoolCounts()).toEqual(first);
+      expect(first).toEqual({
+        staff: 0,
+        students: 0,
+        sections: 23, // classes 1-7 x 2 + classes 8-10 x 3
+        otherMembers: 0,
+      });
+    }, 60_000);
   });
 });

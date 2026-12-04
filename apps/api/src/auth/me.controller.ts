@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  HttpStatus,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -13,14 +14,19 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
+import { AuditService } from '../audit/audit.service.js';
+import { ApiException } from '../common/errors.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
 import { metaOf } from './auth.controller.js';
 import { ChangePasswordDto } from './auth.dto.js';
 import { AuthProvider } from './auth-provider.js';
 import { AuthenticatedGuard, CurrentIdentity } from './authenticated.guard.js';
+import { CredentialsService } from './credentials.service.js';
+import { displayUsername } from './identifier.js';
 import type { Identity } from './identity.js';
 import { SessionsService } from './sessions.service.js';
+import { AllowTemporaryPassword } from './temporary-password.guard.js';
 import { StepUpProvider } from './otp.js';
 
 /** /v1/me: the signed-in user's profile, schools and devices. */
@@ -35,15 +41,24 @@ export class MeController {
     private readonly sessions: SessionsService,
     private readonly auth: AuthProvider,
     private readonly stepUp: StepUpProvider,
+    private readonly credentials: CredentialsService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get()
+  @AllowTemporaryPassword()
   async me(@CurrentIdentity() identity: Identity) {
     const profile = await this.users.getOwnProfile(identity.userId);
     if (!profile) {
       throw new NotFoundException();
     }
-    return { ...profile, schools: await this.tenancy.listMySchools(identity.userId) };
+    const { username, ...rest } = profile;
+    return {
+      ...rest,
+      username: username ? displayUsername(username) : null,
+      mustChangePassword: await this.credentials.mustChangePassword(identity.userId),
+      schools: await this.tenancy.listMySchools(identity.userId),
+    };
   }
 
   @Get('sessions')
@@ -65,13 +80,40 @@ export class MeController {
     }
   }
 
-  /** Needs step-up verification (OTP), not built yet: always 501 `not_enabled`. */
+  /**
+   * Replaces a temporary password (first sign-in or after a reset) with the user's own. Any other
+   * password change needs step-up verification (OTP), not built yet: 501 `not_enabled`.
+   */
   @Post('password')
   @HttpCode(204)
+  @AllowTemporaryPassword()
   async changePassword(
     @CurrentIdentity() identity: Identity,
-    @Body() _body: ChangePasswordDto,
+    @Body() body: ChangePasswordDto,
+    @Req() request: Request,
   ): Promise<void> {
-    await this.stepUp.require(identity.userId, 'password_change');
+    const result = await this.credentials.changeTemporaryPassword(
+      identity.userId,
+      body.currentPassword,
+      body.newPassword,
+    );
+    if (result === 'not_temporary') {
+      await this.stepUp.require(identity.userId, 'password_change');
+      return;
+    }
+    if (result === 'wrong_password') {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        'wrong_password',
+        'The current password is not correct',
+      );
+    }
+    await this.audit.record({
+      action: 'account.password_changed',
+      actorUserId: identity.userId,
+      category: 'security',
+      sessionId: identity.sessionId,
+      ip: metaOf(request).ip,
+    });
   }
 }

@@ -11,6 +11,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ApprovalStatus, ApprovalType, Role } from '../generated/prisma/enums.js';
+import { AssignmentsService } from '../staff/assignments.service.js';
 import { StaffService } from '../staff/staff.service.js';
 import { StudentsService } from '../students/students.service.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
@@ -78,6 +79,7 @@ export class ApprovalsService {
     private readonly tenancy: TenancyService,
     private readonly staff: StaffService,
     private readonly students: StudentsService,
+    private readonly assignments: AssignmentsService,
   ) {}
 
   /** Sends a request. A Principal's request applies at once and is stored as approved. */
@@ -119,7 +121,7 @@ export class ApprovalsService {
           await this.log(tx, tenant, me, 'approvals.created', created.id, { type: dto.type });
           let credentials: IssuedCredentials | undefined;
           if (direct) {
-            const applied = await this.apply(tx, tenant, valid, prepared);
+            const applied = await this.apply(tx, tenant, valid, created.id, prepared);
             credentials = applied.credentials;
             if (applied.ref) {
               await tx.approvalRequest.update({
@@ -326,7 +328,7 @@ export class ApprovalsService {
           }
           if (valid) {
             const requester = { schoolId: tenant.schoolId, userId: found.requestedBy.userId };
-            const applied = await this.apply(tx, requester, valid, prepared);
+            const applied = await this.apply(tx, requester, valid, id, prepared);
             if (applied.ref) {
               await tx.approvalRequest.update({
                 where: { id },
@@ -383,10 +385,24 @@ export class ApprovalsService {
     tx: Tx,
     tenant: TenantContext,
     valid: ValidPayload,
+    requestId: string,
     prepared?: PreparedPassword,
   ): Promise<{ ref?: string; credentials?: IssuedCredentials }> {
+    if (valid.kind === 'assignment') {
+      const ref = await this.assignments.applyChange(tx, tenant, valid.dto, requestId);
+      await this.audit.recordIn(tx, {
+        action:
+          valid.dto.action === 'assign' ? 'staff.assignment_started' : 'staff.assignment_ended',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'teacher_assignment',
+        targetId: ref,
+        newValue: { role: valid.dto.role, staffId: valid.dto.staffId },
+      });
+      return { ref };
+    }
     if (valid.kind === 'staff') {
-      const r = await this.staff.createForApproval(tx, tenant, valid.dto, prepared!);
+      const r = await this.staff.createForApproval(tx, tenant, valid.dto, prepared!, requestId);
       await this.audit.recordIn(tx, {
         action: 'staff.created',
         schoolId: tenant.schoolId,
@@ -413,7 +429,9 @@ export class ApprovalsService {
   }
 
   private prepareFor(valid: ValidPayload): Promise<PreparedPassword | undefined> {
-    return valid.kind === 'record' ? Promise.resolve(undefined) : this.accounts.prepare();
+    return valid.kind === 'staff' || valid.kind === 'student'
+      ? this.accounts.prepare()
+      : Promise.resolve(undefined);
   }
 
   // Helpers -----------------------------------------------------------------------------------------

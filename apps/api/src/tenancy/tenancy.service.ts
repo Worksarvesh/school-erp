@@ -13,7 +13,10 @@ export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 export class TenancyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Does the user have an active membership in the school whose role grants `permission`? */
+  /**
+   * Does the user have an active membership in the school whose role grants `permission`, or an
+   * open per-member grant of it? Both are read on every request, so a revoke applies at once.
+   */
   checkAccess(schoolId: string, userId: string, permission: PermissionKey): Promise<SchoolAccess> {
     return withSchoolContext(this.prisma, schoolId, async (tx) => {
       const memberships = await tx.schoolMembership.findMany({
@@ -23,10 +26,16 @@ export class TenancyService {
       if (memberships.length === 0) {
         return 'not_member';
       }
-      const grants = await tx.rolePermission.count({
+      const byRole = await tx.rolePermission.count({
         where: { role: { in: memberships.map((m) => m.role) }, permission: { key: permission } },
       });
-      return grants > 0 ? 'allowed' : 'missing_permission';
+      if (byRole > 0) {
+        return 'allowed';
+      }
+      const byGrant = await tx.userPermissionGrant.count({
+        where: { userId, revokedAt: null, permission: { key: permission } },
+      });
+      return byGrant > 0 ? 'allowed' : 'missing_permission';
     });
   }
 
@@ -131,8 +140,8 @@ export class TenancyService {
 
   /** Schools where the user has an active membership, with their roles there (for GET /v1/me). */
   async listMySchools(userId: string): Promise<MySchool[]> {
-    const memberships = await withUserContext(this.prisma, userId, (tx) =>
-      tx.schoolMembership.findMany({
+    const [memberships, myGrants] = await withUserContext(this.prisma, userId, async (tx) => [
+      await tx.schoolMembership.findMany({
         where: { userId, status: 'active' },
         orderBy: [{ schoolId: 'asc' }, { role: 'asc' }],
         select: {
@@ -140,7 +149,12 @@ export class TenancyService {
           school: { select: { id: true, name: true, code: true, parentSchoolId: true } },
         },
       }),
-    );
+      // Open per-member grants (own_grants policy: a user reads their own rows).
+      await tx.userPermissionGrant.findMany({
+        where: { userId, revokedAt: null },
+        select: { schoolId: true, permission: { select: { key: true } } },
+      }),
+    ]);
     const grants = await this.prisma.rolePermission.findMany({
       where: { role: { in: [...new Set(memberships.map((m) => m.role))] } },
       select: { role: true, permission: { select: { key: true } } },
@@ -162,7 +176,10 @@ export class TenancyService {
     // checks every route on its own).
     for (const entry of bySchool.values()) {
       const keys = grants.filter((g) => entry.roles.includes(g.role)).map((g) => g.permission.key);
-      entry.permissions = [...new Set(keys)].sort() as PermissionKey[];
+      const granted = myGrants
+        .filter((g) => g.schoolId === entry.schoolId)
+        .map((g) => g.permission.key);
+      entry.permissions = [...new Set([...keys, ...granted])].sort() as PermissionKey[];
     }
     return [...bySchool.values()];
   }

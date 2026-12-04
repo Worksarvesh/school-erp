@@ -16,6 +16,7 @@ import type { PermissionKey } from '../tenancy/permissions.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
+import { AssignmentsService } from './assignments.service.js';
 import type {
   CreateDesignationDto,
   CreateStaffDto,
@@ -77,6 +78,7 @@ export class StaffService {
     private readonly accounts: AccountsService,
     private readonly tenancy: TenancyService,
     private readonly users: UsersService,
+    private readonly assignments: AssignmentsService,
   ) {}
 
   // Designations ------------------------------------------------------------------------------------
@@ -277,6 +279,7 @@ export class StaffService {
     tenant: TenantContext,
     dto: CreateStaffDto,
     prepared: PreparedPassword,
+    approvalRequestId?: string,
   ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
     if (dto.staffType !== 'teaching' && dto.staffType !== 'non_teaching') {
       throw forbidden();
@@ -284,7 +287,12 @@ export class StaffService {
     const designationId = this.checkDesignation(dto.staffType, dto.designationId);
     this.checkTeaching(dto.staffType, dto);
     const mobile = this.mobile(dto.mobile);
-    return this.insertStaff(tx, tenant, tenant.schoolId, dto, { designationId, mobile, prepared });
+    return this.insertStaff(tx, tenant, tenant.schoolId, dto, {
+      designationId,
+      mobile,
+      prepared,
+      approvalRequestId,
+    });
   }
 
   /** Account, membership, staff row and subjects, in the given school's context. */
@@ -293,7 +301,12 @@ export class StaffService {
     tenant: TenantContext,
     schoolId: string,
     dto: CreateStaffDto,
-    opts: { designationId: string | null; mobile: string | null; prepared: PreparedPassword },
+    opts: {
+      designationId: string | null;
+      mobile: string | null;
+      prepared: PreparedPassword;
+      approvalRequestId?: string;
+    },
   ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
     const type = TYPE[dto.staffType];
     const { designationId, mobile, prepared } = opts;
@@ -333,6 +346,15 @@ export class StaffService {
     if (dto.subjectIds?.length) {
       await this.setSubjects(tx, tenant, staff.id, dto.subjectIds);
     }
+    if (dto.classTeacherOfSectionId) {
+      await this.assignments.openClassTeacher(
+        tx,
+        { ...tenant, schoolId },
+        staff.id,
+        dto.classTeacherOfSectionId,
+        opts.approvalRequestId,
+      );
+    }
     return { staffId: staff.id, credentials: account.credentials };
   }
 
@@ -343,6 +365,19 @@ export class StaffService {
       this.checkDesignation(current.staffType as StaffTypeKey, dto.designationId);
     }
     this.checkTeaching(current.staffType as StaffTypeKey, dto);
+    // A new class-teacher section needs a teacher_assignment_change request; clearing ends it.
+    if (
+      dto.classTeacherOfSectionId &&
+      dto.classTeacherOfSectionId !== current.classTeacherSectionId
+    ) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'assignment_change_required',
+        'Changing a class teacher needs a Teacher assignment change request',
+      );
+    }
+    const inactive = dto.status === 'inactive';
+    const clearClass = inactive || dto.classTeacherOfSectionId === null;
     const mobile = dto.mobile !== undefined ? this.mobile(dto.mobile) : undefined;
     const role = TYPE[current.staffType as StaffTypeKey].role;
 
@@ -351,6 +386,12 @@ export class StaffService {
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
           if (dto.designationId) {
             await this.assertActiveDesignation(tx, dto.designationId);
+          }
+          // A removed teacher's assignments end today, which frees their section.
+          if (inactive) {
+            await this.assignments.endAll(tx, tenant, staffId);
+          } else if (clearClass) {
+            await this.assignments.endClassTeacher(tx, tenant, staffId);
           }
           const row = await tx.staff.update({
             where: { id: staffId },
@@ -363,8 +404,7 @@ export class StaffService {
               joiningDate: dto.joiningDate ? toDbDate(dto.joiningDate) : undefined,
               status: dto.status,
               gender: dto.gender,
-              // A removed teacher frees their section for the next class teacher.
-              classTeacherSectionId: dto.status === 'inactive' ? null : dto.classTeacherOfSectionId,
+              classTeacherSectionId: clearClass ? null : undefined,
               updatedBy: tenant.userId,
             },
             select: STAFF_SELECT,

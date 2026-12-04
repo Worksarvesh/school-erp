@@ -73,6 +73,7 @@ export const TYPE_PERMISSION: Partial<Record<ApprovalType, PermissionKey>> = {
   student_admission: 'students.manage',
   teacher_addition: 'staff.manage',
   non_teaching_staff_addition: 'staff.manage',
+  teacher_assignment_change: 'staff.manage',
   setup_change: 'academics.manage',
   academic_year: 'academics.manage',
   timetable: 'academics.manage',

@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../tenancy/require-permission.decorator.js';
 import { CurrentTenant, SchoolController } from '../tenancy/school-controller.decorator.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
+import { ListAssignmentsQuery } from './assignments.dto.js';
+import { AssignmentsService } from './assignments.service.js';
 import {
   CreateDesignationDto,
   CreateStaffDto,
@@ -56,6 +58,24 @@ export class StaffDirectoryController {
   @RequirePermission('academics.read')
   list(@CurrentTenant() tenant: TenantContext) {
     return this.staff.directory(tenant);
+  }
+}
+
+/**
+ * /v1/schools/:schoolId/teacher-assignments: who is class teacher and subject teacher of each
+ * section (names only). Every staff member may read it. Changes go through approvals
+ * (teacher_assignment_change).
+ */
+@ApiTags('staff')
+@ApiBearerAuth()
+@SchoolController('teacher-assignments')
+export class TeacherAssignmentsController {
+  constructor(private readonly assignments: AssignmentsService) {}
+
+  @Get()
+  @RequirePermission('academics.read')
+  list(@CurrentTenant() tenant: TenantContext, @Query() query: ListAssignmentsQuery) {
+    return this.assignments.list(tenant, query);
   }
 }
 

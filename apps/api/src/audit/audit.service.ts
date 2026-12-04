@@ -39,6 +39,10 @@ export type AuditAction =
   | 'staff.admin_workspace_created'
   | 'staff.updated'
   | 'staff.password_reset'
+  | 'staff.assignment_started'
+  | 'staff.assignment_ended'
+  | 'permissions.granted'
+  | 'permissions.revoked'
   | 'students.created'
   | 'students.updated'
   | 'students.enrolled'
@@ -122,6 +126,7 @@ const MODULE_BY_PREFIX: Record<string, AuditModule> = {
   auth: 'auth',
   account: 'auth',
   directory: 'tenancy',
+  permissions: 'tenancy',
   academics: 'academics',
   staff: 'staff',
   students: 'students',

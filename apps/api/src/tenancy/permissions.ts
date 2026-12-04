@@ -1,6 +1,7 @@
 /**
- * Permission keys the API checks. Rows in `permissions` / `role_permissions` grant them to roles;
- * guards only ever check these keys, never role names.
+ * Permission keys the API checks. Rows in `permissions` / `role_permissions` grant them to roles,
+ * and open `user_permission_grants` rows give grantable keys to individual staff members; guards
+ * only ever check these keys, never role names.
  */
 export const PERMISSIONS = [
   'school.read',
@@ -15,6 +16,8 @@ export const PERMISSIONS = [
   'credentials.reset',
   'approvals.request',
   'approvals.decide',
+  'permissions.grant',
+  'inventory.manage',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

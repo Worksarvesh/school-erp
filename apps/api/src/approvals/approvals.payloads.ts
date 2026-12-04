@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validateSync, type ValidationError } from 'class-validator';
 import type { ApprovalType } from '../generated/prisma/enums.js';
+import { TeacherAssignmentChangeDto } from '../staff/assignments.dto.js';
 import { CreateStaffDto } from '../staff/staff.dto.js';
 import { CreateStudentDto } from '../students/students.dto.js';
 
@@ -37,6 +38,7 @@ const REQUIRED: Partial<Record<ApprovalType, Record<string, Check>>> = {
 export type ValidPayload =
   | { kind: 'staff'; dto: CreateStaffDto }
   | { kind: 'student'; dto: CreateStudentDto }
+  | { kind: 'assignment'; dto: TeacherAssignmentChangeDto }
   | { kind: 'record'; data: Record<string, unknown> };
 
 /** Checks a request's payload for its type; throws 400 with the problems found. */
@@ -57,6 +59,19 @@ export function validatePayload(
   }
   if (type === 'student_admission') {
     return { kind: 'student', dto: check(CreateStudentDto, payload) };
+  }
+  // With a staffId the change is applied on approval; without one (older app requests) it only
+  // records the decision, like the types of later slices.
+  if (type === 'teacher_assignment_change' && 'staffId' in payload) {
+    const dto = check(TeacherAssignmentChangeDto, payload);
+    if ((dto.role === 'subject_teacher') !== Boolean(dto.subjectId)) {
+      throw invalid([
+        dto.role === 'subject_teacher'
+          ? 'payload.subjectId is required for a subject teacher'
+          : 'payload.subjectId is only for a subject teacher',
+      ]);
+    }
+    return { kind: 'assignment', dto };
   }
   const problems = Object.entries(REQUIRED[type] ?? {})
     .filter(([key, ok]) => !ok(payload[key]))

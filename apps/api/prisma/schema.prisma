@@ -161,6 +161,8 @@ model School {
   students             Student[]
   studentEnrollments   StudentEnrollment[]
   approvalRequests     ApprovalRequest[]
+  teacherAssignments   TeacherAssignment[]
+  permissionGrants     UserPermissionGrant[]
 
   @@index([parentSchoolId])
   @@map("schools")
@@ -191,19 +193,24 @@ model User {
   verifications SchoolVerificationRequest[]
   staffRecords  Staff[]
   studentRecord Student?
+  grants        UserPermissionGrant[]
 
   @@map("users")
 }
 
 /// Password hash (argon2id). Owned by the auth module. RLS: only the user's own row (app.user_id).
 /// must_change_password: set for temporary passwords; first login must change it.
+/// temp_password_issued_at: when the current temporary password was issued (set and cleared by the
+/// credentials_temp_password trigger). Sign-in refuses it after TEMP_PASSWORD_TTL_DAYS. Null for
+/// chosen passwords and for temporary passwords issued before the column existed (no expiry).
 model Credential {
-  userId             String   @id @map("user_id") @db.Uuid
-  passwordHash       String   @map("password_hash")
-  mustChangePassword Boolean  @default(false) @map("must_change_password")
-  passwordChangedAt  DateTime @map("password_changed_at") @db.Timestamptz
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  userId               String    @id @map("user_id") @db.Uuid
+  passwordHash         String    @map("password_hash")
+  mustChangePassword   Boolean   @default(false) @map("must_change_password")
+  passwordChangedAt    DateTime  @map("password_changed_at") @db.Timestamptz
+  tempPasswordIssuedAt DateTime? @map("temp_password_issued_at") @db.Timestamptz
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id])
 
@@ -351,13 +358,17 @@ model SchoolMembership {
 }
 
 /// Global permission catalogue. Read-only for the app role.
+/// grantable: may also be given to one member through user_permission_grants (set by the migration
+/// that seeds the key). Leadership, account, credential, approval and grant keys never are.
 model Permission {
   id          String   @id @default(uuid(7)) @db.Uuid
   key         String   @unique
   description String
+  grantable   Boolean  @default(false)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  roles RolePermission[]
+  roles      RolePermission[]
+  userGrants UserPermissionGrant[]
 
   @@map("permissions")
 }
@@ -503,6 +514,7 @@ model AcademicYear {
   timing      SchoolTiming?
   sections    Section[]
   enrollments StudentEnrollment[]
+  assignments TeacherAssignment[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, name])
@@ -571,6 +583,7 @@ model Section {
   class        Class               @relation(fields: [schoolId, classId], references: [schoolId, id])
   enrollments  StudentEnrollment[]
   classTeacher Staff[]
+  assignments  TeacherAssignment[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, classId, name])
@@ -587,9 +600,10 @@ model Subject {
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy String?      @map("created_by") @db.Uuid
 
-  school  School         @relation(fields: [schoolId], references: [id])
-  classes ClassSubject[]
-  staff   StaffSubject[]
+  school      School              @relation(fields: [schoolId], references: [id])
+  classes     ClassSubject[]
+  staff       StaffSubject[]
+  assignments TeacherAssignment[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, code])
@@ -653,11 +667,12 @@ model Staff {
   createdBy             String?     @map("created_by") @db.Uuid
   updatedBy             String?     @map("updated_by") @db.Uuid
 
-  school              School            @relation(fields: [schoolId], references: [id])
-  user                User              @relation(fields: [userId], references: [id])
-  designation         StaffDesignation? @relation(fields: [schoolId, designationId], references: [schoolId, id])
-  classTeacherSection Section?          @relation(fields: [schoolId, classTeacherSectionId], references: [schoolId, id])
+  school              School              @relation(fields: [schoolId], references: [id])
+  user                User                @relation(fields: [userId], references: [id])
+  designation         StaffDesignation?   @relation(fields: [schoolId, designationId], references: [schoolId, id])
+  classTeacherSection Section?            @relation(fields: [schoolId, classTeacherSectionId], references: [schoolId, id])
   subjects            StaffSubject[]
+  assignments         TeacherAssignment[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
@@ -801,12 +816,82 @@ model ApprovalRequest {
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
-  school      School            @relation(fields: [schoolId], references: [id])
-  requestedBy SchoolMembership  @relation("ApprovalRequester", fields: [schoolId, requestedByMembership], references: [schoolId, id])
-  decidedBy   SchoolMembership? @relation("ApprovalDecider", fields: [schoolId, decidedByMembership], references: [schoolId, id])
+  school      School              @relation(fields: [schoolId], references: [id])
+  requestedBy SchoolMembership    @relation("ApprovalRequester", fields: [schoolId, requestedByMembership], references: [schoolId, id])
+  decidedBy   SchoolMembership?   @relation("ApprovalDecider", fields: [schoolId, decidedByMembership], references: [schoolId, id])
+  assignments TeacherAssignment[]
 
   @@unique([schoolId, id])
   @@index([schoolId, status])
   @@index([schoolId, requestedByMembership])
   @@map("approval_requests")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Slice 3 (rest): teacher assignments and per-member permission grants.
+
+enum TeacherAssignmentType {
+  class_teacher
+  subject_teacher
+
+  @@map("teacher_assignment_type")
+}
+
+/// Who is class teacher or subject teacher of a section, current and past. Owned by the staff
+/// module. Never overwritten (trigger): a change closes the open row (valid_to) and inserts a new
+/// one. New rows come from a teacher addition or an approved teacher_assignment_change request.
+/// The academic year is the section's. CHECK (type = 'class_teacher') = (subject_id IS NULL).
+/// Partial uniques (SQL): one open class teacher per section and per teacher; one open subject
+/// teacher per (section, subject).
+model TeacherAssignment {
+  id                String                @id @default(uuid(7)) @db.Uuid
+  schoolId          String                @map("school_id") @db.Uuid
+  academicYearId    String                @map("academic_year_id") @db.Uuid
+  staffId           String                @map("staff_id") @db.Uuid
+  sectionId         String                @map("section_id") @db.Uuid
+  subjectId         String?               @map("subject_id") @db.Uuid
+  type              TeacherAssignmentType
+  validFrom         DateTime              @map("valid_from") @db.Date
+  validTo           DateTime?             @map("valid_to") @db.Date
+  approvalRequestId String?               @map("approval_request_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  createdBy         String?               @map("created_by") @db.Uuid
+  endedBy           String?               @map("ended_by") @db.Uuid
+
+  school          School           @relation(fields: [schoolId], references: [id])
+  academicYear    AcademicYear     @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  staff           Staff            @relation(fields: [schoolId, staffId], references: [schoolId, id])
+  section         Section          @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+  subject         Subject?         @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  approvalRequest ApprovalRequest? @relation(fields: [schoolId, approvalRequestId], references: [schoolId, id])
+
+  @@index([schoolId, staffId, validTo])
+  @@index([schoolId, sectionId, validTo])
+  @@map("teacher_assignments")
+}
+
+/// One grantable permission given to one staff member of one school (e.g. inventory.manage for a
+/// named non-teaching member; designations never grant anything). The guard allows a route when
+/// the member's roles grant the key OR an open grant exists, read on every request, so a revoke
+/// stops access at once. Granted and revoked with permissions.grant, audited. A trigger refuses
+/// keys that are not grantable and users without an active staff record. Never deleted: revoked.
+/// Partial unique (SQL): one open grant per (school, user, permission).
+model UserPermissionGrant {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  schoolId     String    @map("school_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  permissionId String    @map("permission_id") @db.Uuid
+  reason       String?
+  grantedBy    String    @map("granted_by") @db.Uuid
+  grantedAt    DateTime  @default(now()) @map("granted_at") @db.Timestamptz
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz
+  revokedBy    String?   @map("revoked_by") @db.Uuid
+  revokeReason String?   @map("revoke_reason")
+
+  school     School     @relation(fields: [schoolId], references: [id])
+  user       User       @relation(fields: [userId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@index([schoolId, userId, revokedAt])
+  @@map("user_permission_grants")
 }

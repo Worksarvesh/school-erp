@@ -225,6 +225,7 @@ Product owner decisions for building the full staff app from the HTML prototype 
 | Rival claims   | Design 5.1 kept: several principals may be pending for one UDISE school, and the verifier picks. There is no `409 request_pending` per UDISE code (proposed, then dropped). Approving a second one gives `409 school_has_principal`                                                                                                   |
 | Approval       | In the platform transaction, TenancyService finds the school by `udise_code` or creates it from the snapshot (`address_line` = village, `city` = district because `schools` has no district column, `state`, `pin_code` when it is 6 valid digits, the next `sch` code), then adds the principal as before. Rejection creates nothing |
 | Unique         | `schools.udise_code` was already `UNIQUE` (`schools_udise_code_key`; NULLs never collide), so no new partial index. Two rival approvals at once: the loser's insert hits it and answers `409 school_has_principal`                                                                                                                    |
+
 ## Admin workspaces, decided by the user 2026-12-03
 
 Every Admin gets a school of their own: one Admin ID means one separate school data environment. This overrides the System design v1 / V1.2 model, in which one school has several Admins who share its data.

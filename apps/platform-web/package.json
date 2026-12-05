@@ -1,0 +1,10 @@
+{
+  "name": "platform-web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Company staff (Super Admin, School Verifier): review and decide principal verification requests",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs"
+  }
+}

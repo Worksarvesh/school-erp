@@ -45,6 +45,11 @@ export default tseslint.config(
     },
   },
   {
+    // Platform web app: plain browser ES module, no build step.
+    files: ['apps/platform-web/public/*.js'],
+    languageOptions: { sourceType: 'module', globals: { ...globals.browser } },
+  },
+  {
     // Best-effort cleanup and retries (storage, Chrome start-up and shutdown) ignore failures.
     files: ['apps/staff-web/**/*.{js,mjs}'],
     rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },

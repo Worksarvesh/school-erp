@@ -468,6 +468,17 @@ export const JS_PATCHES = [
     count: 2,
   },
 
+  // Teaching staff attendance on the API (attendance slice, 2026-12-05): the live screen comes from
+  // BR.att (real roster, daily sheet for the class teacher, period sheet for the subject teacher
+  // with "Mark same attendance as class teacher"). API-off build unchanged.
+  {
+    name: 'teacher attendance: live screen from the API',
+    find: "V['teacher.attendance']=function(){var c={P:0,A:0,L:0};",
+    replace:
+      "V['teacher.attendance']=function(){if(BR.live&&S.role==='teacher')return BR.att({esc:esc,chips:chips,tabsH:tabsH});var c={P:0,A:0,L:0};",
+    count: 2,
+  },
+
   // ---------- Vice Principal = Principal (user's decision 2026-12-04): the VP signs in with their
   // username and gets the Principal's console (same tabs, screens and Profile menu), except Admin
   // accounts (no Admins list and no "Add admin"). The VP keeps their own name and role label.

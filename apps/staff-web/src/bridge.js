@@ -1349,6 +1349,357 @@
      under it, as in the Approval Center list, and again in its details sheet: Approve asks to confirm,
      Reject opens the request, where a reason is required. The server decides; a member's own request
      (the VP's own leave goes to the Principal) shows no buttons. */
+  /* ---------- Teaching staff attendance (live) ----------
+     Daily: the section's class teacher. Period: the subject teacher picks the period and subject,
+     then either "Mark same attendance as class teacher" (one copy of the daily sheet, editable
+     afterwards) or "Take attendance". Marks live in S.att by roster index, so the design's own
+     tap handler and tally work unchanged. */
+  var AT = { mine: null, sec: null, reg: null, period: 1, subject: null, own: false, key: '' };
+  var AT_PERIODS = 8;
+  function atSection() {
+    return (AT.mine || []).filter(function (x) {
+      return x.sectionId === AT.sec;
+    })[0];
+  }
+  function atLabel(x) {
+    return x ? String(x.className || '').replace(/^Class\s+/i, '') + '-' + x.sectionName : '';
+  }
+  function atToday() {
+    var d = new Date(Date.now() + 330 * 60000);
+    return d.toISOString().slice(0, 10);
+  }
+  function atLoad() {
+    AT.busy = true;
+    var p = AT.mine
+      ? Promise.resolve(AT.mine)
+      : http('GET', sp('/attendance/mine')).then(function (r) {
+          AT.mine = r.items || [];
+          var ct = AT.mine.filter(function (x) {
+            return x.classTeacher;
+          })[0];
+          AT.sec = (ct || AT.mine[0] || {}).sectionId || null;
+          if (!ct) S.attMode = 'period';
+          return AT.mine;
+        });
+    return p
+      .then(function () {
+        if (!AT.sec) return null;
+        return http('GET', sp('/attendance/registers?sectionId=' + AT.sec + '&date=' + atToday()));
+      })
+      .then(
+        function (r) {
+          AT.reg = r;
+          AT.key = '';
+          AT.err = null;
+        },
+        function (e) {
+          AT.err = msg(e);
+        },
+      )
+      .then(function () {
+        AT.busy = false;
+        render(true);
+      });
+  }
+  function atSheetOf() {
+    if (!AT.reg) return null;
+    if (S.attMode === 'daily') return AT.reg.daily;
+    return (
+      AT.reg.periods.filter(function (p) {
+        return p.periodNo === AT.period;
+      })[0] || null
+    );
+  }
+  /* Fill S.att from the saved sheet (or everyone present) when the shown sheet changes. */
+  function atSync() {
+    var key = [AT.sec, S.attMode, AT.period, AT.subject, AT.reg && AT.reg.date].join('|');
+    if (key === AT.key) return;
+    AT.key = key;
+    AT.own = false;
+    var saved = atSheetOf(),
+      by = {};
+    (saved ? saved.marks : []).forEach(function (m) {
+      by[m.studentId] = m.status === 'absent' ? 'A' : 'P';
+    });
+    S.att = {};
+    (AT.reg ? AT.reg.roster : []).forEach(function (st, i) {
+      S.att[i] = by[st.studentId] || 'P';
+    });
+  }
+  BR.att = function (h) {
+    var esc = h.esc;
+    if (!AT.mine && !AT.busy && !AT.err) atLoad();
+    if (AT.err)
+      return {
+        title: 'Attendance',
+        body:
+          '<p class="note">' +
+          esc(AT.err) +
+          '</p><div class="btns"><button class="bt ol" data-act="atReload">Try again</button></div>',
+      };
+    if (!AT.reg)
+      return {
+        title: 'Attendance',
+        body:
+          '<p class="note">' +
+          (AT.mine && !AT.mine.length
+            ? 'You are not a class teacher or subject teacher of any section yet. Ask your school admin to assign you.'
+            : 'Loading attendance…') +
+          '</p>',
+      };
+    var x = atSection(),
+      lbl = atLabel(x),
+      subs = (x && x.subjects) || [];
+    if (
+      !AT.subject ||
+      !subs.some(function (s) {
+        return s.id === AT.subject;
+      })
+    )
+      AT.subject = subs.length ? subs[0].id : null;
+    atSync();
+    var roster = AT.reg.roster,
+      saved = atSheetOf(),
+      tabs = [];
+    if (x && x.classTeacher) tabs.push(['daily', 'Daily, class teacher']);
+    if (subs.length) tabs.push(['period', 'Period attendance']);
+    if (
+      !tabs.some(function (t) {
+        return t[0] === S.attMode;
+      })
+    )
+      S.attMode = tabs.length ? tabs[0][0] : 'daily';
+    var body =
+      (AT.mine.length > 1
+        ? h.chips(
+            AT.mine.map(function (m) {
+              return ['atSec:' + m.sectionId, atLabel(m)];
+            }),
+            'atSec:' + AT.sec,
+            'act',
+          )
+        : '') + (tabs.length > 1 ? h.tabsH(tabs, S.attMode, 'am') : '');
+    var showGrid = true;
+    if (S.attMode === 'period') {
+      var pc = [];
+      for (var n = 1; n <= AT_PERIODS; n++) pc.push(['atP:' + n, 'P' + n]);
+      body +=
+        '<p class="lbl" style="margin:6px 2px 6px">Period</p>' +
+        h.chips(pc, 'atP:' + AT.period, 'act') +
+        (subs.length > 1
+          ? '<p class="lbl" style="margin:6px 2px 6px">Subject</p>' +
+            h.chips(
+              subs.map(function (s) {
+                return ['atS:' + s.id, esc(s.name || 'Subject')];
+              }),
+              'atS:' + AT.subject,
+              'act',
+            )
+          : '');
+      var other = saved && saved.subject && saved.subject.id !== AT.subject;
+      if (other) {
+        body +=
+          '<p class="note">Period ' +
+          AT.period +
+          ' was already taken for ' +
+          esc(saved.subject.name || 'another subject') +
+          '. Choose another period.</p>';
+        showGrid = false;
+      } else {
+        body +=
+          '<div class="btns"><button class="bt ol" data-act="atCopy">Mark same attendance as class teacher</button><button class="bt' +
+          (AT.own || saved ? '' : ' ol') +
+          '" data-act="atOwn">Take attendance</button></div>' +
+          (saved
+            ? '<p class="note">' +
+              (saved.source === 'copied_from_daily'
+                ? 'Copied from the class teacher’s attendance. You can still change it.'
+                : 'Attendance saved for this period. You can still change it today.') +
+              '</p>'
+            : '');
+        showGrid = !!(AT.own || saved);
+      }
+    } else if (saved) {
+      body += '<p class="note">Today’s attendance is saved. You can still change it today.</p>';
+    }
+    var c = { P: 0, A: 0 };
+    Object.keys(S.att).forEach(function (k) {
+      c[S.att[k]]++;
+    });
+    if (showGrid && roster.length)
+      body +=
+        '<div class="tally"><span><b class="ok">' +
+        c.P +
+        '</b>present</span><span><b class="bad">' +
+        c.A +
+        '</b>absent</span><button data-act="allP">All present</button></div>' +
+        '<div class="reg" role="group" aria-label="Tap a student to change status">' +
+        roster
+          .map(function (st, i) {
+            var adm = String(st.admissionNumber || '');
+            return (
+              '<button class="cell" data-cell="' +
+              i +
+              '" data-s="' +
+              S.att[i] +
+              '" aria-label="' +
+              esc(st.fullName) +
+              ', roll ' +
+              (st.rollNumber || i + 1) +
+              ', ID ' +
+              esc(adm) +
+              ', ' +
+              (S.att[i] === 'A' ? 'absent' : 'present') +
+              '"><span class="roll">' +
+              String(st.rollNumber || i + 1).padStart(2, '0') +
+              '</span><span class="mk">' +
+              S.att[i] +
+              '</span><span class="nm">' +
+              esc(String(st.fullName).split(' ')[0]) +
+              '</span><span class="nm" style="font-size:9px;opacity:.85">' +
+              esc(adm.slice(-9)) +
+              '</span></button>'
+            );
+          })
+          .join('') +
+        '</div><p class="note">Tap a student to switch between Present and Absent. The office sees absences as soon as you submit.</p>';
+    else if (showGrid)
+      body += '<p class="note">No students are enrolled in ' + esc(lbl) + ' yet.</p>';
+    return {
+      title: 'Attendance, ' + lbl,
+      sub: today(),
+      body: body,
+      dock:
+        showGrid && roster.length
+          ? '<div class="btns"><button class="bt" data-act="submitAtt">Submit attendance (' +
+            c.P +
+            '/' +
+            roster.length +
+            ')</button></div>'
+          : '',
+    };
+  };
+  function atMarks() {
+    return AT.reg.roster.map(function (st, i) {
+      return { studentId: st.studentId, status: S.att[i] === 'A' ? 'absent' : 'present' };
+    });
+  }
+  function atSave() {
+    var x = atSection(),
+      daily = S.attMode === 'daily',
+      body = { sectionId: AT.sec, date: atToday(), marks: atMarks() };
+    if (!daily) {
+      body.periodNo = AT.period;
+      body.subjectId = AT.subject;
+    }
+    closeSheet();
+    busy(true);
+    http('PUT', sp(daily ? '/attendance/daily' : '/attendance/period'), body)
+      .then(
+        function () {
+          say('Attendance submitted for ' + atLabel(x));
+          return atLoad();
+        },
+        function (e) {
+          say(msg(e));
+        },
+      )
+      .then(function () {
+        busy(false);
+      });
+  }
+  function atCopy() {
+    busy(true);
+    http('POST', sp('/attendance/period/copy-from-daily'), {
+      sectionId: AT.sec,
+      date: atToday(),
+      periodNo: AT.period,
+      subjectId: AT.subject,
+    })
+      .then(
+        function () {
+          say('Copied the class teacher’s attendance');
+          return atLoad();
+        },
+        function (e) {
+          say(e.code === 'daily_not_taken' ? 'Class teacher ne abhi attendance nahi li' : msg(e));
+        },
+      )
+      .then(function () {
+        busy(false);
+      });
+  }
+  /* Actions on the live teacher attendance screen; true = handled. */
+  function atAct(a) {
+    if (!BR.live || S.role !== 'teacher' || !AT.reg) {
+      if (a === 'atReload') {
+        AT.err = null;
+        AT.mine = null;
+        render(true);
+        return true;
+      }
+      return false;
+    }
+    if (a.indexOf('atSec:') === 0) {
+      AT.sec = a.slice(6);
+      AT.reg = null;
+      atLoad();
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atP:') === 0) {
+      AT.period = +a.slice(4);
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atS:') === 0) {
+      AT.subject = a.slice(4);
+      AT.key = '';
+      render(true);
+      return true;
+    }
+    if (a === 'atOwn') {
+      AT.own = true;
+      render(true);
+      return true;
+    }
+    if (a === 'atCopy') {
+      atCopy();
+      return true;
+    }
+    if (a === 'allP') {
+      AT.reg.roster.forEach(function (_, i) {
+        S.att[i] = 'P';
+      });
+      render(true);
+      return true;
+    }
+    if (a === 'submitAtt') {
+      var lbl = atLabel(atSection()),
+        ab = AT.reg.roster
+          .filter(function (_, i) {
+            return S.att[i] === 'A';
+          })
+          .map(function (st) {
+            return st.fullName;
+          }),
+        what = S.attMode === 'daily' ? lbl : lbl + ', period ' + AT.period;
+      sheet(
+        '<h2>Submit attendance for ' +
+          escH(what) +
+          '?</h2><p class="sub">You can change it until the end of today.</p><div class="kv"><span>Absent</span><b class="bad">' +
+          escH(ab.join(', ') || 'None') +
+          '</b></div><div class="btns"><button class="bt ol" data-act="close">Keep editing</button><button class="bt" data-act="atSave">Submit</button></div>',
+      );
+      return true;
+    }
+    if (a === 'atSave') {
+      atSave();
+      return true;
+    }
+    return false;
+  }
+
   BR.leaves = function (h) {
     var L = APPROVALS.filter(function (a) {
       return a.tag === 'Leave';
@@ -1969,6 +2320,7 @@
 
   BR.act1 = function (a) {
     if (!S.role) return false;
+    if (/^(at[A-Z]|allP$|submitAtt$)/.test(a) && atAct(a)) return true;
     if (a.indexOf('approve:') === 0 || a.indexOf('reject:') === 0) return apDecide(a, 1);
     /* Download credentials (Login details, right after adding a student or staff member) */
     if (a === 'rqdl') {

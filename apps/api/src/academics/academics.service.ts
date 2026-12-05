@@ -338,6 +338,20 @@ export class AcademicsService {
     );
   }
 
+  /** Subject names by id, for other modules' responses. */
+  async subjectLabels(schoolId: string, subjectIds: string[]): Promise<Map<string, string>> {
+    if (subjectIds.length === 0) {
+      return new Map();
+    }
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.subject.findMany({
+        where: { id: { in: [...new Set(subjectIds)] } },
+        select: { id: true, name: true },
+      }),
+    );
+    return new Map(rows.map((s) => [s.id, s.name]));
+  }
+
   /**
    * For the students module, inside its school-context transaction: the academic year of an
    * active section of this school (null if there is none).

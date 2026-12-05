@@ -135,6 +135,7 @@ beforeAll(async () => {
       cls: crypto.randomUUID(),
       section: crypto.randomUUID(),
       subject: crypto.randomUUID(),
+      register: crypto.randomUUID(),
       designation: crypto.randomUUID(),
       staffUser: crypto.randomUUID(),
       teacherUser: crypto.randomUUID(),
@@ -194,6 +195,10 @@ beforeAll(async () => {
       INSERT INTO user_permission_grants (id, school_id, user_id, permission_id, granted_by)
         SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
         FROM permissions p WHERE p.key = 'inventory.manage';
+      INSERT INTO attendance_registers (id, school_id, section_id, date, kind, taken_by, updated_at)
+        VALUES ('${ids.register}', '${school}', '${ids.section}', '2026-04-02', 'daily', '${ids.teacherUser}', now());
+      INSERT INTO attendance_marks (id, school_id, register_id, student_id, status, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.register}', '${ids.student}', 'present', now());
     `);
   }
 });

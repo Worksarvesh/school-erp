@@ -163,6 +163,8 @@ model School {
   approvalRequests     ApprovalRequest[]
   teacherAssignments   TeacherAssignment[]
   permissionGrants     UserPermissionGrant[]
+  attendanceRegisters  AttendanceRegister[]
+  attendanceMarks      AttendanceMark[]
 
   @@index([parentSchoolId])
   @@map("schools")
@@ -578,12 +580,13 @@ model Section {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy      String?      @map("created_by") @db.Uuid
 
-  school       School              @relation(fields: [schoolId], references: [id])
-  academicYear AcademicYear        @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
-  class        Class               @relation(fields: [schoolId, classId], references: [schoolId, id])
+  school       School               @relation(fields: [schoolId], references: [id])
+  academicYear AcademicYear         @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  class        Class                @relation(fields: [schoolId, classId], references: [schoolId, id])
   enrollments  StudentEnrollment[]
   classTeacher Staff[]
   assignments  TeacherAssignment[]
+  attendance   AttendanceRegister[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, classId, name])
@@ -600,10 +603,11 @@ model Subject {
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy String?      @map("created_by") @db.Uuid
 
-  school      School              @relation(fields: [schoolId], references: [id])
+  school      School               @relation(fields: [schoolId], references: [id])
   classes     ClassSubject[]
   staff       StaffSubject[]
   assignments TeacherAssignment[]
+  attendance  AttendanceRegister[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, code])
@@ -722,6 +726,7 @@ model Student {
   school      School              @relation(fields: [schoolId], references: [id])
   user        User                @relation(fields: [userId], references: [id])
   enrollments StudentEnrollment[]
+  attendance  AttendanceMark[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, admissionNumber])
@@ -894,4 +899,81 @@ model UserPermissionGrant {
 
   @@index([schoolId, userId, revokedAt])
   @@map("user_permission_grants")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Slice 5 (part): attendance. One register per section and day (daily, the class teacher) or per
+// section, day and period (period, the subject teacher). A period register can start as a copy of
+// the daily one and is edited on its own afterwards. Marks are present or absent only.
+
+enum AttendanceKind {
+  daily
+  period
+
+  @@map("attendance_kind")
+}
+
+enum AttendanceSource {
+  manual
+  copied_from_daily
+
+  @@map("attendance_source")
+}
+
+enum AttendanceStatus {
+  present
+  absent
+
+  @@map("attendance_status")
+}
+
+/// One attendance sheet. Daily: unique per section and date. Period: unique per section, date and
+/// period number, with the subject taught. CHECKs keep the kind columns consistent.
+model AttendanceRegister {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  schoolId     String           @map("school_id") @db.Uuid
+  sectionId    String           @map("section_id") @db.Uuid
+  date         DateTime         @db.Date
+  kind         AttendanceKind
+  periodNo     Int?             @map("period_no") @db.SmallInt
+  subjectId    String?          @map("subject_id") @db.Uuid
+  source       AttendanceSource @default(manual)
+  copiedFromId String?          @map("copied_from_id") @db.Uuid
+  takenBy      String           @map("taken_by") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy    String?          @map("created_by") @db.Uuid
+  updatedBy    String?          @map("updated_by") @db.Uuid
+
+  school     School               @relation(fields: [schoolId], references: [id])
+  section    Section              @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+  subject    Subject?             @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+  copiedFrom AttendanceRegister?  @relation("AttendanceCopy", fields: [schoolId, copiedFromId], references: [schoolId, id])
+  copies     AttendanceRegister[] @relation("AttendanceCopy")
+  marks      AttendanceMark[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, sectionId, date], map: "attendance_registers_daily", where: raw("kind = 'daily'"))
+  @@unique([schoolId, sectionId, date, periodNo], map: "attendance_registers_period", where: raw("kind = 'period'"))
+  @@index([schoolId, sectionId, date])
+  @@map("attendance_registers")
+}
+
+/// One student's mark in one register.
+model AttendanceMark {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  schoolId   String           @map("school_id") @db.Uuid
+  registerId String           @map("register_id") @db.Uuid
+  studentId  String           @map("student_id") @db.Uuid
+  status     AttendanceStatus
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  school   School             @relation(fields: [schoolId], references: [id])
+  register AttendanceRegister @relation(fields: [schoolId, registerId], references: [schoolId, id])
+  student  Student            @relation(fields: [schoolId, studentId], references: [schoolId, id])
+
+  @@unique([schoolId, registerId, studentId])
+  @@index([schoolId, studentId])
+  @@map("attendance_marks")
 }

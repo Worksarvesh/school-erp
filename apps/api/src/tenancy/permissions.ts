@@ -18,6 +18,9 @@ export const PERMISSIONS = [
   'approvals.decide',
   'permissions.grant',
   'inventory.manage',
+  'attendance.read',
+  'attendance.mark',
+  'attendance.manage',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

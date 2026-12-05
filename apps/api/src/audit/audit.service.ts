@@ -51,7 +51,10 @@ export type AuditAction =
   | 'approvals.applied_directly'
   | 'approvals.approved'
   | 'approvals.rejected'
-  | 'approvals.cancelled';
+  | 'approvals.cancelled'
+  | 'attendance.daily_saved'
+  | 'attendance.period_saved'
+  | 'attendance.period_copied';
 
 /** A value safe to keep in audit metadata: never personal data, typed identifiers, codes or tokens. */
 type Scalar = string | number | boolean;
@@ -131,6 +134,7 @@ const MODULE_BY_PREFIX: Record<string, AuditModule> = {
   staff: 'staff',
   students: 'students',
   approvals: 'approvals',
+  attendance: 'attendance',
 };
 
 function moduleOf(action: AuditAction): AuditModule {

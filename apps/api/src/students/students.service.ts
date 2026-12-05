@@ -314,6 +314,42 @@ export class StudentsService {
 
   // Helpers -----------------------------------------------------------------------------------------
 
+  /**
+   * For the attendance module: students with an active enrollment in a section, by roll number.
+   * Null when the section does not exist in this school.
+   */
+  async roster(
+    schoolId: string,
+    sectionId: string,
+  ): Promise<
+    | { studentId: string; fullName: string; admissionNumber: string; rollNumber: number | null }[]
+    | null
+  > {
+    return withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const section = await tx.section.findUnique({
+        where: { id: sectionId },
+        select: { id: true },
+      });
+      if (!section) {
+        return null;
+      }
+      const rows = await tx.studentEnrollment.findMany({
+        where: { sectionId, status: 'active' },
+        orderBy: [{ rollNumber: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+        select: {
+          rollNumber: true,
+          student: { select: { id: true, fullName: true, admissionNumber: true } },
+        },
+      });
+      return rows.map((r) => ({
+        studentId: r.student.id,
+        fullName: r.student.fullName,
+        admissionNumber: r.student.admissionNumber,
+        rollNumber: r.rollNumber,
+      }));
+    });
+  }
+
   private async enrollInTx(
     tx: Tx,
     tenant: TenantContext,

@@ -185,7 +185,14 @@ describe('GET /v1/me', () => {
           code: 'sch9002',
           parentSchoolId: null,
           roles: ['teacher'],
-          permissions: ['academics.read', 'approvals.request', 'school.read', 'students.read'],
+          permissions: [
+            'academics.read',
+            'approvals.request',
+            'attendance.mark',
+            'attendance.read',
+            'school.read',
+            'students.read',
+          ],
         },
       ],
     });

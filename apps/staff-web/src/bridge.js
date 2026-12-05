@@ -497,7 +497,9 @@
         var e = new Error(
           roleKey === 'principal'
             ? 'No school is linked to this number yet.'
-            : 'This account can’t sign in as ' + ROLE_NAME[roleKey] + '. Choose your own role.',
+            : 'This account can’t sign in as ' +
+                ROLE_NAME[roleKey] +
+                '. Choose your own role, or ask your school admin if your account was made inactive.',
         );
         e.code = 'wrong_role';
         return http('POST', '/auth/logout')

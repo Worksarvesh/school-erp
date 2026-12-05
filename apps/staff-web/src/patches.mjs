@@ -423,6 +423,51 @@ export const JS_PATCHES = [
       'principal:[[\'Administration\',[[\'admins\',\'Admin accounts\',BR.live?(P.admShield=\'<circle cx="9" cy="7" r="3.5"/><path d="M2.5 20v-1a6 6 0 0 1 6-6h1.5"/><path d="M17.5 11.5l4 1.5v3c0 2.6-1.7 4.4-4 5-2.3-.6-4-2.4-4-5v-3z"/>\',\'admShield\'):\'key\',\'Admins and vice principals\'],[\'branding\',\'School branding\',BR.live?(P.brandPal=\'<path d="M12 3a9 9 0 1 0 0 18c1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.2" r="1.2"/><circle cx="15.5" cy="7.8" r="1.2"/>\',\'brandPal\'):\'brush\',\'Name, logo, colours\']]]]',
   },
 
+  // Teaching staff: a period with no class says "Not assigned" instead of "Free" (user's request
+  // 2026-12-05), on Today's period strip and in My timetable. The data keeps 'Free' as its marker.
+  {
+    name: 'teacher: empty period reads Not assigned (Today)',
+    find: '\'</div><div class="c">\'+p.c+\'</div><div class="sj">\'',
+    replace:
+      "'</div><div class=\"c\">'+(BR.live&&p.c==='Free'?'Not assigned':p.c)+'</div><div class=\"sj\">'",
+    count: 2,
+  },
+  {
+    name: 'teacher: empty period reads Not assigned (My timetable)',
+    find: "(p.c==='Free'?'Free period':p.c+', '+p.s)",
+    replace: "(p.c==='Free'?(BR.live?'Not assigned':'Free period'):p.c+', '+p.s)",
+    count: 2,
+  },
+
+  // Teaching staff attendance: no Late (user's request 2026-12-05). A tap switches only between
+  // Present and Absent, the tally has no "late" count and the hint no longer mentions Late.
+  {
+    name: 'teacher attendance: no late count',
+    find: '</b>absent</span><span><b class="warn">\'+c.L+\'</b>late</span>',
+    replace: "</b>absent</span>'+(BR.live?'':'<span><b class=\"warn\">'+c.L+'</b>late</span>')+'",
+    count: 2,
+  },
+  {
+    name: 'teacher attendance: tap switches Present and Absent only',
+    find: "S.att[i]={P:'A',A:'L',L:'P'}[S.att[i]]",
+    replace: "S.att[i]=(BR.live?{P:'A',A:'P',L:'P'}:{P:'A',A:'L',L:'P'})[S.att[i]]",
+    count: 2,
+  },
+  {
+    name: 'teacher attendance: submit sheet without a Late row',
+    find: "</div><div class=\"kv\"><span>Late</span><b class=\"warn\">'+(la.join(', ')||'None')+'</b></div>",
+    replace:
+      "</div>'+(BR.live?'':'<div class=\"kv\"><span>Late</span><b class=\"warn\">'+(la.join(', ')||'None')+'</b></div>')+'",
+    count: 2,
+  },
+  {
+    name: 'teacher attendance: hint without Late',
+    find: 'Tap a student to switch between Present, Absent and Late.',
+    replace:
+      "Tap a student to switch between Present'+(BR.live?' and Absent':', Absent and Late')+'.",
+    count: 2,
+  },
+
   // ---------- Vice Principal = Principal (user's decision 2026-12-04): the VP signs in with their
   // username and gets the Principal's console (same tabs, screens and Profile menu), except Admin
   // accounts (no Admins list and no "Add admin"). The VP keeps their own name and role label.

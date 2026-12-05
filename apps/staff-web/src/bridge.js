@@ -721,36 +721,166 @@
         });
       });
   };
+  /* ---------- principal registration: the national UDISE school directory ----------
+     "Where is your school?" takes State and District from the API and Taluka from the district's
+     UDISE blocks. City and Village have no UDISE data, so they stay empty (disabled, with the
+     design's own "Select … first" text). "Select your school" lists the first 50 schools of the
+     place; typing 2+ letters or digits (3+ without state and district) searches the API after 300 ms. */
+  /* Dev: localhost or a LAN address (the phone app in development). Timing logs only there. */
+  var DEV =
+    !!window.location && /^(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(window.location.hostname);
+  var PAGE = 50;
+  var STATES = null; // [{ stateCode, state }]
+  var LISTS = {}; // API path -> loaded names (districts, blocks)
+  var LOADING = {};
   var SCHOOLS = [];
-  BR.loadSchools = function (loc) {
-    var q = loc.village || loc.taluka || loc.town || loc.city || loc.district || '';
-    return http('GET', '/directory/schools?q=' + encodeURIComponent(q) + '&limit=50').then(
+  var FIRST = []; // the place's first page, shown again when the search box is too short
+  var searchTimer = null;
+  var searchSeq = 0;
+  function dirMsg(e) {
+    if (e && e.status === 429) return 'Too many searches. Wait a minute and try again.';
+    return msg(e); // 400 query_too_broad carries a message written for people
+  }
+  function stateCode(loc) {
+    var s = (STATES || []).find(function (x) {
+      return x.state === loc.state;
+    });
+    return s ? s.stateCode : null;
+  }
+  function placePath(loc) {
+    var code = stateCode(loc);
+    return code == null ? null : '/school-directory/states/' + code + '/districts';
+  }
+  /* Names for one dropdown, or [] while they load (the select shows disabled, then redraws). */
+  function names(path, redraw) {
+    if (!path) return [];
+    if (LISTS[path]) return LISTS[path];
+    if (!LOADING[path]) {
+      LOADING[path] = http('GET', path).then(
+        function (r) {
+          LISTS[path] = r.items || [];
+          delete LOADING[path];
+          redraw();
+        },
+        function (e) {
+          delete LOADING[path];
+          say(dirMsg(e));
+        },
+      );
+    }
+    return [];
+  }
+  BR.loadStates = function () {
+    if (STATES) return Promise.resolve();
+    return http('GET', '/school-directory/states').then(
       function (r) {
-        SCHOOLS = (r.items || []).map(function (s) {
+        STATES = r.items || [];
+      },
+      function (e) {
+        throw dirMsg(e);
+      },
+    );
+  };
+  BR.locOpts = function (key, loc, redraw) {
+    if (key === 'state') {
+      if (!STATES) {
+        BR.loadStates().then(redraw, say);
+        /* The design's State select needs at least one option to draw. */
+        return [loc.state || ''];
+      }
+      return STATES.map(function (s) {
+        return s.state;
+      });
+    }
+    if (key === 'district') return loc.state ? names(placePath(loc), redraw) : [];
+    if (key === 'taluka' && loc.state && loc.district) {
+      var p = placePath(loc);
+      return names(p && p + '/' + encodeURIComponent(loc.district) + '/blocks', redraw);
+    }
+    return []; // city, village: not in UDISE
+  };
+  function schoolQuery(loc, q) {
+    var qs = ['stateCode=' + stateCode(loc), 'district=' + encodeURIComponent(loc.district)];
+    if (loc.taluka) qs.push('block=' + encodeURIComponent(loc.taluka));
+    if (q) qs.push('q=' + encodeURIComponent(q));
+    qs.push('limit=' + PAGE);
+    return '/school-directory?' + qs.join('&');
+  }
+  function fetchSchools(loc, q) {
+    var t0 = Date.now();
+    return http('GET', schoolQuery(loc, q)).then(
+      function (r) {
+        if (DEV) console.log('[school-search] q=' + q + ' took ' + (Date.now() - t0) + ' ms');
+        return (r.items || []).map(function (s) {
+          /* Same-name schools differ by locality and PIN; city schools often have no block. */
+          var place = s.village || s.block || s.district;
           return {
-            id: s.id,
             base: s.name,
-            n: s.name + (s.city ? ', ' + s.city : ''),
-            b: s.pinCode ? 'PIN ' + s.pinCode : 'School directory',
-            u: String(s.code || '').toUpperCase(),
+            n: s.name + (place ? ', ' + place : ''),
+            /* The design adds " · UDISE <code>" after this. */
+            b:
+              (s.board || s.management || 'School directory') +
+              (s.pincode != null ? ' · PIN ' + s.pincode : ''),
+            u: s.udiseCode,
           };
         });
       },
       function (e) {
-        throw msg(e);
+        if (DEV)
+          console.log('[school-search] q=' + q + ' failed after ' + (Date.now() - t0) + ' ms');
+        throw dirMsg(e);
       },
     );
+  }
+  BR.loadSchools = function (loc) {
+    clearTimeout(searchTimer);
+    searchSeq++;
+    return fetchSchools(loc, '').then(function (list) {
+      FIRST = SCHOOLS = list;
+    });
+  };
+  /* Search box: 300 ms after the last key. Too short (the API's rule: letters and digits only,
+     2 with state and district, else 3): the place's first page again.
+     A slower, older answer never replaces a newer one. */
+  BR.searchSchools = function (loc, text, done, failed) {
+    clearTimeout(searchTimer);
+    var seq = ++searchSeq;
+    var q = String(text || '').trim();
+    searchTimer = setTimeout(function () {
+      var min = loc.state && loc.district ? 2 : 3;
+      if (q.toLowerCase().replace(/[^a-z0-9]/g, '').length < min) {
+        if (SCHOOLS !== FIRST) {
+          SCHOOLS = FIRST;
+          done();
+        }
+        return;
+      }
+      fetchSchools(loc, q).then(
+        function (list) {
+          if (seq !== searchSeq) return;
+          SCHOOLS = list;
+          done();
+        },
+        function (m) {
+          if (seq === searchSeq) failed(m);
+        },
+      );
+    }, 300);
   };
   BR.schoolList = function () {
     return SCHOOLS;
   };
   BR.submitRegistration = function (A) {
-    var body = { principalName: A.name };
-    if (A.newSchool) {
-      body.proposedName = A.newSchool.n;
-      body.proposedAddress = A.newSchool.addr;
-      body.proposedPinCode = A.newSchool.pin;
-    } else body.schoolId = A.school.id;
+    /* A school picked from the list is a UDISE directory row (u = its UDISE code); the verifier
+       creates or links the school on approval. "School not listed" sends the typed details. */
+    var body = A.newSchool
+      ? {
+          principalName: A.name,
+          proposedName: A.newSchool.n,
+          proposedAddress: A.newSchool.addr,
+          proposedPinCode: A.newSchool.pin,
+        }
+      : { principalName: A.name, udiseCode: A.school && A.school.u };
     return http('POST', '/me/school-verification-requests', body).then(
       function (q) {
         return new Date((q && q.submittedAt) || Date.now()).toLocaleDateString('en-IN', {
@@ -760,9 +890,14 @@
         });
       },
       function (e) {
-        throw msg(e);
+        throw REG_MSG[e && e.code] || msg(e);
       },
     );
+  };
+  var REG_MSG = {
+    already_registered:
+      'This school is already registered on the app. Ask its principal or the school office for access.',
+    request_pending: 'You already have a request waiting for verification.',
   };
   BR.signOut = function () {
     if (sess && sess.at) http('POST', '/auth/logout').catch(function () {});

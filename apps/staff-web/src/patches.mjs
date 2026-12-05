@@ -199,10 +199,38 @@ export const JS_PATCHES = [
     replace: "function aPrincipalLogin(rr){var rec=BR.live?rr:aPrincipals()[A.phone];A.otp='';",
   },
   {
+    name: 'location screen opens once the UDISE states are loaded',
+    find: "if(!Object.keys(E).length)return ago('p-location');break;",
+    replace:
+      "if(!Object.keys(E).length){if(!BR.live)return ago('p-location');A.busy=true;renderAuth(true);BR.loadStates().then(function(){A.busy=false;ago('p-location')},function(m){A.busy=false;renderAuth();toast(m)});return}break;",
+    count: 2,
+  },
+  {
+    name: 'location dropdowns: State, District, Taluka (block) from the UDISE directory',
+    find: 'function locOpts(i){var n=LOC;',
+    replace:
+      "function locOpts(i){if(BR.live)return BR.locOpts(LK[i],A.loc,function(){if(A.scr==='p-location')renderAuth(true)});var n=LOC;",
+    count: 2,
+  },
+  {
+    name: 'location: with UDISE only State and District are required (some schools have no block)',
+    find: "case 'p-location':LK.forEach(function(k,i){if(k!=='village'&&!A.loc[k])",
+    replace:
+      "case 'p-location':LK.forEach(function(k,i){if((BR.live?(k==='state'||k==='district'):k!=='village')&&!A.loc[k])",
+    count: 2,
+  },
+  {
+    name: 'school search box also searches the UDISE directory (the design still filters instantly)',
+    find: "if(t.id==='schq'){A.schq=t.value;var q=",
+    replace:
+      "if(t.id==='schq'){A.schq=t.value;if(BR.live)BR.searchSchools(A.loc,t.value,function(){if(A.scr!=='p-school')return;renderAuth(true);var s=$('#schq');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length)}},function(m){toast(m)});var q=",
+    count: 2,
+  },
+  {
     name: 'school search by location uses the school directory',
     find: "if(!Object.keys(E).length){A.school=null;A.schq='';return ago('p-school')}break;",
     replace:
-      "if(!Object.keys(E).length){A.school=null;A.schq='';if(!BR.live)return ago('p-school');A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;toast(m);renderAuth()});return}break;",
+      "if(!Object.keys(E).length){A.school=null;A.schq='';if(!BR.live)return ago('p-school');A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;renderAuth();toast(m)});return}break;",
     count: 2,
   },
   {
@@ -215,7 +243,7 @@ export const JS_PATCHES = [
     name: 'registration is submitted as a verification request',
     find: "function aSubmit(){renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')})}",
     replace:
-      "function aSubmit(){if(!BR.live)return renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')});A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;toast(m);renderAuth()})}",
+      "function aSubmit(){if(!BR.live)return renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')});A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;renderAuth();toast(m)})}",
   },
   {
     name: 'first-run Add Admin / Add Vice Principal creates real accounts',

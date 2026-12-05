@@ -300,6 +300,10 @@ model SchoolVerificationRequest {
   proposedName      String?            @map("proposed_name")
   proposedAddress   String?            @map("proposed_address")
   proposedPinCode   String?            @map("proposed_pin_code")
+  /// A school picked from the national directory (no FK: school_directory is reference data).
+  udiseCode         String?            @map("udise_code")
+  /// The directory row at submit time, for the verifier: name, village, district, state, pincode.
+  udiseSnapshot     Json?              @map("udise_snapshot")
   status            VerificationStatus @default(pending)
   decidedByUserId   String?            @map("decided_by_user_id") @db.Uuid
   decidedAt         DateTime?          @map("decided_at") @db.Timestamptz
@@ -384,6 +388,36 @@ model RolePermission {
 
   @@unique([role, permissionId])
   @@map("role_permissions")
+}
+
+/// National UDISE school directory (~14.9 lakh rows). Global read-only reference data, no school_id.
+/// Loaded out of band with \copy as the owner role; the app role may only SELECT (policy in the migration).
+model SchoolDirectory {
+  udiseCode  String  @id @map("udise_code")
+  name       String?
+  stateCode  Int?    @map("state_code") @db.SmallInt
+  state      String?
+  district   String?
+  block      String?
+  pincode    Int?
+  category   String?
+  management String?
+  classFrom  Int?    @map("class_from") @db.SmallInt
+  classTo    Int?    @map("class_to") @db.SmallInt
+  board      String?
+  village    String?
+  cluster    String?
+  /// GENERATED ALWAYS AS (...) STORED, see the name_norm migration. Prisma has no syntax for
+  /// generated columns and introspects the expression as this dbgenerated default. Never written.
+  nameNorm   String? @default(dbgenerated("lower(regexp_replace(name, '[^a-zA-Z0-9]'::text, ''::text, 'g'::text))")) @map("name_norm")
+
+  @@index([stateCode, district])
+  @@index([stateCode, udiseCode]) // browse one state in keyset order
+  @@index([pincode], where: raw("pincode IS NOT NULL"))
+  // Opclass is extensions.gin_trgm_ops (see the migration); Prisma introspects it unqualified.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@index([nameNorm(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("school_directory")
 }
 
 // -------------------------------------------------------------------------------------------------

@@ -55,6 +55,22 @@ pnpm --filter staff-web run proof:live    # needs :5180 and the API: structure +
 
 Results go to `proof/out/<off|live>/report.html`, which shows the screenshots side by side with diff images.
 
+## Principal registration: school search (UDISE)
+
+- **"Where is your school?":**
+  - State and District come from `GET /v1/school-directory/states` and `.../districts`.
+  - Taluka comes from the district's UDISE blocks (`.../districts/:district/blocks`).
+  - Only State and District are required, because some schools have no block.
+  - City and Village have no UDISE data, so they stay disabled with the design's own text.
+- **"Select your school":**
+  - Shows the first 50 schools of the place, filtered by block when a Taluka is chosen.
+  - Typing 2 or more letters or digits (state and district are always chosen here) searches the API 300 ms after the last key. Shorter text shows the first page again. Case, dots and spaces inside a word are ignored, so "jd", "j.d" and "J.D." find the same schools.
+  - There is no "load more".
+  - The design's instant filter on the rows already shown still runs.
+  - Errors, including `query_too_broad` and 429, appear as the design's toast.
+  - In development (localhost or a LAN address), each request logs `[school-search] q=… took N ms` to the console.
+- **"Continue" with a UDISE school** submits a verification request with its `udiseCode` and moves on to the design's "pending" screen. `409 already_registered` and `409 request_pending` show their own toast text. "List Your School" (a school that is not listed) still submits the typed details.
+
 ## Still the design's sample data
 
 These modules have no backend yet, so they keep the design's sample data:

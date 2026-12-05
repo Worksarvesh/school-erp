@@ -1,17 +1,22 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
-import { AccountsService, type IssuedCredentials } from '../auth/accounts.service.js';
+import {
+  AccountsService,
+  type IssuedCredentials,
+  type PreparedPassword,
+} from '../auth/accounts.service.js';
 import { normalizePhone } from '../auth/identifier.js';
 import { dbCall } from '../common/db-errors.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { withSchoolContext } from '../database/school-context.js';
+import { switchSchoolContext, withSchoolContext } from '../database/school-context.js';
 import type { Role, UsernameKind } from '../generated/prisma/enums.js';
 import type { PermissionKey } from '../tenancy/permissions.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
+import { AssignmentsService } from './assignments.service.js';
 import type {
   CreateDesignationDto,
   CreateStaffDto,
@@ -73,6 +78,7 @@ export class StaffService {
     private readonly accounts: AccountsService,
     private readonly tenancy: TenancyService,
     private readonly users: UsersService,
+    private readonly assignments: AssignmentsService,
   ) {}
 
   // Designations ------------------------------------------------------------------------------------
@@ -187,12 +193,21 @@ export class StaffService {
     return { staff: row ? (await this.withUsernames(tenant, [row]))[0]! : null };
   }
 
-  /** Adds a staff member with a login account. The credentials are returned once, here only. */
+  /**
+   * Adds a staff member with a login account. The credentials are returned once, here only.
+   *
+   * An Admin gets a school of their own (Admin workspace, decisions.md 2026-12-03): the workspace
+   * school is created under the Principal's main school and the Admin account, membership and staff
+   * record are written there, in the same transaction. `schoolId` is where the record now lives.
+   */
   async create(
     tenant: TenantContext,
     dto: CreateStaffDto,
-  ): Promise<{ staff: Awaited<ReturnType<StaffService['get']>>; credentials: IssuedCredentials }> {
-    const type = TYPE[dto.staffType];
+  ): Promise<{
+    staff: Awaited<ReturnType<StaffService['get']>>;
+    credentials: IssuedCredentials;
+    schoolId: string;
+  }> {
     await this.requireTypePermission(tenant, dto.staffType);
     const designationId = this.checkDesignation(dto.staffType, dto.designationId);
     this.checkTeaching(dto.staffType, dto);
@@ -202,47 +217,26 @@ export class StaffService {
     const result = await dbCall(
       () =>
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
-          if (designationId) {
-            await this.assertActiveDesignation(tx, designationId);
+          let schoolId = tenant.schoolId;
+          if (dto.staffType === 'admin') {
+            const workspace = await this.tenancy.openAdminWorkspace(tx, {
+              mainSchoolId: tenant.schoolId,
+              adminName: dto.fullName,
+              actorUserId: tenant.userId,
+            });
+            await switchSchoolContext(tx, workspace.schoolId);
+            schoolId = workspace.schoolId;
           }
-          const account = await this.accounts.issue(tx, {
-            schoolId: tenant.schoolId,
-            actorUserId: tenant.userId,
-            kind: type.kind,
-            fullName: dto.fullName,
-            permission: type.permission,
+          const { staffId, credentials } = await this.insertStaff(tx, tenant, schoolId, dto, {
+            designationId,
+            mobile,
             prepared,
           });
-          await this.tenancy.addMembership(tx, {
-            schoolId: tenant.schoolId,
-            userId: account.userId,
-            role: type.role,
-            createdBy: tenant.userId,
-          });
-          const staff = await tx.staff.create({
-            data: {
-              schoolId: tenant.schoolId,
-              userId: account.userId,
-              fullName: dto.fullName.trim(),
-              staffType: dto.staffType,
-              designationId,
-              mobile,
-              email: dto.email?.trim().toLowerCase() ?? null,
-              joiningDate: dto.joiningDate ? toDbDate(dto.joiningDate) : null,
-              gender: dto.gender ?? null,
-              classTeacherSectionId: dto.classTeacherOfSectionId ?? null,
-              createdBy: tenant.userId,
-            },
-            select: { id: true },
-          });
-          if (dto.subjectIds?.length) {
-            await this.setSubjects(tx, tenant, staff.id, dto.subjectIds);
-          }
           const full = await tx.staff.findUniqueOrThrow({
-            where: { id: staff.id },
+            where: { id: staffId },
             select: STAFF_SELECT,
           });
-          return { staff: full, credentials: account.credentials };
+          return { staff: full, credentials, schoolId };
         }),
       {
         conflict:
@@ -250,17 +244,118 @@ export class StaffService {
       },
     );
 
+    if (result.schoolId !== tenant.schoolId) {
+      await this.audit.record({
+        action: 'staff.admin_workspace_created',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        category: 'admin_account',
+        targetType: 'school',
+        targetId: result.schoolId,
+      });
+    }
     await this.audit.record({
       action: 'staff.created',
-      schoolId: tenant.schoolId,
+      schoolId: result.schoolId,
       actorUserId: tenant.userId,
       category: dto.staffType === 'admin' ? 'admin_account' : 'general',
       targetType: 'staff',
       targetId: result.staff.id,
       newValue: { staffType: dto.staffType },
     });
-    const [staff] = await this.withUsernames(tenant, [result.staff]);
-    return { staff: staff!, credentials: result.credentials };
+    const [staff] = await this.withUsernames({ ...tenant, schoolId: result.schoolId }, [
+      result.staff,
+    ]);
+    return { staff: staff!, credentials: result.credentials, schoolId: result.schoolId };
+  }
+
+  /**
+   * Adds a teaching or non-teaching staff member inside an open school-context transaction, for an
+   * approved request (approvals engine). `tenant` is the requester, who holds staff.manage; the
+   * caller writes the audit entries. Returns the new staff id and the one-time credentials.
+   */
+  async createForApproval(
+    tx: Tx,
+    tenant: TenantContext,
+    dto: CreateStaffDto,
+    prepared: PreparedPassword,
+    approvalRequestId?: string,
+  ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
+    if (dto.staffType !== 'teaching' && dto.staffType !== 'non_teaching') {
+      throw forbidden();
+    }
+    const designationId = this.checkDesignation(dto.staffType, dto.designationId);
+    this.checkTeaching(dto.staffType, dto);
+    const mobile = this.mobile(dto.mobile);
+    return this.insertStaff(tx, tenant, tenant.schoolId, dto, {
+      designationId,
+      mobile,
+      prepared,
+      approvalRequestId,
+    });
+  }
+
+  /** Account, membership, staff row and subjects, in the given school's context. */
+  private async insertStaff(
+    tx: Tx,
+    tenant: TenantContext,
+    schoolId: string,
+    dto: CreateStaffDto,
+    opts: {
+      designationId: string | null;
+      mobile: string | null;
+      prepared: PreparedPassword;
+      approvalRequestId?: string;
+    },
+  ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
+    const type = TYPE[dto.staffType];
+    const { designationId, mobile, prepared } = opts;
+    if (designationId) {
+      await this.assertActiveDesignation(tx, designationId);
+    }
+    const account = await this.accounts.issue(tx, {
+      schoolId,
+      actorUserId: tenant.userId,
+      kind: type.kind,
+      fullName: dto.fullName,
+      permission: type.permission,
+      prepared,
+    });
+    await this.tenancy.addMembership(tx, {
+      schoolId,
+      userId: account.userId,
+      role: type.role,
+      createdBy: tenant.userId,
+    });
+    const staff = await tx.staff.create({
+      data: {
+        schoolId,
+        userId: account.userId,
+        fullName: dto.fullName.trim(),
+        staffType: dto.staffType,
+        designationId,
+        mobile,
+        email: dto.email?.trim().toLowerCase() ?? null,
+        joiningDate: dto.joiningDate ? toDbDate(dto.joiningDate) : null,
+        gender: dto.gender ?? null,
+        classTeacherSectionId: dto.classTeacherOfSectionId ?? null,
+        createdBy: tenant.userId,
+      },
+      select: { id: true },
+    });
+    if (dto.subjectIds?.length) {
+      await this.setSubjects(tx, tenant, staff.id, dto.subjectIds);
+    }
+    if (dto.classTeacherOfSectionId) {
+      await this.assignments.openClassTeacher(
+        tx,
+        { ...tenant, schoolId },
+        staff.id,
+        dto.classTeacherOfSectionId,
+        opts.approvalRequestId,
+      );
+    }
+    return { staffId: staff.id, credentials: account.credentials };
   }
 
   async update(tenant: TenantContext, staffId: string, dto: UpdateStaffDto) {
@@ -270,6 +365,19 @@ export class StaffService {
       this.checkDesignation(current.staffType as StaffTypeKey, dto.designationId);
     }
     this.checkTeaching(current.staffType as StaffTypeKey, dto);
+    // A new class-teacher section needs a teacher_assignment_change request; clearing ends it.
+    if (
+      dto.classTeacherOfSectionId &&
+      dto.classTeacherOfSectionId !== current.classTeacherSectionId
+    ) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'assignment_change_required',
+        'Changing a class teacher needs a Teacher assignment change request',
+      );
+    }
+    const inactive = dto.status === 'inactive';
+    const clearClass = inactive || dto.classTeacherOfSectionId === null;
     const mobile = dto.mobile !== undefined ? this.mobile(dto.mobile) : undefined;
     const role = TYPE[current.staffType as StaffTypeKey].role;
 
@@ -278,6 +386,12 @@ export class StaffService {
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
           if (dto.designationId) {
             await this.assertActiveDesignation(tx, dto.designationId);
+          }
+          // A removed teacher's assignments end today, which frees their section.
+          if (inactive) {
+            await this.assignments.endAll(tx, tenant, staffId);
+          } else if (clearClass) {
+            await this.assignments.endClassTeacher(tx, tenant, staffId);
           }
           const row = await tx.staff.update({
             where: { id: staffId },
@@ -290,8 +404,7 @@ export class StaffService {
               joiningDate: dto.joiningDate ? toDbDate(dto.joiningDate) : undefined,
               status: dto.status,
               gender: dto.gender,
-              // A removed teacher frees their section for the next class teacher.
-              classTeacherSectionId: dto.status === 'inactive' ? null : dto.classTeacherOfSectionId,
+              classTeacherSectionId: clearClass ? null : undefined,
               updatedBy: tenant.userId,
             },
             select: STAFF_SELECT,

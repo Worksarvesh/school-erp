@@ -10,5 +10,6 @@ import { StudentsService } from './students.service.js';
   imports: [AccountsModule, UsersModule, AcademicsModule],
   controllers: [StudentsController],
   providers: [StudentsService],
+  exports: [StudentsService],
 })
 export class StudentsModule {}

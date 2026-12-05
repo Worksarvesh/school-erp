@@ -1,9 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withUserContext } from '../database/school-context.js';
 import { PasswordService } from './password.service.js';
 
 export type TemporaryPasswordChange = 'changed' | 'wrong_password' | 'not_temporary';
+/** `expired`: the right temporary password, but older than TEMP_PASSWORD_TTL_DAYS. */
+export type PasswordCheck = 'ok' | 'wrong' | 'expired';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The auth module owns the `credentials` table (password hashes). */
 @Injectable()
@@ -11,15 +16,32 @@ export class CredentialsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async verifyPassword(userId: string, password: string): Promise<boolean> {
+  /**
+   * Checks a sign-in password. A temporary password stops working TEMP_PASSWORD_TTL_DAYS after it
+   * was issued (temp_password_issued_at; null, for ones issued before expiry existed, never
+   * expires); the Principal or Admin then issues a new one.
+   */
+  async verifyPassword(userId: string, password: string): Promise<PasswordCheck> {
     const credential = await withUserContext(this.prisma, userId, (tx) =>
-      tx.credential.findUnique({ where: { userId }, select: { passwordHash: true } }),
+      tx.credential.findUnique({
+        where: { userId },
+        select: { passwordHash: true, mustChangePassword: true, tempPasswordIssuedAt: true },
+      }),
     );
-    return credential
-      ? this.passwords.verify(credential.passwordHash, password)
-      : this.passwords.verifyDummy(password);
+    if (!credential) {
+      await this.passwords.verifyDummy(password);
+      return 'wrong';
+    }
+    if (!(await this.passwords.verify(credential.passwordHash, password))) {
+      return 'wrong';
+    }
+    const issued = credential.mustChangePassword ? credential.tempPasswordIssuedAt : null;
+    return issued && Date.now() - issued.getTime() > this.config.tempPasswordTtlDays * DAY_MS
+      ? 'expired'
+      : 'ok';
   }
 
   /** True while the account still has a temporary password (first sign-in or after a reset). */

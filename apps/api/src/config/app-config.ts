@@ -17,6 +17,8 @@ export interface AppConfig {
   otpFixedCode: string;
   /** HMAC key for stored OTP hashes, so a leaked row cannot be brute-forced offline. */
   otpHashSecret: string;
+  /** Days a temporary password (new account or reset) works for sign-in before a new one is needed. */
+  tempPasswordTtlDays: number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -43,6 +45,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     loginFailuresPerWindow: positiveInt(env.LOGIN_FAILURES_PER_WINDOW, 5),
     ...loadOtpConfig(env, appEnv),
     otpHashSecret: requireSecret(env, 'OTP_HASH_SECRET'),
+    tempPasswordTtlDays: positiveInt(env.TEMP_PASSWORD_TTL_DAYS, 7),
   };
 }
 

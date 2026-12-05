@@ -2,7 +2,7 @@
 
 Living tracker for what is done, what is being built, and what is still needed. Keep it current: update it at the end of every phase or slice, then regenerate the PDF (`node scripts/roadmap-pdf.mjs`, writes `docs/ROADMAP.pdf`).
 
-Last updated: 2 December 2026 · Branch: `feat/staff-app-full`
+Last updated: 4 December 2026 · Branch: `feat/slice3-rest` (from `feat/approvals`)
 
 **Legend:** ✅ done · 🔨 in progress · ⏳ next · 🧊 deferred (decided, later) · ❓ needs a decision
 
@@ -32,61 +32,66 @@ Turn the HTML prototype (`design/school-app-v2.html`; the per-role copies in `sc
 
 ## 3. Done
 
-| Area                                     | Notes                                                                                                                                                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅ Tenancy core                          | Schools, users, memberships, permissions, row-level security, isolation test suite                                                                                                                  |
-| ✅ Auth and sessions                     | Password sign-in, refresh-token rotation with reuse detection, logout, audit log, error shape                                                                                                       |
-| ✅ Principal OTP and school verification | OTP with the **fixed** provider (no SMS sent), verification requests, verifier approval                                                                                                             |
-| ✅ Identity tables RLS hardening         | `users`, `credentials`, `sessions` not writable from a school context                                                                                                                               |
-| ✅ Student app (mock data)               | `apps/student-app` screens on mock data                                                                                                                                                             |
-| ✅ Staff app foundation                  | `apps/school-app`: sign-in screens, role switcher, permission-driven Home (mock)                                                                                                                    |
-| ✅ Slice 3A: school accounts             | Usernames `SCH0001TS0001` per school and role, 6-character temporary passwords shown once, forced change at first sign-in, resets, permissions in `/v1/me` (`docs/api/3a-accounts-setup-people.md`) |
-| ✅ Slice 3A: setup and people            | Academic years, timings, classes, sections, subjects, class subjects, designations, staff (Admin/VP by Principal only), students with enrollments; isolation-tested; demo school seeded             |
+| Area                                         | Notes                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅ Tenancy core                              | Schools, users, memberships, permissions, row-level security, isolation test suite                                                                                                                                                                                                                                                                  |
+| ✅ Auth and sessions                         | Password sign-in, refresh-token rotation with reuse detection, logout, audit log, error shape                                                                                                                                                                                                                                                       |
+| ✅ Principal OTP and school verification     | OTP with the **fixed** provider (no SMS sent), verification requests, verifier approval                                                                                                                                                                                                                                                             |
+| ✅ Identity tables RLS hardening             | `users`, `credentials`, `sessions` not writable from a school context                                                                                                                                                                                                                                                                               |
+| ✅ Student app (mock data)                   | `apps/student-app` screens on mock data                                                                                                                                                                                                                                                                                                             |
+| ✅ Staff app foundation                      | `apps/school-app`: sign-in screens, role switcher, permission-driven Home (mock)                                                                                                                                                                                                                                                                    |
+| ✅ Slice 3A: school accounts                 | Usernames `SCH0001TS0001` per school and role, 6-character temporary passwords shown once, forced change at first sign-in, resets, permissions in `/v1/me` (`docs/api/3a-accounts-setup-people.md`)                                                                                                                                                 |
+| ✅ Slice 3A: setup and people                | Academic years, timings, classes, sections, subjects, class subjects, designations, staff (Admin/VP by Principal only), students with enrollments; isolation-tested; demo school seeded                                                                                                                                                             |
+| ✅ Slice 3 rest: approvals engine            | `approval_requests` for every prototype type; VP or Principal decide (VP requests: Principal only; Principal: applied directly); first decision wins (409 names who decided); no self-approval; staff and student additions created on approval in the same transaction; audited; isolation-tested; staff app switched (`docs/api/3b-approvals.md`) |
+| ✅ Slice 3 rest: assignments, grants, expiry | Class and subject teacher assignments with history (changes through `teacher_assignment_change` approvals); per-member permission grants (`inventory.manage`, read live by the guard, revoke stops access at once); temporary passwords expire after 7 days (`docs/api/3c-assignments-grants.md`)                                                   |
 
 ## 3b. Before you try the app (one-time, local)
 
-| #   | Step                                                                              | Why                                                                                                                  |
-| --- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| L1  | Add `OTP_HASH_SECRET` to `.env` (command in `apps/school-app/README.md`)          | The API refuses to start without it; tests use a built-in test value                                                 |
-| L2  | `pnpm --filter api exec prisma migrate deploy`, then `pnpm --filter api run seed` | Two new migrations and the Sunrise demo school setup (SCH0001 classes, subjects, designations; no staff or students) |
-| L3  | Sign in with the demo accounts in `apps/school-app/README.md`                     | Principal by OTP `999999`; staff and students by username                                                            |
+| #   | Step                                                                              | Why                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1  | Add `OTP_HASH_SECRET` to `.env` (command in `apps/school-app/README.md`)          | The API refuses to start without it; tests use a built-in test value                                                                                                |
+| L2  | `pnpm --filter api exec prisma migrate deploy`, then `pnpm --filter api run seed` | New migrations, the Sunrise demo school setup (SCH0001 classes, subjects, designations; no staff or students) and demo approvals with a demo VP and teacher sign-in |
+| L3  | Sign in with the demo accounts in `apps/school-app/README.md`                     | Principal by OTP `999999`; staff and students by username                                                                                                           |
 
 ## 3c. Known limits of this version
 
-| Limit                                                                                                                                                                 | Plan                                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| On-device modules (approvals, attendance, timetable, exams, homework, leave, tasks, assets, notices…) are shared only between roles on the **same device or browser** | Each moves to the API in its slice (section 5); screens stay |
-| Web: a page reload signs out (tokens kept in memory, by design)                                                                                                       | Decide on a web session strategy with `apps/web`             |
-| Teacher additions are immediate (no Principal approval yet)                                                                                                           | Approvals engine, slice 3 rest                               |
-| Reports are shareable summaries, not PDF/Excel files                                                                                                                  | Async export jobs, slice 8                                   |
-| No push notifications; the bell shows in-app notifications only                                                                                                       | Slice 5 (outbox + Expo push)                                 |
-| Logo upload, attachments (homework, syllabus PDFs)                                                                                                                    | Object storage (N5)                                          |
+| Limit                                                                                                                                                      | Plan                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| On-device modules (attendance, timetable, exams, homework, leave, tasks, assets, notices…) are shared only between roles on the **same device or browser** | Each moves to the API in its slice (section 5); screens stay                      |
+| Web: a page reload signs out (tokens kept in memory, by design)                                                                                            | Decide on a web session strategy with `apps/web`                                  |
+| Approved holiday, fee, timetable, leave, room swap, results, academic year and setup requests only record the decision; the app applies them on the device | Each module's slice applies them on approval                                      |
+| Assignment changes and permission grants have API endpoints but no staff app screens yet (the approved design has none)                                    | Add screens when designed; the API is ready (`docs/api/3c-assignments-grants.md`) |
+| Admin workspaces have no Vice Principal member, so an Admin's requests reach only the Principal                                                            | ❓ decide whether VPs join every workspace                                        |
+| A decided request reaches other devices within 30 seconds (polling), with no push                                                                          | Slice 5 (outbox + Expo push)                                                      |
+| Reports are shareable summaries, not PDF/Excel files                                                                                                       | Async export jobs, slice 8                                                        |
+| No push notifications; the bell shows in-app notifications only                                                                                            | Slice 5 (outbox + Expo push)                                                      |
+| Logo upload, attachments (homework, syllabus PDFs)                                                                                                         | Object storage (N5)                                                               |
 
 ## 4. Needed right now (blocks a real launch)
 
-| #   | Item                                                   | Why it matters                                                                                                            | Status                     |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| N1  | **SMS OTP provider** (`OTP_PROVIDER=sms`)              | Principal sign-in and registration use a fixed code today; the API refuses `fixed` in production                          | ❓ provider not chosen     |
-| N2  | **Email provider**                                     | Password recovery and notices by email                                                                                    | ❓ provider not chosen     |
-| N3  | **Push notifications** (Expo push + outbox worker)     | Notification bell and alerts are in-app only until then                                                                   | 🧊 slice 5                 |
-| N4  | **Hosting** (Supabase in principle)                    | No staging or production database yet; 9 open hosting questions                                                           | ❓ on hold                 |
-| N5  | **Object storage** (private bucket, presigned uploads) | Homework attachments, syllabus PDFs, logos, profile photos                                                                | ⏳                         |
-| N6  | **Password recovery for username accounts**            | Admin/Principal reset is built (audited, new temporary password). Self-service "forgot password" still needs OTP or email | ✅ reset · ❓ self-service |
-| N7  | **DPDP legal review**                                  | Plain-text phone/email, audit retention                                                                                   | ❓                         |
-| N8  | **School directory seed source**                       | Principal "select your school" list                                                                                       | ❓                         |
+| #   | Item                                                   | Why it matters                                                                                                            | Status                                                                                        |
+| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| N1  | **SMS OTP provider** (`OTP_PROVIDER=sms`)              | Principal sign-in and registration use a fixed code today; the API refuses `fixed` in production                          | ❓ provider not chosen                                                                        |
+| N2  | **Email provider**                                     | Password recovery and notices by email                                                                                    | ❓ provider not chosen                                                                        |
+| N3  | **Push notifications** (Expo push + outbox worker)     | Notification bell and alerts are in-app only until then                                                                   | 🧊 slice 5                                                                                    |
+| N4  | **Hosting** (Supabase in principle)                    | No staging or production database yet; 9 open hosting questions                                                           | ❓ on hold                                                                                    |
+| N5  | **Object storage** (private bucket, presigned uploads) | Homework attachments, syllabus PDFs, logos, profile photos                                                                | ⏳                                                                                            |
+| N6  | **Password recovery for username accounts**            | Admin/Principal reset is built (audited, new temporary password). Self-service "forgot password" still needs OTP or email | ✅ reset · ❓ self-service                                                                    |
+| N7  | **DPDP legal review**                                  | Plain-text phone/email, audit retention                                                                                   | ❓                                                                                            |
+| N8  | **School directory seed source**                       | Principal "select your school" list                                                                                       | ✅ UDISE (2026-12-03); `/v1/school-directory` built. Principal claim still searches `schools` |
 
 ## 5. Backend still to build (after phase B)
 
 The phase C frontend uses a local, on-device data service for these modules. Each one switches to the real API when its slice ships; the screens do not change.
 
-| Slice    | Modules                                                                                                                                                                                                | Status |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| 3 (rest) | Approvals engine (prototype set of approval types; teacher additions are immediate until then), per-member permission grants, class teacher and subject teacher assignments, temporary-password expiry | ⏳     |
-| 4 (rest) | Guardians, parent link codes, transfer and promotion (new enrollment rows)                                                                                                                             | ⏳     |
-| 5        | Attendance (bulk, idempotent), notices, one-way student messaging, notifications outbox + worker, holidays and calendar                                                                                | ⏳     |
-| 6        | Homework, non-teaching tasks, assets and damage reports, staff leave, staff check-in                                                                                                                   | ⏳     |
-| 7        | Timetable (with rooms), substitutions, room swaps, exams, marks entry, results, syllabus, lesson plans                                                                                                 | ⏳     |
-| 8        | Reports (async export jobs, signed downloads), audit log viewer, load test, backup-restore test, security review                                                                                       | ⏳     |
+| Slice    | Modules                                                                                                                                                                                     | Status |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 3 (rest) | ✅ Approvals engine, teacher assignments, per-member permission grants, temporary-password expiry. Still to do: staff app screens for assignment changes and grants (not in the design yet) | ✅     |
+| 4 (rest) | Guardians, parent link codes, transfer and promotion (new enrollment rows)                                                                                                                  | ⏳     |
+| 5        | Attendance (bulk, idempotent), notices, one-way student messaging, notifications outbox + worker, holidays and calendar                                                                     | ⏳     |
+| 6        | Homework, non-teaching tasks, assets and damage reports, staff leave, staff check-in                                                                                                        | ⏳     |
+| 7        | Timetable (with rooms), substitutions, room swaps, exams, marks entry, results, syllabus, lesson plans                                                                                      | ⏳     |
+| 8        | Reports (async export jobs, signed downloads), audit log viewer, load test, backup-restore test, security review                                                                            | ⏳     |
 
 ## 6. Deferred or out of scope
 
@@ -111,8 +116,10 @@ The phase C frontend uses a local, on-device data service for these modules. Eac
 
 ## 8. Change log
 
-| Date       | Change                                                                                                                                                                                    |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 Dec 2026 | Roadmap created. Prototype reviewed; decisions in section 2 recorded.                                                                                                                     |
-| 2 Dec 2026 | Phase B done: slice 3A backend (accounts, setup, staff, students), 311 integration + 73 unit tests green.                                                                                 |
-| 2 Dec 2026 | Phase C done: full five-role staff app. Added `GET /staff-directory` and allow-listed CORS. Checked end to end in headless Chrome against the API; 314 integration + 84 unit tests green. |
+| Date       | Change                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 Dec 2026 | Roadmap created. Prototype reviewed; decisions in section 2 recorded.                                                                                                                                                                                      |
+| 2 Dec 2026 | Phase B done: slice 3A backend (accounts, setup, staff, students), 311 integration + 73 unit tests green.                                                                                                                                                  |
+| 2 Dec 2026 | Phase C done: full five-role staff app. Added `GET /staff-directory` and allow-listed CORS. Checked end to end in headless Chrome against the API; 314 integration + 84 unit tests green.                                                                  |
+| 3 Dec 2026 | Slice 3 rest, approvals engine: `approval_requests`, `/approvals` endpoints, `approvals.request` / `approvals.decide`, staff app switched to the API (screens unchanged), demo approvals for SCH0001. 365 integration + 86 unit + 4 staff-web tests green. |
+| 4 Dec 2026 | Slice 3 rest finished: `teacher_assignments` (history, approvals-driven changes), `user_permission_grants` + `permissions.grant` / `inventory.manage`, temporary-password expiry (`TEMP_PASSWORD_TTL_DAYS`, 7). 396 integration + 87 unit tests green.     |

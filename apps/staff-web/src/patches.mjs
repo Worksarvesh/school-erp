@@ -342,6 +342,87 @@ export const JS_PATCHES = [
       "<small>Staff Attendance</small>'+(BR.live?'<b>—</b><small>0 of '+(TCH.length+NON.length)+' marked</small>':'<b>'+Math.round((tp+np)*100/(TCH.length+NON.length))+'%</b><small>'+(tp+np)+' of '+(TCH.length+NON.length)+' present</small>')+'",
   },
 
+  // School calendar shows the current month, not the prototype's November 2026 (user's report 2026-12-05).
+  {
+    name: 'school calendar: current month',
+    find: "V['calendar']=function(){var ev={2:1,14:1,28:1}",
+    replace:
+      "V['calendar']=function(){if(BR.live)return BR.calendar({sec:sec,ic:ic,isheet:typeof isheet==='function'?isheet:null});var ev={2:1,14:1,28:1}",
+    count: 2,
+  },
+
+  // Staff leave (Principal, Vice Principal): the real staff_leave requests, each with Reject and
+  // Approve instead of Call and Message (user's request 2026-12-05). Part 1's copy has no sheets.
+  {
+    name: 'staff leave: real leave requests with Approve and Reject',
+    find: "V['leaves']=function(){return {title:'Staff leave',sub:'Today and next 7 days',body:",
+    replace:
+      "V['leaves']=function(){if(BR.live&&typeof isheet==='function')return BR.leaves({sec:sec,card:card,row:row,st:st,ini:ini,esc:esc,isheet:isheet});return {title:'Staff leave',sub:'Today and next 7 days',body:",
+    count: 2,
+  },
+
+  // Academic performance (Principal, Vice Principal): Subject and Result are dropdowns with
+  // checkboxes, so several can be chosen (user's request 2026-12-05). Uses the design's own
+  // multi-select dropdown (.dd / .ddl.msel / .cbx, as in Add Teacher's Subjects). Several subjects:
+  // a student's score is the average of those subjects, a pass needs every one passed. Several
+  // results: a student matching any of them is shown. Logic in BR.pf* (src/bridge.js).
+  {
+    name: 'performance: subject dropdown with checkboxes',
+    find: "chips([['All','All subjects']].concat(SL.map(function(s){return [s,s]})),f.sb,'pfsb')",
+    replace:
+      "(BR.live?BR.pfDD(f,'sb',SL.map(function(s){return [s,s]}),'All subjects','subjects',ic,esc):chips([['All','All subjects']].concat(SL.map(function(s){return [s,s]})),f.sb,'pfsb'))",
+  },
+  {
+    name: 'performance: result dropdown with checkboxes',
+    find: "chips([['All','All results'],['Pass','Passed'],['Fail','Failed'],['75','75% and above'],['40','Below 40%']],f.band,'pfb')",
+    replace:
+      "(BR.live?BR.pfDD(f,'band',[['Pass','Passed'],['Fail','Failed'],['75','75% and above'],['40','Below 40%']],'All results','results',ic,esc):chips([['All','All results'],['Pass','Passed'],['Fail','Failed'],['75','75% and above'],['40','Below 40%']],f.band,'pfb'))",
+  },
+  {
+    name: 'performance: score over the chosen subjects',
+    find: '{x:x,v:pct(x,f.e,f.sb),ok:passed(x,f.e,f.sb)}',
+    replace: 'BR.live?BR.pfRow(f,x,pct,passed):{x:x,v:pct(x,f.e,f.sb),ok:passed(x,f.e,f.sb)}',
+  },
+  {
+    name: 'performance: any of the chosen results',
+    find: "(f.band==='All'||(f.band==='Pass'&&o.ok)||(f.band==='Fail'&&!o.ok)||(f.band==='75'&&o.v>=75)||(f.band==='40'&&o.v<40))",
+    replace:
+      "(BR.live?BR.pfBand(f,o):(f.band==='All'||(f.band==='Pass'&&o.ok)||(f.band==='Fail'&&!o.ok)||(f.band==='75'&&o.v>=75)||(f.band==='40'&&o.v<40)))",
+  },
+  {
+    name: 'performance: subject averages for the chosen subjects',
+    find: 'SL.map(function(sb){var a=cs.length',
+    replace:
+      '(BR.live&&f.sbs&&f.sbs.length?f.sbs.filter(function(s){return SL.indexOf(s)>-1}):SL).map(function(sb){var a=cs.length',
+  },
+  {
+    name: 'performance: chosen subjects stay valid for the class and section',
+    find: 'function pfFix(){',
+    replace: 'function pfFix(){if(BR.live)BR.pfSync(PF,subjList(PF.c,PF.s));',
+  },
+  {
+    name: 'performance: tapping a subject bar chooses that subject',
+    find: "if(b=t.closest('[data-pfsb]')){PF.sb=b.dataset.pfsb;return render(true)}",
+    replace:
+      "if(b=t.closest('[data-pfsb]')){PF.sb=b.dataset.pfsb;if(BR.live)PF.sbs=PF.sb==='All'?[]:[PF.sb];return render(true)}",
+  },
+  {
+    name: 'performance: dropdown open and checkbox actions',
+    find: 'function act(a){',
+    replace:
+      'function act(a){if(BR.live&&/^pf(DD|T|O|A):/.test(a)){if(BR.pfAct(a,PF)){pfFix();render(true)}return}',
+  },
+
+  // Profile → Administration icons (user's request 2026-12-05): Admin accounts gets a person with a
+  // shield instead of a key, School branding a colour palette instead of a brush. Same line style as
+  // the design's other icons; API-off build unchanged.
+  {
+    name: 'profile: Admin accounts and School branding icons',
+    find: "principal:[['Administration',[['admins','Admin accounts','key','Admins and vice principals'],['branding','School branding','brush','Name, logo, colours']]]]",
+    replace:
+      'principal:[[\'Administration\',[[\'admins\',\'Admin accounts\',BR.live?(P.admShield=\'<circle cx="9" cy="7" r="3.5"/><path d="M2.5 20v-1a6 6 0 0 1 6-6h1.5"/><path d="M17.5 11.5l4 1.5v3c0 2.6-1.7 4.4-4 5-2.3-.6-4-2.4-4-5v-3z"/>\',\'admShield\'):\'key\',\'Admins and vice principals\'],[\'branding\',\'School branding\',BR.live?(P.brandPal=\'<path d="M12 3a9 9 0 1 0 0 18c1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.2"/><circle cx="10.5" cy="7.2" r="1.2"/><circle cx="15.5" cy="7.8" r="1.2"/>\',\'brandPal\'):\'brush\',\'Name, logo, colours\']]]]',
+  },
+
   // ---------- Vice Principal = Principal (user's decision 2026-12-04): the VP signs in with their
   // username and gets the Principal's console (same tabs, screens and Profile menu), except Admin
   // accounts (no Admins list and no "Add admin"). The VP keeps their own name and role label.
@@ -362,9 +443,11 @@ export const JS_PATCHES = [
       "+sk([['comm','Messages','msg'],['calendar','Calendar','cal'],['leaves','Staff leave',BR.live&&S.role==='vp'?(P.vpLeave='<circle cx=\"8\" cy=\"7\" r=\"3\"/><path d=\"M2.5 20v-1a5 5 0 0 1 5-5h1.5\"/><rect x=\"12.5\" y=\"12\" width=\"9\" height=\"9\" rx=\"1.5\"/><path d=\"M12.5 15h9M15 10.5v3M19 10.5v3\"/>','vpLeave'):'clock'],['perf','Reports','chart']])",
   },
   {
-    name: 'vice principal: Principal header on the Performance tab',
+    // Back button on every screen except Home (user's request 2026-12-05); it returns to Home, as
+    // the Admin, Teacher and Non-teaching app already does. Covers the VP's Performance tab too.
+    name: 'principal and vice principal: back button on every tab but Home',
     find: "hb=inStack||(S.role==='principal'&&S.tab==='perf')",
-    replace: "hb=inStack||((S.role==='principal'||BR.live&&S.role==='vp')&&S.tab==='perf')",
+    replace: "hb=inStack||(BR.live?S.tab!=='home':S.role==='principal'&&S.tab==='perf')",
   },
   {
     name: 'vice principal: Principal header (Profile is a tab)',

@@ -1284,6 +1284,345 @@
     );
   }
 
+  /* School calendar (Principal, Vice Principal, Admin): the current month with today marked, in the
+     design's own grid. The prototype's sample month (November 2026) and its sample events are not
+     real; school events have no backend yet, so the list says there are none. h holds the design's
+     helpers of the calling part (isheet exists only in part 2, where days and Add event open sheets). */
+  BR.calendar = function (h) {
+    var now = new Date(),
+      y = now.getFullYear(),
+      mo = now.getMonth(),
+      n = new Date(y, mo + 1, 0).getDate(),
+      lead = (new Date(y, mo, 1).getDay() + 6) % 7,
+      mon = MONTH[mo] + ' ' + y,
+      c = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+        .map(function (d) {
+          return '<div class="h">' + d + '</div>';
+        })
+        .join('');
+    for (var i = 0; i < lead; i++) c += '<div></div>';
+    for (var d = 1; d <= n; d++) {
+      var cls =
+        'd' + (d === now.getDate() ? ' today' : '') + ((lead + d - 1) % 7 === 6 ? ' hol' : '');
+      if (h.isheet) {
+        var s = h.isheet(
+          d + ' ' + mon,
+          (lead + d - 1) % 7 === 6 ? 'Sunday' : '',
+          { Events: 'None' },
+          '<button class="bt ol" data-act="close">Close</button><button class="bt" data-act="addEv">Add event</button>',
+        );
+        c +=
+          '<button class="' +
+          cls +
+          '" data-act="is:' +
+          s +
+          '" aria-label="' +
+          d +
+          ' ' +
+          MONTH[mo] +
+          '">' +
+          d +
+          '</button>';
+      } else c += '<div class="' + cls + '">' + d + '</div>';
+    }
+    return {
+      title: mon,
+      sub: 'School calendar',
+      body:
+        '<div class="card"><div class="cal">' +
+        c +
+        '</div></div><p class="note">Shaded days have events. Sundays and holidays are in red.</p>' +
+        h.sec('Events this month') +
+        '<div class="card"><div class="empty">No events this month.</div></div>' +
+        '<button class="bt ol w"' +
+        (h.isheet ? ' data-act="addEv"' : '') +
+        '>' +
+        h.ic('plus', 's') +
+        'Add event</button>',
+    };
+  };
+
+  /* Staff leave (Principal, Vice Principal): the school's staff_leave requests from the API (APPROVALS,
+     tag Leave) instead of the prototype's sample people. Each pending request shows Reject and Approve
+     under it, as in the Approval Center list, and again in its details sheet: Approve asks to confirm,
+     Reject opens the request, where a reason is required. The server decides; a member's own request
+     (the VP's own leave goes to the Principal) shows no buttons. */
+  BR.leaves = function (h) {
+    var L = APPROVALS.filter(function (a) {
+      return a.tag === 'Leave';
+    });
+    var tone = {
+      pending: ['wait', 'Pending'],
+      approved: ['ok', 'Approved'],
+      rejected: ['no', 'Rejected'],
+    };
+    function rows(list) {
+      return list.map(function (a) {
+        var t = tone[a.status] || ['', a.status],
+          kvs = {
+            Type: h.esc(a.type || 'Staff leave'),
+            Role: h.esc(a.role || '—'),
+            Classes: h.esc(a.scope || '—'),
+            Details: h.esc(a.detail || '—'),
+            Requested: h.esc(a.date || '—'),
+            Status: h.st(t[0], t[1]),
+          },
+          dec = a.status === 'pending' && !a.mine,
+          btns = dec
+            ? '<button class="bt ol" data-go="appr:' +
+              a.id +
+              '">Reject</button><button class="bt" data-act="approve:' +
+              a.id +
+              '">Approve</button>'
+            : null;
+        var r = h.row({
+          av: h.ini(a.by || '?'),
+          t: h.esc(a.by || 'Staff member'),
+          d: h.esc(a.type || 'Staff leave'),
+          end: h.st(t[0], t[1]),
+          is: h.isheet(h.esc(a.by || 'Staff member'), h.esc(a.type || 'Staff leave'), kvs, btns),
+        });
+        return dec
+          ? '<div class="card">' +
+              r +
+              '<div class="btns" style="padding:0 14px 14px;margin:0">' +
+              btns +
+              '</div></div>'
+          : r;
+      });
+    }
+    function block(title, list, none) {
+      return (
+        h.sec(title) +
+        (list.length
+          ? list[0].status === 'pending'
+            ? rows(list)
+                .map(function (x) {
+                  return x.indexOf('<div class="card">') === 0 ? x : h.card([x]);
+                })
+                .join('')
+            : h.card(rows(list))
+          : '<div class="card"><div class="empty">' + none + '</div></div>')
+      );
+    }
+    return {
+      title: 'Staff leave',
+      sub: 'Leave requests',
+      body:
+        block(
+          'Pending',
+          L.filter(function (a) {
+            return a.status === 'pending';
+          }),
+          'No leave requests waiting.',
+        ) +
+        block(
+          'Decided',
+          L.filter(function (a) {
+            return a.status !== 'pending';
+          }),
+          'No decided leave requests yet.',
+        ),
+    };
+  };
+
+  /* Academic performance filters (Principal, Vice Principal): Subject and Result are multi-select
+     dropdowns built from the design's own pieces (.dd, .ddb, .ddl.msel, .cbx). PF.sbs and PF.bands
+     hold the chosen values; empty means all. One chosen subject keeps the design's own PF.sb path. */
+  var PF_KEY = { sb: 'sbs', band: 'bands' };
+  var pfKeep = null,
+    pfOpts = [];
+  var CBX =
+    '<span class="cbx"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></span>';
+  BR.pfDD = function (f, kind, opts, allLabel, noun, ic, esc) {
+    /* Subjects typed through "Other" join the list (they have no marks, so they match no student). */
+    if (kind === 'sb') {
+      opts = opts.concat(
+        (f.sbx || [])
+          .filter(function (s) {
+            return !opts.some(function (o) {
+              return o[0] === s;
+            });
+          })
+          .map(function (s) {
+            return [s, s];
+          }),
+      );
+      pfOpts = opts;
+    }
+    var sel = f[PF_KEY[kind]] || [],
+      open = pfKeep === kind,
+      names = opts
+        .filter(function (o) {
+          return sel.indexOf(o[0]) > -1;
+        })
+        .map(function (o) {
+          return o[1];
+        }),
+      txt = !names.length
+        ? allLabel
+        : names.length <= 2
+          ? names.join(', ')
+          : names.length + ' ' + noun;
+    if (open) pfKeep = null;
+    function opt(v, label, on) {
+      return (
+        '<button type="button" role="option" aria-selected="' +
+        on +
+        '" class="' +
+        (on ? 'on' : '') +
+        '" data-act="pfT:' +
+        kind +
+        ':' +
+        esc(v) +
+        '">' +
+        CBX +
+        esc(label) +
+        '</button>'
+      );
+    }
+    return (
+      '<div class="dd" style="margin-bottom:14px"><button type="button" class="in ddb" data-act="pfDD:' +
+      kind +
+      '" aria-haspopup="listbox" aria-expanded="' +
+      open +
+      '" style="margin:0">' +
+      ic(kind === 'sb' ? 'book' : 'chart') +
+      '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+      esc(txt) +
+      '</span><svg class="i s ddc" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>' +
+      '<div class="ddl msel" role="listbox" aria-multiselectable="true" aria-label="' +
+      esc(allLabel) +
+      '"' +
+      (open ? '' : ' hidden') +
+      '>' +
+      opt('All', allLabel, !sel.length) +
+      opts
+        .map(function (o) {
+          return opt(o[0], o[1], sel.indexOf(o[0]) > -1);
+        })
+        .join('') +
+      (kind === 'sb'
+        ? '<button type="button" class="othb" data-act="pfO:sb">' +
+          ic('plus', 's') +
+          'Other</button><div class="oth" hidden><input class="in" id="pfNew" type="text" maxlength="30" placeholder="Type a subject name"><button type="button" class="bt" data-act="pfA:sb">Add</button></div>'
+        : '') +
+      '</div></div>'
+    );
+  };
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' || !ev.target || ev.target.id !== 'pfNew') return;
+    ev.preventDefault();
+    var add = document.querySelector('[data-act="pfA:sb"]');
+    if (add) add.click();
+  });
+  /* Returns true when the screen must redraw (a checkbox changed). */
+  BR.pfAct = function (a, f) {
+    var p = a.split(':'),
+      kind = p[1];
+    if (!PF_KEY[kind]) return false;
+    if (p[0] === 'pfDD') {
+      var b = document.querySelector('[data-act="pfDD:' + kind + '"]'),
+        l = b && b.parentNode.querySelector('.ddl');
+      if (!l) return false;
+      var op = l.hidden;
+      if (window.ddClose) window.ddClose(b.parentNode);
+      l.hidden = !op;
+      b.setAttribute('aria-expanded', op);
+      return false;
+    }
+    if (p[0] === 'pfO') {
+      var box = document.querySelector('.msel .oth');
+      if (box) {
+        box.hidden = !box.hidden;
+        if (!box.hidden) box.querySelector('input').focus();
+      }
+      return false;
+    }
+    if (p[0] === 'pfA') {
+      var inp = document.getElementById('pfNew'),
+        name = inp ? inp.value.replace(/\s+/g, ' ').trim() : '';
+      if (!name) {
+        if (inp) inp.focus();
+        return false;
+      }
+      var hit = pfOpts.filter(function (o) {
+        return o[0].toLowerCase() === name.toLowerCase();
+      })[0];
+      if (hit) name = hit[0];
+      else f.sbx = (f.sbx || []).concat([name]);
+      f.sbs = (f.sbs || []).filter(function (s) {
+        return s !== name;
+      });
+      f.sbs.push(name);
+      pfKeep = 'sb';
+      return true;
+    }
+    var v = p.slice(2).join(':'),
+      k = PF_KEY[kind],
+      sel = (f[k] || []).slice();
+    if (v === 'All') sel = [];
+    else if (sel.indexOf(v) > -1) sel.splice(sel.indexOf(v), 1);
+    else sel.push(v);
+    f[k] = sel;
+    pfKeep = v === 'All' ? null : kind;
+    return true;
+  };
+  BR.pfSync = function (f, subjects) {
+    f.sbs = (f.sbs || []).filter(function (s) {
+      return subjects.indexOf(s) > -1 || (f.sbx || []).indexOf(s) > -1;
+    });
+    if (f.sbs.length === subjects.length && subjects.length > 1) f.sbs = [];
+    f.sb = f.sbs.length === 1 ? f.sbs[0] : 'All';
+    f.bands = f.bands || [];
+    f.band = 'All';
+  };
+  BR.pfRow = function (f, x, pct, passed) {
+    var L = f.sbs || [];
+    // One subject with marks: the design's own path. A typed subject has no marks (the design's
+    // pfFix turns it back into 'All'), so it goes through the path below and matches no one.
+    if (!L.length || (L.length === 1 && f.sb === L[0]))
+      return { x: x, v: pct(x, f.e, f.sb), ok: passed(x, f.e, f.sb) };
+    var vs = L.map(function (s) {
+      return pct(x, f.e, s);
+    }).filter(function (v) {
+      return v != null;
+    });
+    return {
+      x: x,
+      v: vs.length
+        ? Math.round(
+            (vs.reduce(function (t, v) {
+              return t + v;
+            }, 0) /
+              vs.length) *
+              10,
+          ) / 10
+        : null,
+      ok:
+        vs.length > 0 &&
+        L.every(function (s) {
+          var v = pct(x, f.e, s);
+          return v == null || passed(x, f.e, s);
+        }),
+    };
+  };
+  BR.pfBand = function (f, o) {
+    var B = f.bands || [];
+    if (o.v == null) return false; // only subjects without marks chosen
+    return (
+      !B.length ||
+      B.some(function (b) {
+        return (
+          (b === 'Pass' && o.ok) ||
+          (b === 'Fail' && !o.ok) ||
+          (b === '75' && o.v >= 75) ||
+          (b === '40' && o.v < 40)
+        );
+      })
+    );
+  };
+
   /* Exam timetable date: the app calendar (CALK entry) reads and writes the form's date. */
   BR.examCal = function () {
     return {

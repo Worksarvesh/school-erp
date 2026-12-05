@@ -10,7 +10,7 @@ export { testDbUrl };
  */
 export async function truncateTenantData(owner: { query(sql: string): Promise<unknown> }) {
   await owner.query(
-    `TRUNCATE audit_logs, otp_challenges, school_verification_requests, platform_staff, sessions,
+    `TRUNCATE audit_logs, user_permission_grants, teacher_assignments, approval_requests, otp_challenges, school_verification_requests, platform_staff, sessions,
       student_enrollments, students, staff_subjects, staff, staff_designations, class_subjects, subjects, sections,
       classes, school_timings, academic_years, credential_issuances, username_sequences,
       credentials, school_memberships, users, schools CASCADE`,

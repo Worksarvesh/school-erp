@@ -20,6 +20,22 @@ export function withSchoolContext<T>(
 }
 
 /**
+ * Moves an open `withSchoolContext` transaction to another school. Used only when the Principal
+ * adds an Admin: the Admin's own school is created in the Principal's school context, then the
+ * Admin account, membership and staff record are written in the new school's context, so all of it
+ * commits or rolls back together. Transaction-local, like every setting here.
+ */
+export async function switchSchoolContext(
+  tx: Prisma.TransactionClient,
+  schoolId: string,
+): Promise<void> {
+  if (!isUuid(schoolId)) {
+    throw new Error('app.school_id must be a UUID');
+  }
+  await tx.$executeRaw`SELECT set_config('app.school_id', ${schoolId}, true)`;
+}
+
+/**
  * Runs `fn` in one transaction with `app.user_id` set and no school. RLS then shows only the
  * user's own row and memberships (for example, to list the schools a user can open).
  */

@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ApiException } from '../common/errors.js';
-import { isUuid } from '../common/uuid.js';
+import { isUuid, uuidv7 } from '../common/uuid.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -13,7 +13,10 @@ export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 export class TenancyService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Does the user have an active membership in the school whose role grants `permission`? */
+  /**
+   * Does the user have an active membership in the school whose role grants `permission`, or an
+   * open per-member grant of it? Both are read on every request, so a revoke applies at once.
+   */
   checkAccess(schoolId: string, userId: string, permission: PermissionKey): Promise<SchoolAccess> {
     return withSchoolContext(this.prisma, schoolId, async (tx) => {
       const memberships = await tx.schoolMembership.findMany({
@@ -23,10 +26,16 @@ export class TenancyService {
       if (memberships.length === 0) {
         return 'not_member';
       }
-      const grants = await tx.rolePermission.count({
+      const byRole = await tx.rolePermission.count({
         where: { role: { in: memberships.map((m) => m.role) }, permission: { key: permission } },
       });
-      return grants > 0 ? 'allowed' : 'missing_permission';
+      if (byRole > 0) {
+        return 'allowed';
+      }
+      const byGrant = await tx.userPermissionGrant.count({
+        where: { userId, revokedAt: null, permission: { key: permission } },
+      });
+      return byGrant > 0 ? 'allowed' : 'missing_permission';
     });
   }
 
@@ -141,13 +150,21 @@ export class TenancyService {
 
   /** Schools where the user has an active membership, with their roles there (for GET /v1/me). */
   async listMySchools(userId: string): Promise<MySchool[]> {
-    const memberships = await withUserContext(this.prisma, userId, (tx) =>
-      tx.schoolMembership.findMany({
+    const [memberships, myGrants] = await withUserContext(this.prisma, userId, async (tx) => [
+      await tx.schoolMembership.findMany({
         where: { userId, status: 'active' },
         orderBy: [{ schoolId: 'asc' }, { role: 'asc' }],
-        select: { role: true, school: { select: { id: true, name: true, code: true } } },
+        select: {
+          role: true,
+          school: { select: { id: true, name: true, code: true, parentSchoolId: true } },
+        },
       }),
-    );
+      // Open per-member grants (own_grants policy: a user reads their own rows).
+      await tx.userPermissionGrant.findMany({
+        where: { userId, revokedAt: null },
+        select: { schoolId: true, permission: { select: { key: true } } },
+      }),
+    ]);
     const grants = await this.prisma.rolePermission.findMany({
       where: { role: { in: [...new Set(memberships.map((m) => m.role))] } },
       select: { role: true, permission: { select: { key: true } } },
@@ -158,6 +175,7 @@ export class TenancyService {
         schoolId: school.id,
         name: school.name,
         code: school.code,
+        parentSchoolId: school.parentSchoolId,
         roles: [],
         permissions: [],
       };
@@ -168,9 +186,50 @@ export class TenancyService {
     // checks every route on its own).
     for (const entry of bySchool.values()) {
       const keys = grants.filter((g) => entry.roles.includes(g.role)).map((g) => g.permission.key);
-      entry.permissions = [...new Set(keys)].sort() as PermissionKey[];
+      const granted = myGrants
+        .filter((g) => g.schoolId === entry.schoolId)
+        .map((g) => g.permission.key);
+      entry.permissions = [...new Set([...keys, ...granted])].sort() as PermissionKey[];
     }
     return [...bySchool.values()];
+  }
+
+  /**
+   * Admin workspace: creates the school that a new Admin gets to themselves, under the current
+   * (main) school, through the school_open_admin_workspace() SECURITY DEFINER function. Every
+   * active principal of the main school becomes a principal of the new school. Must run inside the
+   * main school's context; the caller then switches the transaction to the returned school.
+   */
+  async openAdminWorkspace(
+    tx: Prisma.TransactionClient,
+    input: { mainSchoolId: string; adminName: string; actorUserId: string },
+  ): Promise<{ schoolId: string; code: string }> {
+    const main = await tx.school.findUnique({
+      where: { id: input.mainSchoolId },
+      select: { name: true, parentSchoolId: true },
+    });
+    if (!main) {
+      throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'School not found');
+    }
+    if (main.parentSchoolId) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'main_school_only',
+        'Add Admins from your main school',
+      );
+    }
+    const principals = await tx.schoolMembership.findMany({
+      where: { schoolId: input.mainSchoolId, role: 'principal', status: 'active' },
+      orderBy: { userId: 'asc' },
+      select: { userId: true },
+    });
+    const principalIds = principals.map((p) => p.userId);
+    const schoolId = uuidv7();
+    const rows = await tx.$queryRaw<{ code: string }[]>`
+      SELECT school_open_admin_workspace(${schoolId}::uuid,
+        ${`${main.name} · ${input.adminName.trim()}`}, ${input.actorUserId}::uuid,
+        ${principalIds}::uuid[], ${principalIds.map(() => uuidv7())}::uuid[]) AS code`;
+    return { schoolId, code: rows[0]!.code };
   }
 
   /**
@@ -253,6 +312,8 @@ export interface MySchool {
   schoolId: string;
   name: string;
   code: string;
+  /** Set for an Admin workspace: the Principal's main school it belongs to. */
+  parentSchoolId: string | null;
   roles: Role[];
   permissions: PermissionKey[];
 }

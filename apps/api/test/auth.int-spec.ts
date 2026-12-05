@@ -171,6 +171,7 @@ describe('GET /v1/me', () => {
           schoolId: SCHOOL_A,
           name: 'School A',
           code: 'sch9001',
+          parentSchoolId: null,
           roles: ['principal'],
           permissions: expect.arrayContaining([
             'members.read',
@@ -182,8 +183,9 @@ describe('GET /v1/me', () => {
           schoolId: SCHOOL_B,
           name: 'School B',
           code: 'sch9002',
+          parentSchoolId: null,
           roles: ['teacher'],
-          permissions: ['academics.read', 'school.read', 'students.read'],
+          permissions: ['academics.read', 'approvals.request', 'school.read', 'students.read'],
         },
       ],
     });

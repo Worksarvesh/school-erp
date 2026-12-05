@@ -131,17 +131,22 @@ export class LocalAuthProvider extends AuthProvider {
     }
 
     const user = identifier ? await this.users.findLoginUser(identifier) : null;
-    const ok =
-      user?.status === 'active'
-        ? await this.credentials.verifyPassword(user.userId, input.password)
-        : await this.passwords.verifyDummy(input.password);
+    let check: 'ok' | 'wrong' | 'expired' = 'wrong';
+    if (user?.status === 'active') {
+      check = await this.credentials.verifyPassword(user.userId, input.password);
+    } else {
+      await this.passwords.verifyDummy(input.password);
+    }
 
-    if (!user || !ok) {
+    // An expired temporary password gets the same answer as a wrong one (no enumeration); the
+    // audit entry says why, for the Admin who issues a new one.
+    if (!user || check !== 'ok') {
       this.limiter.recordFailure(limitKey);
       await this.audit.record({
         action: 'auth.login_failed',
         actorUserId: user?.userId ?? null,
         ip: meta.ip,
+        ...(check === 'expired' && { metadata: { reason: 'temporary_password_expired' } }),
       });
       throw invalidCredentials();
     }

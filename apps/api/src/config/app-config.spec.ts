@@ -83,3 +83,13 @@ describe('loadAppConfig: OTP (startup validation)', () => {
     expect(() => loadAppConfig({ ...BASE, OTP_HASH_SECRET: 'short' })).toThrow(/OTP_HASH_SECRET/);
   });
 });
+
+describe('loadAppConfig: temporary passwords', () => {
+  it('lasts 7 days unless TEMP_PASSWORD_TTL_DAYS says otherwise', () => {
+    expect(loadAppConfig(BASE).tempPasswordTtlDays).toBe(7);
+    expect(loadAppConfig({ ...BASE, TEMP_PASSWORD_TTL_DAYS: '3' }).tempPasswordTtlDays).toBe(3);
+    expect(() => loadAppConfig({ ...BASE, TEMP_PASSWORD_TTL_DAYS: '0' })).toThrow(
+      /positive integer/,
+    );
+  });
+});

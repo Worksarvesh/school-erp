@@ -5,6 +5,7 @@ import pg from 'pg';
 import request from 'supertest';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from '../src/seed/demo-data.js';
+import { DEMO_REQUESTERS, seedDemoApprovals } from '../src/seed/demo-approvals.js';
 import { seedDemoSchool } from '../src/seed/demo-school.js';
 import { createTestApp } from './support/test-app.js';
 import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
@@ -149,6 +150,36 @@ describe('seedDemoData', () => {
         sections: 23, // classes 1-7 x 2 + classes 8-10 x 3
         otherMembers: 0,
       });
+    }, 60_000);
+  });
+  describe('demo approvals (Sunrise)', () => {
+    it('can run twice without duplicating anything; the VP sees the pending queue', async () => {
+      await seedDemoApprovals(ownerPrisma, PASSWORD);
+      const n = async () =>
+        (
+          await owner.query(
+            `SELECT status, count(*)::int AS n FROM approval_requests GROUP BY status ORDER BY status`,
+          )
+        ).rows;
+      const first = await n();
+      await seedDemoApprovals(ownerPrisma, PASSWORD);
+      expect(await n()).toEqual(first);
+      expect(first).toEqual([
+        { status: 'pending', n: 3 },
+        { status: 'approved', n: 1 },
+        { status: 'rejected', n: 1 },
+      ]);
+      const vp = DEMO_REQUESTERS.find((u) => u.role === 'vice_principal')!;
+      const login = await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ identifier: vp.email, password: PASSWORD })
+        .expect(200);
+      const queue = await request(app.getHttpServer())
+        .get(`/v1/schools/${DEMO_SCHOOLS[0].id}/approvals?status=pending`)
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .expect(200);
+      // The teacher's two pending requests; the VP's own holiday request waits for the Principal.
+      expect(queue.body.items).toHaveLength(2);
     }, 60_000);
   });
 });

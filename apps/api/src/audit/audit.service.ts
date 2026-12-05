@@ -36,12 +36,22 @@ export type AuditAction =
   | 'staff.designation_created'
   | 'staff.designation_updated'
   | 'staff.created'
+  | 'staff.admin_workspace_created'
   | 'staff.updated'
   | 'staff.password_reset'
+  | 'staff.assignment_started'
+  | 'staff.assignment_ended'
+  | 'permissions.granted'
+  | 'permissions.revoked'
   | 'students.created'
   | 'students.updated'
   | 'students.enrolled'
-  | 'students.password_reset';
+  | 'students.password_reset'
+  | 'approvals.created'
+  | 'approvals.applied_directly'
+  | 'approvals.approved'
+  | 'approvals.rejected'
+  | 'approvals.cancelled';
 
 /** A value safe to keep in audit metadata: never personal data, typed identifiers, codes or tokens. */
 type Scalar = string | number | boolean;
@@ -73,22 +83,7 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async record(entry: AuditEntry): Promise<void> {
-    const data: Prisma.AuditLogCreateManyInput = {
-      action: entry.action,
-      schoolId: entry.schoolId ?? null,
-      actorUserId: entry.actorUserId ?? null,
-      actorRole: entry.actorRole ?? null,
-      module: entry.module ?? moduleOf(entry.action),
-      category: entry.category ?? 'general',
-      targetType: entry.targetType ?? null,
-      targetId: entry.targetId ?? null,
-      oldValue: entry.oldValue,
-      newValue: entry.newValue,
-      reason: entry.reason ?? null,
-      ip: entry.ip ?? null,
-      sessionId: entry.sessionId ?? null,
-      metadata: entry.metadata ?? {},
-    };
+    const data = toRow(entry);
     // createMany: an INSERT without RETURNING, since RLS hides global rows from reads.
     if (data.schoolId) {
       await withSchoolContext(this.prisma, data.schoolId, (tx) =>
@@ -98,15 +93,44 @@ export class AuditService {
       await this.prisma.auditLog.createMany({ data: [data] });
     }
   }
+
+  /**
+   * Writes the entry inside the caller's open school-context transaction, so the audit row commits
+   * or rolls back with the change it describes (used by the approvals engine).
+   */
+  async recordIn(tx: Prisma.TransactionClient, entry: AuditEntry & { schoolId: string }) {
+    await tx.auditLog.createMany({ data: [toRow(entry)] });
+  }
+}
+
+function toRow(entry: AuditEntry): Prisma.AuditLogCreateManyInput {
+  return {
+    action: entry.action,
+    schoolId: entry.schoolId ?? null,
+    actorUserId: entry.actorUserId ?? null,
+    actorRole: entry.actorRole ?? null,
+    module: entry.module ?? moduleOf(entry.action),
+    category: entry.category ?? 'general',
+    targetType: entry.targetType ?? null,
+    targetId: entry.targetId ?? null,
+    oldValue: entry.oldValue,
+    newValue: entry.newValue,
+    reason: entry.reason ?? null,
+    ip: entry.ip ?? null,
+    sessionId: entry.sessionId ?? null,
+    metadata: entry.metadata ?? {},
+  };
 }
 
 const MODULE_BY_PREFIX: Record<string, AuditModule> = {
   auth: 'auth',
   account: 'auth',
   directory: 'tenancy',
+  permissions: 'tenancy',
   academics: 'academics',
   staff: 'staff',
   students: 'students',
+  approvals: 'approvals',
 };
 
 function moduleOf(action: AuditAction): AuditModule {

@@ -3,8 +3,12 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthenticatedGuard } from '../auth/authenticated.guard.js';
 import { ApiException } from '../common/errors.js';
-import { SchoolDirectorySearchQuery, StateCodeParam } from './school-directory.dto.js';
-import { SchoolDirectoryService } from './school-directory.service.js';
+import {
+  DistrictParam,
+  SchoolDirectorySearchQuery,
+  StateCodeParam,
+} from './school-directory.dto.js';
+import { normalizeName, SchoolDirectoryService } from './school-directory.service.js';
 
 /** Searches per IP per minute (typeahead-friendly). In memory, like the auth limit; Redis later. */
 export const DIRECTORY_SEARCH_LIMIT_PER_MINUTE = 60;
@@ -28,6 +32,17 @@ export class SchoolDirectoryController {
     if (query.q === undefined && query.stateCode === undefined) {
       throw new ApiException(HttpStatus.BAD_REQUEST, 'validation_failed', 'Give q or stateCode');
     }
+    if (query.q !== undefined) {
+      // Inside one district 2 characters ("jd") are few enough rows; nationally they are not.
+      const min = query.stateCode !== undefined && query.district !== undefined ? 2 : 3;
+      if (normalizeName(query.q).length < min) {
+        throw new ApiException(
+          HttpStatus.BAD_REQUEST,
+          'validation_failed',
+          `q needs at least ${min} letters or digits`,
+        );
+      }
+    }
     return this.directory.search(query);
   }
 
@@ -40,6 +55,11 @@ export class SchoolDirectoryController {
   @Get('states/:stateCode/districts')
   async districts(@Param() params: StateCodeParam) {
     return { items: await this.directory.listDistricts(params.stateCode) };
+  }
+
+  @Get('states/:stateCode/districts/:district/blocks')
+  async blocks(@Param() params: DistrictParam) {
+    return { items: await this.directory.listBlocks(params.stateCode, params.district) };
   }
 
   @Get(':udiseCode')

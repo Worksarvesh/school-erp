@@ -53,15 +53,21 @@ export class TenancyService {
   /**
    * Called by the platform module inside its platform-context transaction when a verifier
    * approves a principal: activates (or, for an unlisted school, creates) the school and adds the
-   * active principal membership. Returns the school id.
+   * active principal membership. A UDISE school is found by its udise_code, or created. Returns the
+   * school id; 409 school_has_principal when the school already has an active principal.
    */
   async activateSchoolWithPrincipal(
     tx: Prisma.TransactionClient,
     input: ActivateSchoolInput,
   ): Promise<string> {
-    let schoolId: string;
-    if (input.schoolId !== undefined) {
-      schoolId = input.schoolId;
+    let schoolId = input.schoolId;
+    const udiseCode = input.newSchool?.udiseCode;
+    if (schoolId === undefined && udiseCode !== undefined) {
+      // A UDISE school may already be on the platform (added earlier, or a previous principal).
+      const existing = await tx.school.findUnique({ where: { udiseCode }, select: { id: true } });
+      schoolId = existing?.id;
+    }
+    if (schoolId !== undefined) {
       const principals = await tx.schoolMembership.count({
         where: { schoolId, role: 'principal', status: 'active' },
       });
@@ -78,12 +84,16 @@ export class TenancyService {
         select: { id: true },
       });
     } else {
+      const { newSchool } = input as { newSchool: NewSchool };
       const school = await tx.school.create({
         data: {
-          name: input.newSchool.name,
+          name: newSchool.name,
           code: await nextSchoolCode(tx),
-          addressLine: input.newSchool.addressLine,
-          pinCode: input.newSchool.pinCode,
+          udiseCode: newSchool.udiseCode ?? null,
+          addressLine: newSchool.addressLine,
+          city: newSchool.city ?? null,
+          state: newSchool.state ?? null,
+          pinCode: newSchool.pinCode,
           status: 'active',
           createdBy: input.approvedBy,
         },
@@ -198,9 +208,18 @@ export interface DirectorySchool {
 }
 
 export type ActivateSchoolInput = { principalUserId: string; approvedBy: string } & (
-  | { schoolId: string; newSchool?: undefined }
-  | { schoolId?: undefined; newSchool: { name: string; addressLine: string; pinCode: string } }
+  { schoolId: string; newSchool?: undefined } | { schoolId?: undefined; newSchool: NewSchool }
 );
+
+/** An unlisted school (name, address, PIN), or a UDISE directory school (udiseCode set). */
+export interface NewSchool {
+  name: string;
+  addressLine: string | null;
+  pinCode: string | null;
+  city?: string | null;
+  state?: string | null;
+  udiseCode?: string;
+}
 
 /** sch0001, sch0002, ... from school_code_seq. */
 async function nextSchoolCode(tx: Prisma.TransactionClient): Promise<string> {

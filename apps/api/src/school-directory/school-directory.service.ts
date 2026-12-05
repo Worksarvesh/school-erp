@@ -15,6 +15,8 @@ export interface DirectoryEntry {
   classFrom: number | null;
   classTo: number | null;
   board: string | null;
+  village: string | null;
+  cluster: string | null;
 }
 
 export interface DirectoryState {
@@ -26,15 +28,56 @@ export interface DirectorySearch {
   q?: string;
   stateCode?: number;
   district?: string;
+  block?: string;
   limit: number;
   cursor?: string;
 }
 
-// A broad name ("school") matches lakhs of rows and takes 10+ s to sort; refuse it instead.
+// A broad name ("school") matches lakhs of rows and takes 10+ s to rank; refuse it instead.
 const SEARCH_TIMEOUT = '3s';
 
+const TYPO_MIN_SIMILARITY = 0.4;
+const TYPO_LIMIT = 20;
+
+type RankedEntry = DirectoryEntry & { prefix: number; score: number };
+
+/** The name_norm rule (lowercase letters and digits only), applied to text in JS. */
+export function normalizeName(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** Words split on spaces, each normalized; "J.D. patil" -> ["jd", "patil"]. */
+export function queryWords(q: string): string[] {
+  return q
+    .split(/\s+/)
+    .map(normalizeName)
+    .filter((w) => w.length > 0);
+}
+
+const RANKED_CURSOR = /^([01])_(\d+(?:\.\d+)?(?:e-\d+)?)_([A-Za-z0-9]{1,32})$/;
+
+function badCursor(): ApiException {
+  return new ApiException(HttpStatus.BAD_REQUEST, 'validation_failed', 'Invalid cursor');
+}
+
+function plainCursor(cursor: string): string {
+  if (RANKED_CURSOR.test(cursor)) {
+    throw badCursor(); // a cursor from a name search, reused without q
+  }
+  return cursor;
+}
+
+/** Rows after the cursor in (prefix DESC, score DESC, udiseCode) order. */
+function rankedAfter(cursor: string): Prisma.Sql {
+  const m = RANKED_CURSOR.exec(cursor);
+  if (!m) {
+    throw badCursor();
+  }
+  return Prisma.sql`(-"prefix", -"score", "udiseCode") > (${-Number(m[1])}::int, -(${m[2]}::real), ${m[3]})`;
+}
+
 const COLUMNS = Prisma.sql`udise_code AS "udiseCode", name, state, district, block, pincode, category,
-  management, class_from AS "classFrom", class_to AS "classTo", board`;
+  management, class_from AS "classFrom", class_to AS "classTo", board, village, cluster`;
 
 /**
  * Read-only national UDISE school directory (`school_directory`, global reference data, no
@@ -44,16 +87,21 @@ const COLUMNS = Prisma.sql`udise_code AS "udiseCode", name, state, district, blo
 export class SchoolDirectoryService {
   private states?: Promise<DirectoryState[]>;
   private readonly districts = new Map<number, Promise<string[]>>();
+  private readonly blocks = new Map<string, Promise<string[]>>();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Keyset pagination on udise_code. The caller guarantees q or stateCode is set. */
+  /**
+   * Without q: keyset on udise_code. With q: best match first (name_norm starts with the query,
+   * then trigram similarity, then udise_code), and the cursor carries all three.
+   * The caller guarantees q or stateCode is set, and that q normalizes to 2+ characters.
+   */
   async search(input: DirectorySearch) {
     const where: Prisma.Sql[] = [];
-    if (input.q !== undefined) {
-      // ILIKE treats % and _ as wildcards (and \ as their escape): match the text literally.
-      const literal = input.q.replace(/[\\%_]/g, (c) => `\\${c}`);
-      where.push(Prisma.sql`name ILIKE ${`%${literal}%`}`);
+    const words = input.q === undefined ? [] : queryWords(input.q);
+    for (const word of words) {
+      // Words are letters and digits only, so LIKE has no wildcards to escape.
+      where.push(Prisma.sql`name_norm LIKE ${`%${word}%`}`);
     }
     if (input.stateCode !== undefined) {
       where.push(Prisma.sql`state_code = ${input.stateCode}::smallint`);
@@ -61,22 +109,72 @@ export class SchoolDirectoryService {
     if (input.district !== undefined) {
       where.push(Prisma.sql`district = ${input.district}`);
     }
-    if (input.cursor !== undefined) {
-      where.push(Prisma.sql`udise_code > ${input.cursor}`);
+    if (input.block !== undefined) {
+      where.push(Prisma.sql`block = ${input.block}`);
     }
+    if (words.length === 0) {
+      if (input.cursor !== undefined) {
+        where.push(Prisma.sql`udise_code > ${plainCursor(input.cursor)}`);
+      }
+      const rows = await this.withTimeout(
+        (tx) =>
+          tx.$queryRaw<DirectoryEntry[]>`
+          SELECT ${COLUMNS} FROM school_directory
+          WHERE ${Prisma.join(where, ' AND ')}
+          ORDER BY udise_code
+          LIMIT ${input.limit + 1}`,
+      );
+      const items = rows.slice(0, input.limit);
+      return {
+        items,
+        nextCursor: rows.length > input.limit ? (items.at(-1)?.udiseCode ?? null) : null,
+      };
+    }
+
+    // A match on every word also contains the whole query with spaces removed ("j d" -> "jd"),
+    // so that needs no condition of its own: it only ranks.
+    const whole = words.join('');
+    const after = input.cursor === undefined ? Prisma.sql`true` : rankedAfter(input.cursor);
     const rows = await this.withTimeout(
+      (tx) =>
+        tx.$queryRaw<RankedEntry[]>`
+        SELECT * FROM (
+          SELECT ${COLUMNS}, (name_norm LIKE ${`${whole}%`})::int AS "prefix",
+            extensions.similarity(name_norm, ${whole}) AS "score"
+          FROM school_directory
+          WHERE ${Prisma.join(where, ' AND ')}
+        ) m
+        WHERE ${after}
+        ORDER BY "prefix" DESC, "score" DESC, "udiseCode"
+        LIMIT ${input.limit + 1}`,
+    );
+    if (rows.length === 0 && input.cursor === undefined && input.district !== undefined) {
+      return { items: await this.typoFallback(input, whole), nextCursor: null };
+    }
+    const page = rows.slice(0, input.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(({ prefix: _p, score: _s, ...entry }) => entry),
+      nextCursor:
+        rows.length > input.limit && last ? `${last.prefix}_${last.score}_${last.udiseCode}` : null,
+    };
+  }
+
+  /** Nothing contains the query: the district's schools closest to it ("gaytri" -> "GAYATRI"). */
+  private typoFallback(input: DirectorySearch, whole: string) {
+    const state =
+      input.stateCode === undefined
+        ? Prisma.sql`true`
+        : Prisma.sql`state_code = ${input.stateCode}::smallint`;
+    return this.withTimeout(
       (tx) =>
         tx.$queryRaw<DirectoryEntry[]>`
         SELECT ${COLUMNS} FROM school_directory
-        WHERE ${Prisma.join(where, ' AND ')}
-        ORDER BY udise_code
-        LIMIT ${input.limit + 1}`,
+        WHERE ${state} AND district = ${input.district}
+          AND extensions.word_similarity(${whole}, name_norm) >= ${TYPO_MIN_SIMILARITY}
+        ORDER BY extensions.word_similarity(${whole}, name_norm) DESC, udise_code
+        LIMIT ${TYPO_LIMIT}`,
     );
-    const items = rows.slice(0, input.limit);
-    return {
-      items,
-      nextCursor: rows.length > input.limit ? (items.at(-1)?.udiseCode ?? null) : null,
-    };
   }
 
   async findOne(udiseCode: string): Promise<DirectoryEntry> {
@@ -112,6 +210,23 @@ export class SchoolDirectoryService {
         () => this.districts.delete(stateCode),
       );
       this.districts.set(stateCode, cached);
+    }
+    return cached;
+  }
+
+  /** Blocks (roughly talukas) of one district. Some rows have no block: those are left out. */
+  listBlocks(stateCode: number, district: string): Promise<string[]> {
+    const key = JSON.stringify([stateCode, district]);
+    let cached = this.blocks.get(key);
+    if (!cached) {
+      cached = this.cacheUnlessEmpty(
+        this.prisma.$queryRaw<{ block: string }[]>`
+            SELECT DISTINCT block FROM school_directory
+            WHERE state_code = ${stateCode}::smallint AND district = ${district}
+              AND block IS NOT NULL ORDER BY block`.then((rows) => rows.map((r) => r.block)),
+        () => this.blocks.delete(key),
+      );
+      this.blocks.set(key, cached);
     }
     return cached;
   }

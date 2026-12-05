@@ -67,7 +67,7 @@ export class PlatformVerificationRequestsController {
     @CurrentPlatformStaff() staff: PlatformStaffContext,
     @Query() query: ListVerificationRequestsQuery,
   ) {
-    return this.requests.listForPlatform(staff, query.status, query.limit, query.cursor);
+    return this.requests.listForPlatform(staff, query);
   }
 
   @Get(':requestId')
@@ -97,6 +97,17 @@ export class PlatformVerificationRequestsController {
     @Req() request: Request,
   ) {
     return this.requests.reject(staff, requestId, body.reason, metaOf(request).ip);
+  }
+}
+
+/** /v1/platform/me: the signed-in platform staff member (the platform web app's sign-in check). */
+@ApiTags('platform')
+@ApiBearerAuth()
+@PlatformController('me')
+export class PlatformMeController {
+  @Get()
+  me(@CurrentPlatformStaff() staff: PlatformStaffContext) {
+    return { userId: staff.userId, role: staff.role };
   }
 }
 

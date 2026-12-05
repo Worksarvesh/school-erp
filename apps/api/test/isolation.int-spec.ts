@@ -182,6 +182,18 @@ beforeAll(async () => {
           roll_number, started_on, updated_at) VALUES
         (gen_random_uuid(), '${school}', '${ids.student}', '${ids.year}', '${ids.section}', 1,
          '2026-04-01', now());
+      INSERT INTO approval_requests (id, school_id, type, title, payload, requested_by, requester_role,
+          updated_at)
+        SELECT gen_random_uuid(), '${school}', 'holiday', 'New holiday', '{"name":"Holi","from":"2027-03-22"}',
+          m.id, 'non_teaching_staff', now()
+        FROM school_memberships m WHERE m.school_id = '${school}' AND m.user_id = '${ids.staffUser}';
+      INSERT INTO teacher_assignments (id, school_id, academic_year_id, staff_id, section_id, type,
+          valid_from) VALUES
+        (gen_random_uuid(), '${school}', '${ids.year}', '${ids.teacher}', '${ids.section}',
+         'class_teacher', '2026-04-01');
+      INSERT INTO user_permission_grants (id, school_id, user_id, permission_id, granted_by)
+        SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
+        FROM permissions p WHERE p.key = 'inventory.manage';
     `);
   }
 });

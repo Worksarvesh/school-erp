@@ -1,0 +1,149 @@
+# Slice 3B: approvals engine
+
+Requests that need the Vice Principal or the Principal (branch `feat/approvals`), with PowerShell commands to try them by hand. Run them **one at a time, from the repo root**, in the same PowerShell window (later commands reuse variables). Works in Windows PowerShell 5.1 and PowerShell 7.
+
+## Who decides (product owner, 3 December 2026)
+
+| Requester                                  | Who can approve                          |
+| ------------------------------------------ | ---------------------------------------- |
+| Admin                                      | Vice Principal or Principal              |
+| Teaching staff                             | Vice Principal or Principal              |
+| Non-teaching staff (and other staff roles) | Vice Principal or Principal              |
+| Vice Principal                             | Principal only                           |
+| Principal                                  | No approval: the change applies directly |
+
+| Rule                | Detail                                                                                                                                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Same for every type | One constant, `APPROVERS = [vice_principal, principal]`, in `apps/api/src/approvals/approval-rules.ts`. To route a type elsewhere later, make `approversFor()` take the type; no column is needed                                                               |
+| First decision wins | A request is in both the VP's and the Principal's queue. The decision is one `UPDATE … WHERE id = ? AND status = 'pending'`; if no row changed, the answer is `409 already_decided` naming who decided ("…already approved by Meera Kulkarni (Vice Principal)") |
+| No self-approval    | The requester never approves or rejects their own request, even with an approver role (`403 self_approval`; also a database CHECK)                                                                                                                              |
+| Reasons             | Reject needs a non-blank `reason` (else `400 validation_failed`); approve may carry a `note`                                                                                                                                                                    |
+| Cancel              | Only the requester, only while pending (`409` afterwards)                                                                                                                                                                                                       |
+| Apply               | Approving applies the change **in the same transaction**. If applying fails (for example the section already has a class teacher), everything rolls back and the request stays pending (`409`, "…the request is still pending")                                 |
+| Audit               | `approvals.created`, `approvals.applied_directly`, `approvals.approved`, `approvals.rejected` (with the reason), `approvals.cancelled`: actor, role, time and request id, written in the same transaction                                                       |
+| Roles               | A member with several roles in one school acts with the most senior one (Principal > VP > Admin > teaching > non-teaching > other staff). Students and parents never send or decide requests                                                                    |
+
+## Types
+
+| `type`                        | Prototype screen                                                              | On approval                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `teacher_addition`            | Add Teacher                                                                   | Creates the teacher's account, staff record and subjects (`payload` = the `POST /staff` body) |
+| `non_teaching_staff_addition` | Add Non-Teaching Staff                                                        | Creates the account and staff record (`payload` = the `POST /staff` body)                     |
+| `student_admission`           | Add Student                                                                   | Admits and enrols the student (`payload` = the `POST /students` body)                         |
+| `setup_change`                | Academic setup: add/edit/delete class, add/edit/delete section (`payload.op`) | Records the decision; the app applies it                                                      |
+| `academic_year`               | New academic year                                                             | Records the decision                                                                          |
+| `holiday`                     | Add/change holiday (`payload.name`, `payload.from` YYYY-MM-DD)                | Records the decision (holidays are slice 5)                                                   |
+| `fee_structure`               | Fee structure (`payload.classes`)                                             | Records the decision (fees are out of V1; structure approval only)                            |
+| `fees_allocation`             | Fees allocation                                                               | Records the decision                                                                          |
+| `timetable`                   | Class timetable (`payload.section`)                                           | Records the decision (timetable is slice 7)                                                   |
+| `timetable_publication`       | Timetable publication                                                         | Records the decision                                                                          |
+| `staff_leave`                 | Staff leave (`payload.from`, `payload.to`)                                    | Records the decision (leave is slice 6)                                                       |
+| `room_swap`                   | Room swap (`payload.from`, `payload.to`)                                      | Records the decision (slice 7)                                                                |
+| `results_publication`         | Results publication                                                           | Records the decision (slice 7)                                                                |
+| `teacher_assignment_change`   | Teacher assignment change                                                     | Records the decision                                                                          |
+
+Every request also has `title`, `scope` and `detail`: the text the Approval Center shows. Extra payload fields of the "records the decision" types are kept as sent (at most 16 KB), so the app can apply the change after approval. Sending a staff or student type also needs `staff.manage` / `students.manage`; setup, year and timetable types need `academics.manage`.
+
+**Sign-in details.** An approved staff or student request creates the account, but the approval never shows a password to the approver and none is stored. The person who sent the request calls `POST /approvals/:id/credentials` to get the username and a new 6-character temporary password (a reset under the hood, audited as `staff.password_reset` / `students.password_reset`). The staff app does this by itself on the Request pending screen once the request is approved.
+
+## Data
+
+`approval_requests` (migration `20261204100000_approvals`): `id`, `school_id`, `type`, `payload` (JSON object), `title`, `scope`, `detail`, `requested_by` (membership id), `requester_role`, `status` (`pending` · `approved` · `rejected` · `cancelled`), `decided_by` (membership id), `decided_role`, `decided_at`, `decision_note`, `reject_reason`, `applied_ref` (the created staff or student id), `created_at`, `updated_at`. Indexes on `(school_id, status)` and `(school_id, requested_by)`. Composite foreign keys `(school_id, requested_by)` / `(school_id, decided_by)` → `school_memberships(school_id, id)`, so a request can never point at another school's member. CHECKs: decided ⇔ `decided_at`; rejected ⇒ reason; `decided_by ≠ requested_by` (except a Principal's own, applied directly). RLS `school_isolation`; the app role cannot delete or truncate.
+
+## Permissions
+
+| Key                 | Granted to                                         | Allows                                                       |
+| ------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
+| `approvals.request` | Principal, Admin, VP, teachers, non-teaching staff | Send requests, list and cancel your own, get sign-in details |
+| `approvals.decide`  | Principal, VP                                      | The approver's queue, approve, reject                        |
+
+Both show in `GET /v1/me` → `schools[].permissions`.
+
+## Endpoints
+
+All under `/v1/schools/:schoolId`.
+
+| Method and path                          | Permission          | What it does                                                                                                                                                                                |
+| ---------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /approvals`                        | `approvals.request` | `{ type, title, scope?, detail?, payload }` → `201 { request, applied }`. A Principal's request is stored approved and applied at once (`applied: true`, plus `credentials` for an account) |
+| `GET /approvals?status=`                 | `approvals.decide`  | The approver's list: requests the caller may decide (a VP never sees VP or Principal requests), never their own. `?status=pending` is the queue                                             |
+| `GET /approvals/mine`                    | `approvals.request` | The caller's own requests and their statuses, newest first                                                                                                                                  |
+| `GET /approvals/:requestId`              | `approvals.request` | One request, for its requester or a member who may decide it (others: 404)                                                                                                                  |
+| `POST /approvals/:requestId/approve`     | `approvals.decide`  | `{ note? }` → `200` the request. `403` not allowed / own request, `409` already decided or apply failed                                                                                     |
+| `POST /approvals/:requestId/reject`      | `approvals.decide`  | `{ reason }` (required) → `200` the request                                                                                                                                                 |
+| `POST /approvals/:requestId/cancel`      | `approvals.request` | Requester only, while pending → `200` the request (`status: cancelled`)                                                                                                                     |
+| `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request → `{ credentials: { username, temporaryPassword } }`                                                                                      |
+
+A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, `status`, `requestedBy { membershipId, name, role }`, `requesterRole`, `approvers` (roles that may decide it), `decidedBy`, `decidedRole`, `decidedAt`, `decisionNote`, `rejectReason`, `appliedRef`, `createdAt`, `updatedAt`.
+
+## Staff app
+
+`apps/staff-web/src/bridge.js` points the prototype's approvals at these endpoints; the screens are unchanged.
+
+- The Approval Center, the home counts, "Your requests" and Request pending read `GET /approvals` and `GET /approvals/mine` when the school loads, and again every 30 seconds (redrawn only on list screens, never while a form or sheet is open).
+- Add Teacher, Add Non-Teaching Staff and Add Student send a request; nothing is created until it is approved (the old "teacher additions are immediate" workaround is gone). Holiday, fee structure, timetable, academic year and setup requests the prototype makes are sent too.
+- Approve and reject go to the API. A `409` shows the server's message ("This request was already rejected by Anita Sharma (Principal)") and reloads the list.
+- An approver's own requests are left out of their decision list and counts; they show under "Your requests".
+
+## Demo data
+
+`pnpm --filter api run seed` adds to Sunrise (SCH0001) two sign-ins (password = `SEED_DEMO_PASSWORD`; memberships only, no staff records): `vp.sunrise@demo.school-erp.test` (Vice Principal) and `teacher.sunrise@demo.school-erp.test` (teacher), and five requests: the teacher's leave and room swap (pending, VP or Principal), the VP's holiday (pending, Principal only), an approved results publication and a rejected leave. Re-running the seed puts them back in these states.
+
+## Try it
+
+Start everything and seed as in `docs/api/3a-accounts-setup-people.md`, then sign in as the demo VP and the demo Principal:
+
+```powershell
+$pw = (Get-Content .env | Where-Object { $_ -like 'SEED_DEMO_PASSWORD=*' }) -replace '^SEED_DEMO_PASSWORD=', ''
+$api = 'http://localhost:3000/v1'
+$vp = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType 'application/json' -Body (@{ identifier = 'vp.sunrise@demo.school-erp.test'; password = $pw } | ConvertTo-Json)
+$hv = @{ Authorization = "Bearer $($vp.accessToken)" }
+$p = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType 'application/json' -Body (@{ identifier = 'principal.sunrise@demo.school-erp.test'; password = $pw } | ConvertTo-Json)
+$hp = @{ Authorization = "Bearer $($p.accessToken)" }
+$school = "$api/schools/$((Invoke-RestMethod -Uri "$api/me" -Headers $hv).schools[0].schoolId)"
+```
+
+The VP's queue (the teacher's two requests; the VP's own holiday is not in it):
+
+```powershell
+(Invoke-RestMethod -Uri "$school/approvals?status=pending" -Headers $hv).items | Format-Table title, status, @{ n = 'by'; e = { $_.requestedBy.name } }
+```
+
+The Principal approves the leave first; the VP then gets 409 naming the Principal:
+
+```powershell
+$leave = (Invoke-RestMethod -Uri "$school/approvals?status=pending" -Headers $hp).items | Where-Object { $_.title -eq 'Staff leave, 2 days' }
+Invoke-RestMethod -Method Post -Uri "$school/approvals/$($leave.id)/approve" -Headers $hp -ContentType 'application/json' -Body '{}' | Select-Object status, decidedRole
+```
+
+```powershell
+try { Invoke-RestMethod -Method Post -Uri "$school/approvals/$($leave.id)/approve" -Headers $hv -ContentType 'application/json' -Body '{}' } catch { $_.ErrorDetails.Message }
+```
+
+The VP cannot approve their own holiday request (403); the Principal can:
+
+```powershell
+$hol = (Invoke-RestMethod -Uri "$school/approvals/mine" -Headers $hv).items | Where-Object { $_.type -eq 'holiday' -and $_.status -eq 'pending' }
+try { Invoke-RestMethod -Method Post -Uri "$school/approvals/$($hol.id)/approve" -Headers $hv -ContentType 'application/json' -Body '{}' } catch { $_.ErrorDetails.Message }
+```
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$school/approvals/$($hol.id)/approve" -Headers $hp -ContentType 'application/json' -Body (@{ note = 'Fine' } | ConvertTo-Json) | Select-Object status, decisionNote
+```
+
+A reject without a reason is a 400:
+
+```powershell
+$room = (Invoke-RestMethod -Uri "$school/approvals?status=pending" -Headers $hv).items | Select-Object -First 1
+try { Invoke-RestMethod -Method Post -Uri "$school/approvals/$($room.id)/reject" -Headers $hv -ContentType 'application/json' -Body '{}' } catch { $_.ErrorDetails.Message }
+```
+
+## Known limits
+
+| Limit                                                                                                                                                      | Plan                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Admin workspaces: each Admin's school has the Principal(s) as members but no Vice Principal, so an Admin's requests reach only the Principal there         | Decide whether VPs join every workspace ❓       |
+| Holiday, fee structure, timetable, leave, room swap, results, academic year and setup changes only record the decision; the app applies them on the device | Each module's own slice applies them on approval |
+| A staff or student addition is not on the staff or student list until approved; the Admin sees it in "Your requests" and Request pending                   | By design                                        |
+| Changing a request that is already pending (the prototype refreshes holiday and fee requests in place) is not sent again; cancel and send a new one        | `PATCH /approvals/:id` if needed                 |
+| No push notification when a request is decided; the app refreshes every 30 seconds                                                                         | Slice 5 (outbox + push)                          |

@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../tenancy/require-permission.decorator.js';
 import { CurrentTenant, SchoolController } from '../tenancy/school-controller.decorator.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
+import { ListAssignmentsQuery } from './assignments.dto.js';
+import { AssignmentsService } from './assignments.service.js';
 import {
   CreateDesignationDto,
   CreateStaffDto,
@@ -59,6 +61,24 @@ export class StaffDirectoryController {
   }
 }
 
+/**
+ * /v1/schools/:schoolId/teacher-assignments: who is class teacher and subject teacher of each
+ * section (names only). Every staff member may read it. Changes go through approvals
+ * (teacher_assignment_change).
+ */
+@ApiTags('staff')
+@ApiBearerAuth()
+@SchoolController('teacher-assignments')
+export class TeacherAssignmentsController {
+  constructor(private readonly assignments: AssignmentsService) {}
+
+  @Get()
+  @RequirePermission('academics.read')
+  list(@CurrentTenant() tenant: TenantContext, @Query() query: ListAssignmentsQuery) {
+    return this.assignments.list(tenant, query);
+  }
+}
+
 /** /v1/schools/:schoolId/staff */
 @ApiTags('staff')
 @ApiBearerAuth()
@@ -85,7 +105,11 @@ export class StaffController {
     return this.staff.get(tenant, staffId);
   }
 
-  /** Admin and Vice Principal also need `staff.leadership.manage` (Principal). */
+  /**
+   * Admin and Vice Principal also need `staff.leadership.manage` (Principal). An Admin is created
+   * in a new school of their own (Admin workspace) under this main school; `schoolId` in the
+   * response is the school the new record belongs to.
+   */
   @Post()
   @RequirePermission('staff.manage')
   create(@CurrentTenant() tenant: TenantContext, @Body() body: CreateStaffDto) {

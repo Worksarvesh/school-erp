@@ -21,3 +21,6 @@ apps/api/src/generated
 apps/*/.claude/skills/
 .cursor/skills/
 .devin/skills/
+
+# Admin Timetable tab: the user's School Timetable file, served exactly as given
+apps/staff-web/src/school-timetable.html

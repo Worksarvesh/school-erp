@@ -1,7 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AcademicsService } from '../academics/academics.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { AccountsService, type IssuedCredentials } from '../auth/accounts.service.js';
+import {
+  AccountsService,
+  type IssuedCredentials,
+  type PreparedPassword,
+} from '../auth/accounts.service.js';
 import { normalizePhone } from '../auth/identifier.js';
 import { dbCall } from '../common/db-errors.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
@@ -117,43 +121,18 @@ export class StudentsService {
     const result = await dbCall(
       () =>
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
-          const account = await this.accounts.issue(tx, {
-            schoolId: tenant.schoolId,
-            actorUserId: tenant.userId,
-            kind: 's',
-            fullName: dto.fullName,
-            permission: 'students.manage',
+          const { studentId, credentials } = await this.insertStudent(
+            tx,
+            tenant,
+            dto,
             prepared,
-          });
-          await this.tenancy.addMembership(tx, {
-            schoolId: tenant.schoolId,
-            userId: account.userId,
-            role: 'student',
-            createdBy: tenant.userId,
-          });
-          const student = await tx.student.create({
-            data: {
-              schoolId: tenant.schoolId,
-              userId: account.userId,
-              fullName: dto.fullName.trim(),
-              admissionNumber: dto.admissionNumber.trim(),
-              dateOfBirth: dto.dateOfBirth ? toDbDate(dto.dateOfBirth) : null,
-              gender: dto.gender ?? null,
-              guardianName: dto.guardianName?.trim() ?? null,
-              guardianPhone,
-              address: dto.address?.trim() ?? null,
-              createdBy: tenant.userId,
-            },
-            select: { id: true },
-          });
-          if (dto.sectionId) {
-            await this.enrollInTx(tx, tenant, student.id, dto.sectionId, dto.rollNumber);
-          }
+            guardianPhone,
+          );
           const row = await tx.student.findUniqueOrThrow({
-            where: { id: student.id },
+            where: { id: studentId },
             select: STUDENT_SELECT,
           });
-          return { row, credentials: account.credentials };
+          return { row, credentials };
         }),
       { conflict: 'Admission number or roll number already used in this school' },
     );
@@ -167,6 +146,63 @@ export class StudentsService {
     });
     const [student] = await this.present(tenant, [result.row]);
     return { student: student!, credentials: result.credentials };
+  }
+
+  /**
+   * Admits a student inside an open school-context transaction, for an approved request (approvals
+   * engine). `tenant` is the requester, who holds students.manage; the caller writes the audit
+   * entries.
+   */
+  async createForApproval(
+    tx: Tx,
+    tenant: TenantContext,
+    dto: CreateStudentDto,
+    prepared: PreparedPassword,
+  ): Promise<{ studentId: string; credentials: IssuedCredentials }> {
+    return this.insertStudent(tx, tenant, dto, prepared, this.phone(dto.guardianPhone));
+  }
+
+  /** Account, membership, student row and (optionally) the enrollment. */
+  private async insertStudent(
+    tx: Tx,
+    tenant: TenantContext,
+    dto: CreateStudentDto,
+    prepared: PreparedPassword,
+    guardianPhone: string | null,
+  ): Promise<{ studentId: string; credentials: IssuedCredentials }> {
+    const account = await this.accounts.issue(tx, {
+      schoolId: tenant.schoolId,
+      actorUserId: tenant.userId,
+      kind: 's',
+      fullName: dto.fullName,
+      permission: 'students.manage',
+      prepared,
+    });
+    await this.tenancy.addMembership(tx, {
+      schoolId: tenant.schoolId,
+      userId: account.userId,
+      role: 'student',
+      createdBy: tenant.userId,
+    });
+    const student = await tx.student.create({
+      data: {
+        schoolId: tenant.schoolId,
+        userId: account.userId,
+        fullName: dto.fullName.trim(),
+        admissionNumber: dto.admissionNumber.trim(),
+        dateOfBirth: dto.dateOfBirth ? toDbDate(dto.dateOfBirth) : null,
+        gender: dto.gender ?? null,
+        guardianName: dto.guardianName?.trim() ?? null,
+        guardianPhone,
+        address: dto.address?.trim() ?? null,
+        createdBy: tenant.userId,
+      },
+      select: { id: true },
+    });
+    if (dto.sectionId) {
+      await this.enrollInTx(tx, tenant, student.id, dto.sectionId, dto.rollNumber);
+    }
+    return { studentId: student.id, credentials: account.credentials };
   }
 
   async update(tenant: TenantContext, studentId: string, dto: UpdateStudentDto) {

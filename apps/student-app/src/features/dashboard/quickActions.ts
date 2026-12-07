@@ -69,9 +69,12 @@ const ALL_QUICK_ACTIONS: readonly QuickAction[] = [
   },
 ];
 
-/** The tiles shown: Sports and Puzzle only when their feature is on (out of V1). */
+/** The tiles shown: Sports, Puzzle and Assignments only when their feature is on (out of V1). */
 export const QUICK_ACTIONS = ALL_QUICK_ACTIONS.filter(
-  (a) => (a.key !== 'sports' || FEATURES.sports) && (a.key !== 'puzzle' || FEATURES.puzzle),
+  (a) =>
+    (a.key !== 'sports' || FEATURES.sports) &&
+    (a.key !== 'puzzle' || FEATURES.puzzle) &&
+    (a.key !== 'assignments' || FEATURES.assignments),
 );
 
 /** Greeting key (dashboard namespace) by local time of day. */

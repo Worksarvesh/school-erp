@@ -11,6 +11,7 @@ import { findChild, mockParent, mockStudent } from '@/mock/student';
 import { useSession } from '@/state/session';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
+import { FEATURES } from '@/config/features';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -179,14 +180,19 @@ export function HomeScreen() {
           onPress={() => router.push('/notices')}
           wide
         />
-        <View style={styles.cardRow}>
-          <FeatureCard
-            testID="career-guidance"
-            title={t('cards.career')}
-            image={require('../../../../assets/images/home/career.png')}
-          />
-          <FeatureCard testID="events" title={t('cards.events')} />
-        </View>
+        {FEATURES.career ? (
+          <View style={styles.cardRow}>
+            <FeatureCard
+              testID="career-guidance"
+              title={t('cards.career')}
+              image={require('../../../../assets/images/home/career.png')}
+            />
+            <FeatureCard testID="events" title={t('cards.events')} />
+          </View>
+        ) : (
+          // Career guidance is out of V1: Events takes the whole row.
+          <FeatureCard testID="events" title={t('cards.events')} wide />
+        )}
       </ScrollView>
     </SafeAreaView>
   );

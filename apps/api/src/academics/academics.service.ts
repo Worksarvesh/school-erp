@@ -1,12 +1,15 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { canBeSemiEnglish } from '@school-erp/shared-types';
 import { AuditService } from '../audit/audit.service.js';
-import { dbCall } from '../common/db-errors.js';
+import { dbCall, mapDbError } from '../common/db-errors.js';
 import { fromDbDate, fromDbTime, toDbDate, toDbTime } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import type {
+  AddMediumDto,
   BulkSetupClassesDto,
   CreateAcademicYearDto,
   CreateClassDto,
@@ -19,6 +22,8 @@ import type {
   UpdateSectionDto,
   UpdateSubjectDto,
 } from './academics.dto.js';
+
+type Tx = Prisma.TransactionClient;
 
 const notFound = (what: string) =>
   new ApiException(HttpStatus.NOT_FOUND, 'not_found', `${what} not found`);
@@ -273,6 +278,7 @@ export class AcademicsService {
         if (!yearExists) {
           throw notFound('Academic year');
         }
+        const schoolMediumId = await soleMediumId(tx);
         let classesCreated = 0;
         let sectionsCreated = 0;
         for (const item of dto.classes) {
@@ -297,6 +303,7 @@ export class AcademicsService {
               academicYearId: dto.academicYearId,
               classId: cls.id,
               name: s.trim(),
+              schoolMediumId,
               createdBy: tenant.userId,
             })),
             skipDuplicates: true,
@@ -371,6 +378,7 @@ export class AcademicsService {
           name: true,
           capacity: true,
           status: true,
+          schoolMediumId: true,
           class: { select: { name: true, grade: true } },
           _count: { select: { enrollments: { where: { status: 'active' } } } },
         },
@@ -389,7 +397,7 @@ export class AcademicsService {
   async createSection(tenant: TenantContext, dto: CreateSectionDto) {
     const created = await dbCall(
       () =>
-        this.run(tenant, (tx) =>
+        this.run(tenant, async (tx) =>
           tx.section.create({
             data: {
               schoolId: tenant.schoolId,
@@ -397,6 +405,7 @@ export class AcademicsService {
               classId: dto.classId,
               name: dto.name.trim(),
               capacity: dto.capacity ?? null,
+              schoolMediumId: dto.schoolMediumId ?? (await soleMediumId(tx)),
               createdBy: tenant.userId,
             },
             select: SECTION_SELECT,
@@ -404,7 +413,9 @@ export class AcademicsService {
         ),
       { conflict: 'This class already has a section with that name this year' },
     );
-    await this.record(tenant, 'academics.section_created', 'section', created.id);
+    await this.record(tenant, 'academics.section_created', 'section', created.id, {
+      schoolMediumId: created.schoolMediumId,
+    });
     return created;
   }
 
@@ -414,7 +425,12 @@ export class AcademicsService {
         this.run(tenant, (tx) =>
           tx.section.update({
             where: { id: sectionId },
-            data: { name: dto.name?.trim(), capacity: dto.capacity, status: dto.status },
+            data: {
+              name: dto.name?.trim(),
+              capacity: dto.capacity,
+              status: dto.status,
+              schoolMediumId: dto.schoolMediumId,
+            },
             select: SECTION_SELECT,
           }),
         ),
@@ -422,6 +438,7 @@ export class AcademicsService {
     );
     await this.record(tenant, 'academics.section_updated', 'section', sectionId, {
       status: updated.status,
+      schoolMediumId: updated.schoolMediumId,
     });
     return updated;
   }
@@ -511,6 +528,140 @@ export class AcademicsService {
     });
     return this.listClassSubjects(tenant, classId);
   }
+
+  // Mediums ----------------------------------------------------------------------------------------
+
+  async listMediums(tenant: TenantContext) {
+    const rows = await this.run(tenant, (tx) =>
+      tx.schoolMedium.findMany({
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { ...MEDIUM_SELECT, _count: { select: { sections: true } } },
+      }),
+    );
+    return { items: rows.map(({ _count, ...m }) => ({ ...m, sectionCount: _count.sections })) };
+  }
+
+  /** Adds a medium. When it is the school's only one, every section without a medium gets it. */
+  async addMedium(tenant: TenantContext, dto: AddMediumDto) {
+    const semiEnglish = dto.semiEnglish ?? false;
+    if (semiEnglish && !canBeSemiEnglish(dto.languageCode)) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        'invalid_medium',
+        'English medium cannot be semi-English',
+      );
+    }
+    const { medium, sectionsAssigned } = await dbCall(
+      () =>
+        this.run(tenant, async (tx) => {
+          const medium = await tx.schoolMedium.create({
+            data: {
+              schoolId: tenant.schoolId,
+              languageCode: dto.languageCode,
+              semiEnglish,
+              createdBy: tenant.userId,
+            },
+            select: MEDIUM_SELECT,
+          });
+          const only = (await soleMediumId(tx)) === medium.id;
+          const assigned = only
+            ? await tx.section.updateMany({
+                where: { schoolMediumId: null },
+                data: { schoolMediumId: medium.id },
+              })
+            : { count: 0 };
+          return { medium, sectionsAssigned: assigned.count };
+        }),
+      { conflict: 'The school already has this medium' },
+    );
+    await this.record(tenant, 'academics.medium_added', 'school_medium', medium.id, {
+      languageCode: medium.languageCode,
+      semiEnglish: medium.semiEnglish,
+      sectionsAssigned,
+    });
+    return { ...medium, sectionCount: sectionsAssigned };
+  }
+
+  /** 409 medium_in_use while a section or syllabus uses it (the foreign keys say so). */
+  async removeMedium(tenant: TenantContext, mediumId: string) {
+    const removed = await this.run(tenant, async (tx) => {
+      const medium = await tx.schoolMedium.findUnique({
+        where: { id: mediumId },
+        select: MEDIUM_SELECT,
+      });
+      if (!medium) {
+        throw notFound('Medium');
+      }
+      await tx.schoolMedium.delete({ where: { id: mediumId } });
+      return medium;
+    }).catch((error: unknown) => {
+      if (error instanceof ApiException) {
+        throw error;
+      }
+      // mapDbError turns a foreign-key violation (sections, syllabi) into 400 invalid_reference.
+      const mapped = catchSync(() => mapDbError(error));
+      if (mapped instanceof ApiException && mapped.getStatus() === 400) {
+        throw new ApiException(
+          HttpStatus.CONFLICT,
+          'medium_in_use',
+          'A section or syllabus uses this medium. Move them to another medium first',
+        );
+      }
+      throw mapped;
+    });
+    await this.record(tenant, 'academics.medium_removed', 'school_medium', mediumId, {
+      languageCode: removed.languageCode,
+      semiEnglish: removed.semiEnglish,
+    });
+  }
+
+  // For the syllabus module, inside its school-context transaction ---------------------------------
+
+  /**
+   * What a syllabus for (class, subject, medium) is about: the class grade, the subject name and
+   * the medium. 404 for an unknown class or medium, 400 subject_not_in_class otherwise.
+   */
+  async syllabusScope(
+    tx: Tx,
+    ids: { classId: string; subjectId: string; schoolMediumId: string },
+  ): Promise<{ grade: number; subjectName: string; languageCode: string; semiEnglish: boolean }> {
+    const cls = await tx.class.findUnique({ where: { id: ids.classId }, select: { grade: true } });
+    const medium = await tx.schoolMedium.findUnique({
+      where: { id: ids.schoolMediumId },
+      select: MEDIUM_SELECT,
+    });
+    const link = await tx.classSubject.findFirst({
+      where: { classId: ids.classId, subjectId: ids.subjectId },
+      select: { subject: { select: { name: true } } },
+    });
+    if (!cls) {
+      throw notFound('Class');
+    }
+    if (!medium) {
+      throw notFound('Medium');
+    }
+    if (!link) {
+      throw new ApiException(
+        HttpStatus.BAD_REQUEST,
+        'subject_not_in_class',
+        'Add this subject to the class first',
+      );
+    }
+    return {
+      grade: cls.grade,
+      subjectName: link.subject.name,
+      languageCode: medium.languageCode,
+      semiEnglish: medium.semiEnglish,
+    };
+  }
+
+  /** A section's class and medium (null if there is no such section). */
+  sectionScope(tx: Tx, sectionId: string) {
+    return tx.section.findUnique({
+      where: { id: sectionId },
+      select: { classId: true, schoolMediumId: true },
+    });
+  }
 }
 
 const SECTION_SELECT = {
@@ -520,7 +671,24 @@ const SECTION_SELECT = {
   name: true,
   capacity: true,
   status: true,
+  schoolMediumId: true,
 } as const;
+
+const MEDIUM_SELECT = { id: true, languageCode: true, semiEnglish: true } as const;
+
+function catchSync(fn: () => unknown): unknown {
+  try {
+    return fn();
+  } catch (error) {
+    return error;
+  }
+}
+
+/** The school's medium when it has exactly one (new sections get it), else null. */
+async function soleMediumId(tx: Tx): Promise<string | null> {
+  const mediums = await tx.schoolMedium.findMany({ select: { id: true }, take: 2 });
+  return mediums.length === 1 ? mediums[0]!.id : null;
+}
 
 const SUBJECT_SELECT = { id: true, name: true, code: true, status: true } as const;
 

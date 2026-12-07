@@ -33,6 +33,18 @@ export type AuditAction =
   | 'academics.subject_created'
   | 'academics.subject_updated'
   | 'academics.class_subjects_set'
+  | 'academics.medium_added'
+  | 'academics.medium_removed'
+  | 'school.profile_updated'
+  | 'syllabus.created'
+  | 'syllabus.imported'
+  | 'syllabus.published'
+  | 'syllabus.unpublished'
+  | 'syllabus.deleted'
+  | 'syllabus.chapter_added'
+  | 'syllabus.chapter_updated'
+  | 'syllabus.chapter_deleted'
+  | 'syllabus.chapters_reordered'
   | 'staff.designation_created'
   | 'staff.designation_updated'
   | 'staff.created'
@@ -128,6 +140,8 @@ const MODULE_BY_PREFIX: Record<string, AuditModule> = {
   directory: 'tenancy',
   permissions: 'tenancy',
   academics: 'academics',
+  school: 'tenancy',
+  syllabus: 'academics',
   staff: 'staff',
   students: 'students',
   approvals: 'approvals',

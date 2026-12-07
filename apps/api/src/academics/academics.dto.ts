@@ -1,9 +1,11 @@
+import { MEDIUM_LANGUAGE_CODES, type MediumLanguageCode } from '@school-erp/shared-types';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -169,6 +171,11 @@ export class CreateSectionDto {
   @Min(1)
   @Max(200)
   capacity?: number;
+
+  /** One of the school's mediums. Left out: the school's only medium, if it has exactly one. */
+  @IsOptional()
+  @IsUUID()
+  schoolMediumId?: string;
 }
 
 export class UpdateSectionDto {
@@ -186,6 +193,11 @@ export class UpdateSectionDto {
   @IsOptional()
   @IsIn(RECORD_STATUSES)
   status?: (typeof RECORD_STATUSES)[number];
+
+  /** The section's medium: one of the school's mediums. */
+  @IsOptional()
+  @IsUUID()
+  schoolMediumId?: string;
 }
 
 export class ListSectionsQuery {
@@ -225,4 +237,14 @@ export class SetClassSubjectsDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   subjectIds!: string[];
+}
+
+export class AddMediumDto {
+  @IsIn(MEDIUM_LANGUAGE_CODES)
+  languageCode!: MediumLanguageCode;
+
+  /** Mathematics and Science from English-medium books. Not allowed for English. */
+  @IsOptional()
+  @IsBoolean()
+  semiEnglish?: boolean;
 }

@@ -414,4 +414,29 @@ export class StudentsService {
       };
     });
   }
+
+  /**
+   * For the syllabus module, inside its school-context transaction: the caller's own student
+   * record and its active enrollment. Null when the caller is not a student of this school.
+   */
+  async ownEnrollment(
+    tx: Tx,
+    userId: string,
+  ): Promise<{
+    studentId: string;
+    enrollment: { academicYearId: string; sectionId: string } | null;
+  } | null> {
+    const student = await tx.student.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        enrollments: {
+          where: { status: 'active' },
+          take: 1,
+          select: { academicYearId: true, sectionId: true },
+        },
+      },
+    });
+    return student ? { studentId: student.id, enrollment: student.enrollments[0] ?? null } : null;
+  }
 }

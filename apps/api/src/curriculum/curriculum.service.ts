@@ -2,7 +2,12 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { CurriculumSubjectsQuery, CurriculumTextbooksQuery } from './curriculum.dto.js';
+import {
+  type CurriculumSubjectsQuery,
+  type CurriculumTextbooksQuery,
+  DEFAULT_ACADEMIC_YEAR,
+  DEFAULT_BOARD_CODE,
+} from './curriculum.dto.js';
 
 // Chapters with needs_review = true have unreadable or doubtful titles and never leave the API.
 const CLEAN = { needsReview: false } satisfies Prisma.CurriculumChapterWhereInput;
@@ -101,6 +106,37 @@ export class CurriculumService {
       throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'Textbook not found');
     }
     return book;
+  }
+
+  /**
+   * For the syllabus module: every default-board, default-year textbook of a grade matching any
+   * filter, with its clean chapter count, in subject, title, bookId order. Bounded by the
+   * catalogue (a few dozen books per grade and medium), so not paginated.
+   */
+  async booksForGrade(
+    grade: number,
+    filters: {
+      medium: string;
+      categories?: { in: readonly string[] } | { notIn: readonly string[] };
+    }[],
+  ) {
+    const rows = await this.prisma.curriculumTextbook.findMany({
+      where: {
+        boardCode: DEFAULT_BOARD_CODE,
+        academicYear: DEFAULT_ACADEMIC_YEAR,
+        grade,
+        OR: filters.map((f) => ({
+          medium: f.medium,
+          ...(f.categories &&
+            ('in' in f.categories
+              ? { subjectCategory: { in: [...f.categories.in] } }
+              : { subjectCategory: { notIn: [...f.categories.notIn] } })),
+        })),
+      },
+      select: { ...TEXTBOOK, _count: { select: { chapters: { where: CLEAN } } } },
+      orderBy: [{ subjectName: 'asc' }, { title: 'asc' }, { bookId: 'asc' }],
+    });
+    return rows.map(({ _count, ...book }) => ({ ...book, chapterCount: _count.chapters }));
   }
 
   /** Distinct subjects of a grade, by category then name, with how many textbooks each has. */

@@ -71,6 +71,27 @@ Results go to `proof/out/<off|live>/report.html`, which shows the screenshots si
   - In development (localhost or a LAN address), each request logs `[school-search] q=… took N ms` to the console.
 - **"Continue" with a UDISE school** submits a verification request with its `udiseCode` and moves on to the design's "pending" screen. `409 already_registered` and `409 request_pending` show their own toast text. "List Your School" (a school that is not listed) still submits the typed details.
 
+## School profile, mediums and syllabus
+
+Wired to the API in `docs/api/school-syllabus.md` (the `BR.act1` handlers and five patches in `src/patches.mjs`):
+
+- **School profile:**
+  - Loaded from `GET /profile` and saved with `PUT /profile`.
+  - Mediums are added and removed with `POST` and `DELETE /mediums`. A `409` shows the API's message as a toast.
+- **Section medium:** saved with `PATCH /sections/:id {schoolMediumId}`. Sections with no medium show the design's warning.
+- **Syllabus:**
+  - The year's syllabi are listed with `GET /syllabi?academicYearId=`.
+  - A syllabus's chapters load when its screen opens (`GET /syllabi/:id`).
+  - Its first change creates it with `POST /syllabi`.
+- **Suggested textbooks:** from `GET /syllabus-suggestions`. "Use this book" is `POST /syllabi/:id/import`.
+- **Chapters:**
+  - Add, edit and delete use the chapter endpoints.
+  - A drag saves the order with `PUT /chapters/order`, and the old order comes back if the API refuses.
+  - Deleting the last chapter of a published syllabus moves it to draft, as in the design.
+- **Publish and Move to draft** use `POST /publish` and `POST /unpublish`.
+
+Sections are not created through the API yet (the setup wizard is not wired), so a medium picked while adding a section stays on the page only. Set it again from the section's Medium row once the section exists in the API.
+
 ## Still the design's sample data
 
 These modules have no backend yet, so they keep the design's sample data:

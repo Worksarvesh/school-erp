@@ -1054,6 +1054,8 @@
       get('years', sp('/academic-years'), { items: [] }),
       get('classes', sp('/classes'), { items: [] }),
       get('subjects', sp('/subjects'), { items: [] }),
+      get('profile', sp('/profile'), null),
+      get('mediums', sp('/mediums'), { items: [] }),
       get('me', sp('/staff/me'), { staff: null }),
       can('staff.read')
         ? all(sp('/staff')).then(function (v) {
@@ -1087,9 +1089,18 @@
         if (!R.year) {
           R.sections = [];
           R.csub = {};
+          R.syllabi = [];
           return;
         }
         var jobs = [
+          http('GET', sp('/syllabi?academicYearId=' + R.year.id)).then(
+            function (v) {
+              R.syllabi = v.items || [];
+            },
+            function () {
+              R.syllabi = [];
+            },
+          ),
           http('GET', sp('/sections?academicYearId=' + R.year.id)).then(function (v) {
             R.sections = v.items || [];
           }),
@@ -1245,6 +1256,8 @@
         SUBJ_CUSTOM.push(s);
     });
 
+    sylApply(R);
+
     /* students */
     window.STU = (R.students || []).map(function (x, i) {
       var en = x.enrollment,
@@ -1365,7 +1378,13 @@
     var done = !!R.year && CLS12.length > 0;
     window.FS = done
       ? { pending: false, year: true, days: true, cls: true, onb: true }
-      : { pending: true, year: !!R.year, days: !!R.timings, cls: CLS12.length > 0 };
+      : {
+          pending: true,
+          prof: !!PROF.board && MEDS.length > 0,
+          year: !!R.year,
+          days: !!R.timings,
+          cls: CLS12.length > 0,
+        };
     window.ADM_FRESH = false;
 
     /* approvals come from the API (slice 3 rest): never the prototype's sample requests */
@@ -2139,8 +2158,391 @@
     }, 30000);
   }
 
+  /* ---------- school profile, mediums and syllabus (docs/api/school-syllabus.md) ----------
+     The API's records go into the design's own variables: PROF, MEDS (id, l = language code,
+     se = semi-English), SECMED ("class|section" -> medium id, '' when not set) and SYLB
+     ("class|stream|subject|medium" -> { id, st, src, ch }). A syllabus's chapters are fetched when
+     its screen opens; until then `ch` holds placeholders so the chapter counts are right. */
+  var SUGG = {},
+    BOOKS = {};
+  function sylChapter(c) {
+    return { id: c.id, t: c.title, no: c.chapterNo || '', sc: c.section || '', tp: c.topics || [] };
+  }
+  function sylBook(b) {
+    var x = {
+      id: b.bookId,
+      sub: b.subjectName,
+      m: b.medium,
+      t: b.title,
+      ch: new Array(b.chapterCount || 0).fill(''),
+      match: b.match,
+    };
+    BOOKS[x.id] = x;
+    return x;
+  }
+  /* Every design key of one API syllabus: the class without a stream and each of its streams. */
+  function sylKeys(c, sb, m) {
+    return [''].concat(streamsOf(c)).map(function (st) {
+      return sylKey(c, st, sb, m);
+    });
+  }
+  function sylFill(y, full) {
+    y.id = full.id;
+    y.st = full.status === 'published' ? 'pub' : 'draft';
+    y.src = full.sourceBookId || '';
+    y.ch = (full.chapters || []).map(sylChapter);
+    y.lazy = false;
+    if (full.sourceBook) sylBook(full.sourceBook);
+    return y;
+  }
+  function sylApply(R) {
+    var p = R.profile || {};
+    window.PROF = {
+      board: p.board || '',
+      bstate: p.boardState || '',
+      bother: p.boardOther || '',
+      min: p.minorityStatus || '',
+      mdet: p.minorityDetail || '',
+    };
+    window.MEDS = ((R.mediums && R.mediums.items) || []).map(function (m) {
+      return { id: m.id, l: m.languageCode, se: !!m.semiEnglish };
+    });
+    window.SECMED = {};
+    (R.sections || []).forEach(function (x) {
+      var at = IDS.secOf[x.id];
+      if (at) SECMED[at[0] + '|' + at[1]] = x.schoolMediumId || '';
+    });
+    window.SYLB = {};
+    SUGG = {};
+    (R.syllabi || []).forEach(function (x) {
+      var c = IDS.clsOf[x.classId];
+      if (!c) return;
+      var y = {
+        id: x.id,
+        st: x.status === 'published' ? 'pub' : 'draft',
+        src: x.sourceBookId || '',
+        ch: new Array(x.chapterCount || 0).fill(0).map(function () {
+          return { t: '…', no: '', sc: '', tp: [] };
+        }),
+        lazy: true,
+      };
+      sylKeys(c, x.subjectName, x.schoolMediumId).forEach(function (k) {
+        SYLB[k] = y;
+      });
+    });
+  }
+  /* The syllabus screen opened: fetch its chapters once. */
+  BR.sylOpen = function (c, st, sb, m) {
+    var y = SYLB[sylKey(c, st, sb, m)];
+    if (!y || !y.lazy || y.loading) return;
+    y.loading = true;
+    http('GET', sp('/syllabi/' + y.id)).then(
+      function (full) {
+        y.loading = false;
+        sylFill(y, full);
+        if (/^syl(set|books):/.test(curKey())) render(true);
+      },
+      function (e) {
+        y.loading = false;
+        say(msg(e));
+      },
+    );
+  };
+  /* Suggested textbooks of a class subject in one medium, in the design's own shape:
+     { why: 'board' | 'medium' } or { L: books }. Empty while the request runs. */
+  BR.sylBooks = function (c, sb, m) {
+    var k = c + '|' + sb + '|' + m;
+    if (SUGG[k]) return SUGG[k];
+    if (!IDS.cls[c] || !IDS.subj[sb] || !m) return { why: 'medium' };
+    SUGG[k] = { L: [] };
+    http(
+      'GET',
+      sp(
+        '/syllabus-suggestions?classId=' +
+          IDS.cls[c] +
+          '&subjectId=' +
+          IDS.subj[sb] +
+          '&schoolMediumId=' +
+          m,
+      ),
+    ).then(
+      function (r) {
+        SUGG[k] =
+          r.reason === 'board_not_supported'
+            ? { why: 'board' }
+            : r.reason === 'no_books_for_medium'
+              ? { why: 'medium' }
+              : { L: (r.items || []).map(sylBook) };
+        if (/^syl(set|books):/.test(curKey())) render(true);
+      },
+      function (e) {
+        delete SUGG[k];
+        say(msg(e));
+      },
+    );
+    return SUGG[k];
+  };
+  BR.book = function (id) {
+    return BOOKS[id] || null;
+  };
+  /* Principal's Academic setup summary: the school's own profile line. */
+  BR.profLine = function () {
+    if (!PROF.board) return 'Not set';
+    return (
+      esc(boardLine()) +
+      (MEDS.length ? ' · <span data-i18n-medium>' + MEDS.map(medName).join(', ') + '</span>' : '')
+    );
+  };
+  /* The open syllabus on the server: created on its first change. */
+  function sylEnsure(cur) {
+    var y = cur.y;
+    if (y.id) return Promise.resolve(y);
+    var q = cur.key.split('|'),
+      c = +q[0],
+      sb = q[2],
+      m = q[3];
+    return http('POST', sp('/syllabi'), {
+      academicYearId: IDS.year,
+      classId: IDS.cls[c],
+      subjectId: IDS.subj[sb],
+      schoolMediumId: m,
+    }).then(function (full) {
+      sylFill(y, full);
+      sylKeys(c, sb, m).forEach(function (k) {
+        SYLB[k] = y;
+      });
+      return y;
+    });
+  }
+  function write(p, done) {
+    busy(true);
+    return p.then(
+      function (v) {
+        busy(false);
+        return done(v);
+      },
+      function (e) {
+        busy(false);
+        say(msg(e));
+      },
+    );
+  }
+  /* Chapter order after a drag: shown at once, saved, put back if the API refuses. */
+  BR.sylOrder = function (y, ord) {
+    if (y.lazy) return true;
+    var before = y.ch;
+    y.ch = ord.map(function (i) {
+      return before[i];
+    });
+    render(true);
+    busy(true);
+    http('PUT', sp('/syllabi/' + y.id + '/chapters/order'), {
+      chapterIds: y.ch.map(function (x) {
+        return x.id;
+      }),
+    }).then(
+      function (full) {
+        busy(false);
+        sylFill(y, full);
+        render(true);
+        toast('Chapter order saved');
+      },
+      function (e) {
+        busy(false);
+        y.ch = before;
+        render(true);
+        say(msg(e));
+      },
+    );
+    return true;
+  };
+  /* Returns true when the action was handled here (live and valid); false lets the design run
+     (its validation messages, confirm sheets, or the API-off sample behaviour). */
+  function sylAct1(a) {
+    var x, y, cur, i;
+    if (a === 'prSave') {
+      var P = S.prf || PROF;
+      prKeep(P);
+      if (!P.board || (P.board === 'other' && !P.bother.trim()) || !P.min || !MEDS.length)
+        return false;
+      var body = {
+        board: P.board,
+        boardState: P.board === 'state_board' ? 'Maharashtra' : null,
+        boardOther: P.board === 'other' ? P.bother.trim() : null,
+        minorityStatus: P.min,
+        minorityDetail: P.min === 'none' ? null : P.mdet.trim() || null,
+      };
+      write(http('PUT', sp('/profile'), body), function (r) {
+        PROF.board = r.board || '';
+        PROF.bstate = r.boardState || '';
+        PROF.bother = r.boardOther || '';
+        PROF.min = r.minorityStatus || '';
+        PROF.mdet = r.minorityDetail || '';
+        SUGG = {};
+        delete S.prf;
+        fsMark('prof');
+        S.stack.pop();
+        render();
+        toast('School profile saved');
+      });
+      return true;
+    }
+    if (a === 'medAddOk') {
+      var sel = document.getElementById('mdL'),
+        l = sel && sel.value,
+        se = !!document.getElementById('mdSe').checked && l !== 'english';
+      if (
+        !l ||
+        MEDS.some(function (m) {
+          return m.l === l && !!m.se === se;
+        })
+      )
+        return false;
+      write(http('POST', sp('/mediums'), { languageCode: l, semiEnglish: se }), function (m) {
+        MEDS.push({ id: m.id, l: m.languageCode, se: !!m.semiEnglish });
+        SUGG = {};
+        closeSheet();
+        render(true);
+        toast(medName(MEDS[MEDS.length - 1]) + ' added', 1);
+      });
+      return true;
+    }
+    if (a.indexOf('medDel:') === 0) {
+      var id = a.slice(7),
+        md = medById(id);
+      if (!md || (MEDS.length > 1 && medUse(id)) || sylUse(id)) return false;
+      if (
+        MEDS.length === 1 &&
+        CLS12.some(function (c) {
+          return SEC(c).length;
+        })
+      )
+        return false;
+      write(http('DELETE', sp('/mediums/' + id)), function () {
+        window.MEDS = MEDS.filter(function (m) {
+          return m.id !== id;
+        });
+        Object.keys(SECMED).forEach(function (k) {
+          if (SECMED[k] === id) SECMED[k] = '';
+        });
+        SUGG = {};
+        render(true);
+        toast(medName(md) + ' removed', 1);
+      });
+      return true;
+    }
+    if (a.indexOf('secMedSet:') === 0) {
+      var z = a.slice(10).split('~'),
+        q = z[0].split('-'),
+        cs = q[0] + '|' + q.slice(1).join('-'),
+        sid = IDS.sec[cs];
+      if (!sid) return false;
+      write(http('PATCH', sp('/sections/' + sid), { schoolMediumId: z[1] }), function () {
+        SECMED[cs] = z[1];
+        S.stack.pop();
+        render(true);
+        toast('Medium saved');
+      });
+      return true;
+    }
+    if (!/^(sylUse|chAddOk$|chEdOk:|chDelOk:|sylPub:)/.test(a)) return false;
+    cur = sylCur();
+    if (!cur) return false;
+    y = cur.y;
+    if (y.lazy) return true; /* its chapters are still loading */
+    if (a.indexOf('sylUse:') === 0) {
+      if (y.ch.length) return false; /* the design asks before replacing chapters */
+      a = 'sylUseOk:' + a.slice(7);
+    }
+    if (a.indexOf('sylUseOk:') === 0) {
+      var bid = a.slice(9),
+        replace = y.ch.length > 0;
+      write(
+        sylEnsure(cur).then(function () {
+          return http('POST', sp('/syllabi/' + y.id + '/import'), {
+            bookId: bid,
+            replace: replace,
+          });
+        }),
+        function (full) {
+          sylFill(y, full);
+          closeSheet();
+          if (curKey().indexOf('sylbooks:') === 0) S.stack.pop();
+          render();
+          if (y.ch.length) toast(y.ch.length + ' chapters copied');
+        },
+      );
+      return true;
+    }
+    if (a === 'chAddOk' || a.indexOf('chEdOk:') === 0) {
+      x = chRead();
+      if (!x) return true; /* chRead showed what is missing */
+      var data = { title: x.t, chapterNo: x.no || null, section: x.sc || null, topics: x.tp };
+      if (a === 'chAddOk') {
+        write(
+          sylEnsure(cur).then(function () {
+            return http('POST', sp('/syllabi/' + y.id + '/chapters'), data);
+          }),
+          function (c) {
+            y.ch.push(sylChapter(c));
+            closeSheet();
+            render(true);
+            toast('Chapter added');
+          },
+        );
+      } else {
+        i = +a.slice(7);
+        write(
+          http('PATCH', sp('/syllabi/' + y.id + '/chapters/' + y.ch[i].id), data),
+          function (c) {
+            y.ch[i] = sylChapter(c);
+            closeSheet();
+            render(true);
+            toast('Chapter saved');
+          },
+        );
+      }
+      return true;
+    }
+    if (a.indexOf('chDelOk:') === 0) {
+      i = +a.slice(8);
+      var gone = y.ch[i];
+      write(
+        http('DELETE', sp('/syllabi/' + y.id + '/chapters/' + gone.id)).then(function () {
+          y.ch.splice(i, 1);
+          /* a published syllabus with no chapters left goes back to draft, as in the design */
+          if (!y.ch.length && y.st === 'pub')
+            return http('POST', sp('/syllabi/' + y.id + '/unpublish')).then(function () {
+              y.st = 'draft';
+            });
+        }),
+        function () {
+          closeSheet();
+          render(true);
+          toast('Chapter deleted');
+        },
+      );
+      return true;
+    }
+    if (a.indexOf('sylPub:') === 0) {
+      var on = a === 'sylPub:1';
+      if (on && !y.ch.length) return false;
+      write(
+        http('POST', sp('/syllabi/' + y.id + (on ? '/publish' : '/unpublish'))),
+        function (full) {
+          sylFill(y, full);
+          render(true);
+          toast(on ? 'Syllabus published. Students can see it now' : 'Syllabus moved to draft');
+        },
+      );
+      return true;
+    }
+    return false;
+  }
+
   BR.act1 = function (a) {
     if (!S.role) return false;
+    if (sylAct1(a)) return true;
     if (a.indexOf('approve:') === 0 || a.indexOf('reject:') === 0) return apDecide(a, 1);
     /* Download credentials (Login details, right after adding a student or staff member) */
     if (a === 'rqdl') {

@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
+import { ipAndSubjectTracker, ipTracker } from './auth-throttle.js';
 import { AuthProvider } from './auth-provider.js';
 import { CredentialsService } from './credentials.service.js';
 import { IdentityModule } from './identity.module.js';
@@ -22,11 +23,23 @@ import { TemporaryPasswordGuard } from './temporary-password.guard.js';
   imports: [
     IdentityModule,
     UsersModule,
-    // Per-IP limit on the public auth routes. In memory: fine for one instance; Redis later.
+    // Limits on the public auth routes: per IP + subject (identifier, phone or refresh session) and a
+    // looser ceiling per IP. In memory: fine for one instance; Redis later.
     ThrottlerModule.forRootAsync({
       inject: [APP_CONFIG],
       useFactory: (config: AppConfig) => [
-        { name: 'auth', ttl: 60_000, limit: config.authRateLimitPerMinute },
+        {
+          name: 'auth',
+          ttl: 60_000,
+          limit: config.authRateLimitPerMinute,
+          getTracker: ipAndSubjectTracker,
+        },
+        {
+          name: 'auth-ip',
+          ttl: 60_000,
+          limit: config.authIpRateLimitPerMinute,
+          getTracker: ipTracker,
+        },
       ],
     }),
   ],

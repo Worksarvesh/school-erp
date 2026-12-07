@@ -1,12 +1,18 @@
+import { isIP } from 'node:net';
 import { Global, Module } from '@nestjs/common';
 
 export interface AppConfig {
   appEnv: 'development' | 'test' | 'staging' | 'production';
   jwtAccessSecret: string;
-  /** Express `trust proxy` value. Off by default; enable only behind a known proxy. */
-  trustProxy: boolean | number | string;
-  /** Requests per minute per IP on the public auth routes. */
+  /**
+   * Express `trust proxy`: false (default), a hop count, or a comma-separated list of the proxies'
+   * IPs/CIDRs. Never `true` (that trusts any X-Forwarded-For a client sends).
+   */
+  trustProxy: false | number | string;
+  /** Requests per minute per IP and subject (identifier, phone or refresh session) on auth routes. */
   authRateLimitPerMinute: number;
+  /** Requests per minute per IP on auth routes, across all subjects (one school NAT shares this). */
+  authIpRateLimitPerMinute: number;
   /** Failed logins per identifier per 15 minutes before 429. */
   loginFailuresPerWindow: number;
   /**
@@ -45,6 +51,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtAccessSecret: secret,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     authRateLimitPerMinute: positiveInt(env.AUTH_RATE_LIMIT_PER_MINUTE, 20),
+    authIpRateLimitPerMinute: positiveInt(env.AUTH_IP_RATE_LIMIT_PER_MINUTE, 300),
     loginFailuresPerWindow: positiveInt(env.LOGIN_FAILURES_PER_WINDOW, 5),
     ...loadOtpConfig(env, appEnv),
     otpHashSecret: requireSecret(env, 'OTP_HASH_SECRET'),
@@ -93,10 +100,25 @@ function requireSecret(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
-function parseTrustProxy(value: string | undefined): boolean | number | string {
+function parseTrustProxy(value: string | undefined): false | number | string {
   if (!value || value === 'false') return false;
-  if (value === 'true') return true;
-  return /^\d+$/.test(value) ? Number(value) : value;
+  if (/^\d+$/.test(value)) return Number(value);
+  const entries = value.split(',').map((e) => e.trim());
+  // Only the proxies' own addresses: `true`, `loopback` and the like would trust spoofed headers too.
+  if (!entries.every(isIpOrCidr)) {
+    throw new Error(
+      'TRUST_PROXY must be false, a hop count, or a comma-separated list of IPs/CIDRs',
+    );
+  }
+  return entries.join(',');
+}
+
+function isIpOrCidr(entry: string): boolean {
+  const [ip = '', bits, ...rest] = entry.split('/');
+  const version = isIP(ip);
+  if (version === 0 || rest.length > 0) return false;
+  if (bits === undefined) return true;
+  return /^\d{1,3}$/.test(bits) && Number(bits) <= (version === 4 ? 32 : 128);
 }
 
 function positiveInt(value: string | undefined, fallback: number): number {

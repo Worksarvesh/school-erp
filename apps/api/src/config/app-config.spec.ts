@@ -22,11 +22,27 @@ describe('loadAppConfig', () => {
     ).toHaveLength(16);
   });
 
-  it('has trust proxy off unless set', () => {
+  it('has trust proxy off unless set; a hop count or proxy IPs/CIDRs when set', () => {
     expect(loadAppConfig(BASE).trustProxy).toBe(false);
     expect(loadAppConfig({ ...BASE, TRUST_PROXY: 'false' }).trustProxy).toBe(false);
-    expect(loadAppConfig({ ...BASE, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
     expect(loadAppConfig({ ...BASE, TRUST_PROXY: '1' }).trustProxy).toBe(1);
+    expect(loadAppConfig({ ...BASE, TRUST_PROXY: '10.0.0.0/8, 192.0.2.7' }).trustProxy).toBe(
+      '10.0.0.0/8,192.0.2.7',
+    );
+    expect(loadAppConfig({ ...BASE, TRUST_PROXY: 'fd00::/8' }).trustProxy).toBe('fd00::/8');
+  });
+
+  it('refuses trust proxy values that would trust a client-sent X-Forwarded-For', () => {
+    for (const TRUST_PROXY of [
+      'true',
+      'loopback',
+      '*',
+      '10.0.0.0/33',
+      '10.0.0.1/8/1',
+      'proxy.local',
+    ]) {
+      expect(() => loadAppConfig({ ...BASE, TRUST_PROXY }), TRUST_PROXY).toThrow(/TRUST_PROXY/);
+    }
   });
 
   it('refuses to start without an explicit APP_ENV (no silent development default)', () => {

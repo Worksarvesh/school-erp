@@ -420,6 +420,76 @@ describe('rate limits', () => {
       await limited.close();
     }
   });
+
+  /** A test app built with these env values (restored afterwards). */
+  async function withEnv(
+    vars: Record<string, string>,
+    fn: (app: Awaited<ReturnType<typeof createTestApp>>) => Promise<void>,
+  ) {
+    const previous = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, vars);
+    const limited = await createTestApp(prisma);
+    try {
+      await fn(limited);
+    } finally {
+      for (const [k, v] of Object.entries(previous)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      await limited.close();
+    }
+  }
+
+  it('keys the auth limit on IP and identifier: one shared school IP is not one bucket', async () => {
+    await withEnv({ AUTH_RATE_LIMIT_PER_MINUTE: '3' }, async (limited) => {
+      const attempt = (identifier: string) =>
+        request(limited.getHttpServer())
+          .post('/v1/auth/login')
+          .send({ identifier, password: 'wrong-password-123' });
+      for (let i = 0; i < 3; i++) {
+        await attempt('nat-a@example.test').expect(401);
+      }
+      // Another person behind the same address still gets an answer.
+      await attempt('nat-b@example.test').expect(401);
+      // The hammered account is limited.
+      expect((await attempt('nat-a@example.test')).status).toBe(429);
+    });
+  });
+
+  it('still caps one IP across all identifiers (password spraying)', async () => {
+    await withEnv(
+      { AUTH_RATE_LIMIT_PER_MINUTE: '100', AUTH_IP_RATE_LIMIT_PER_MINUTE: '4' },
+      async (limited) => {
+        const attempt = (n: number) =>
+          request(limited.getHttpServer())
+            .post('/v1/auth/login')
+            .send({ identifier: `spray-${n}@example.test`, password: 'wrong-password-123' });
+        for (let n = 0; n < 4; n++) {
+          await attempt(n).expect(401);
+        }
+        expect((await attempt(99)).status).toBe(429);
+      },
+    );
+  });
+
+  it('behind one trusted proxy, a spoofed X-Forwarded-For entry does not change the client IP', async () => {
+    await withEnv(
+      { TRUST_PROXY: '1', AUTH_RATE_LIMIT_PER_MINUTE: '100', AUTH_IP_RATE_LIMIT_PER_MINUTE: '2' },
+      async (limited) => {
+        // The proxy appends the real client (198.51.100.1); the client invented the left part.
+        const attempt = (xff: string, n: number) =>
+          request(limited.getHttpServer())
+            .post('/v1/auth/login')
+            .set('X-Forwarded-For', xff)
+            .send({ identifier: `xff-${n}@example.test`, password: 'wrong-password-123' });
+        await attempt('203.0.113.10, 198.51.100.1', 1).expect(401);
+        await attempt('203.0.113.11, 198.51.100.1', 2).expect(401);
+        expect((await attempt('203.0.113.12, 198.51.100.1', 3)).status).toBe(429);
+        // A different real client behind the proxy has its own bucket.
+        await attempt('203.0.113.10, 198.51.100.2', 4).expect(401);
+      },
+    );
+  });
 });
 
 describe('error shape and request ids', () => {

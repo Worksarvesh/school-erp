@@ -22,6 +22,8 @@ The server forwards `/v1/*` to the API, so the browser talks to one origin. Two 
 - `API_URL`: where the API runs (default `http://localhost:3000`);
 - `PORT`: this server's port (default 5180).
 
+The server sets `X-Forwarded-For` to the address it saw and drops any `X-Forwarded-For`, `X-Real-IP` or `Forwarded` the client sent, so behind it the API may use `TRUST_PROXY=1` (one hop) and still see the real client IP.
+
 Demo sign-in, after `pnpm --filter api run seed`: Principal, mobile `9000010101` and OTP `999999` (the local fixed OTP provider). The seed adds no Admin, Vice Principal, staff or students; the Principal adds them in the app, and each gets a username (`SCH0001A0001`, …) and a temporary password. For the Approval Center the seed also adds two sign-ins with no staff record, password `SEED_DEMO_PASSWORD`: `vp.sunrise@demo.school-erp.test` (Vice Principal) and `teacher.sunrise@demo.school-erp.test` (teacher), with five demo requests (`docs/api/3b-approvals.md`).
 
 `proof:live` signs in as `SCH0001VP0001`, `SCH0001A0001`, `SCH0001TS0001` and `SCH0001NTS0001` with the password in `SEED_DEMO_PASSWORD`, so create those accounts first.

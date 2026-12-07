@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native';
 import { Pressable, TextInput, View } from 'react-native';
 import { Button, Screen, useTheme, Text, MAX_FONT_SCALE } from '@school-erp/ui';
@@ -16,6 +17,7 @@ const emptyDigits = () => Array.from({ length: OTP_LENGTH }, () => '');
  * After sign-in the root layout guard moves the parent to Home (parents never see profile completion).
  */
 export function OtpScreen() {
+  const { t } = useTranslation('auth');
   const router = useRouter();
   const { colors, spacing, radii, typography } = useTheme();
   const { mobile = '' } = useLocalSearchParams<{ mobile?: string }>();
@@ -100,7 +102,7 @@ export function OtpScreen() {
         <View style={{ padding: spacing.xl }}>
           <Button
             testID="verify-otp"
-            label="Verify"
+            label={t('otp.verify')}
             size="lg"
             disabled={!complete}
             loading={loading}
@@ -119,7 +121,7 @@ export function OtpScreen() {
             textAlign: 'center',
           }}
         >
-          Enter the code
+          {t('otp.title')}
         </Text>
         <Text
           style={{
@@ -128,12 +130,12 @@ export function OtpScreen() {
             textAlign: 'center',
           }}
         >
-          We sent a {OTP_LENGTH}-digit code to +91 {formatMobile(mobile)}.
+          {t('otp.sentTo', { length: OTP_LENGTH, mobile: formatMobile(mobile) })}
         </Text>
       </View>
 
       <View
-        accessibilityLabel={`One-time code, ${OTP_LENGTH} digits`}
+        accessibilityLabel={t('otp.codeA11y', { length: OTP_LENGTH })}
         style={{
           flexDirection: 'row',
           justifyContent: 'space-between',
@@ -149,9 +151,9 @@ export function OtpScreen() {
               inputs.current[index] = el;
             }}
             testID={`otp-${index}`}
-            accessibilityLabel={`Digit ${index + 1} of ${OTP_LENGTH}`}
+            accessibilityLabel={t('otp.digitA11y', { index: index + 1, length: OTP_LENGTH })}
             value={digit}
-            onChangeText={(t) => onChangeBox(index, t)}
+            onChangeText={(text) => onChangeBox(index, text)}
             onKeyPress={(e) => onKeyPress(index, e)}
             onFocus={() => setFocused(index)}
             keyboardType="number-pad"
@@ -183,7 +185,7 @@ export function OtpScreen() {
           fontSize: typography.fontSizes.xs,
         }}
       >
-        Demo build: any {OTP_LENGTH} digits work.
+        {t('otp.demo', { length: OTP_LENGTH })}
       </Text>
 
       <View
@@ -199,7 +201,7 @@ export function OtpScreen() {
           accessibilityRole="button"
           accessibilityState={{ disabled: secondsLeft > 0 }}
           accessibilityLabel={
-            secondsLeft > 0 ? `Resend code in ${secondsLeft} seconds` : 'Resend code'
+            secondsLeft > 0 ? t('otp.resendInSeconds', { count: secondsLeft }) : t('otp.resend')
           }
           disabled={secondsLeft > 0}
           onPress={onResend}
@@ -212,12 +214,12 @@ export function OtpScreen() {
               fontWeight: typography.fontWeights.medium,
             }}
           >
-            {secondsLeft > 0 ? `Resend code in ${timerLabel}` : 'Resend code'}
+            {secondsLeft > 0 ? t('otp.resendIn', { time: timerLabel }) : t('otp.resend')}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel="Change mobile number"
+          accessibilityLabel={t('otp.changeNumberA11y')}
           onPress={() => router.back()}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
@@ -228,7 +230,7 @@ export function OtpScreen() {
               fontWeight: typography.fontWeights.medium,
             }}
           >
-            Change number
+            {t('otp.changeNumber')}
           </Text>
         </Pressable>
       </View>

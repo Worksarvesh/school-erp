@@ -1,0 +1,25 @@
+{
+  "title": "Fees",
+  "backHome": "Go back to Home",
+  "pageTitle": "Fees & Payments",
+  "pendingBalance": "TOTAL PENDING BALANCE",
+  "due": "Due {{date}}",
+  "allPaid": "All paid",
+  "breakdown": "Fee Breakdown",
+  "itemA11y": "{{title}}, {{amount}}, {{status}}",
+  "status": {
+    "paid": "paid",
+    "pending": "pending"
+  },
+  "badge": {
+    "paid": "PAID",
+    "pending": "PENDING"
+  },
+  "history": "Recent History",
+  "viewAllA11y": "View all history",
+  "showLessA11y": "Show less history",
+  "viewAll": "View All",
+  "viewLess": "View Less",
+  "shortDate": "{{month}} {{day}}",
+  "longDate": "{{month}} {{day}}, {{year}}"
+}

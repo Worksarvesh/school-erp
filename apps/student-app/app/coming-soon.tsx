@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { Header, Screen, StateView } from '@school-erp/ui';
 
 /**
@@ -7,16 +8,17 @@ import { Header, Screen, StateView } from '@school-erp/ui';
  * Career Guidance, Events). UI only: no backend exists for these.
  */
 export default function ComingSoonRoute() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { title } = useLocalSearchParams<{ title?: string }>();
-  const name = typeof title === 'string' && title.length > 0 ? title : 'This feature';
+  const name = typeof title === 'string' && title.length > 0 ? title : t('comingSoon.thisFeature');
 
   return (
     <Screen header={<Header title={name} showBack onBack={() => router.back()} />}>
       <StateView
         state="empty"
-        title="Coming soon"
-        description={`${name} will be available in a future update.`}
+        title={t('comingSoon.title')}
+        description={t('comingSoon.body', { name })}
       />
     </Screen>
   );

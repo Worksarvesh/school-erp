@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { Screen, Header, Card, Badge, StateView, useTheme, StyleSheet, Text } from '@school-erp/ui';
 import type { NoticeDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { useFormat } from '@/i18n';
 
 export function SchoolNoticesScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
+  const { t } = useTranslation('notices');
+  const f = useFormat();
 
   const [notices, setNotices] = useState<NoticeDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,7 +32,7 @@ export function SchoolNoticesScreen() {
 
   return (
     <Screen
-      header={<Header title="School Notices" showBack onBack={() => router.back()} />}
+      header={<Header title={t('title')} showBack onBack={() => router.back()} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
       onRefresh={loadNotices}
@@ -41,17 +45,13 @@ export function SchoolNoticesScreen() {
           marginBottom: spacing.md,
         }}
       >
-        Official school circulars, academic notifications, and event announcements.
+        {t('intro')}
       </Text>
 
       {loading ? (
-        <StateView state="loading" title="Loading notices..." />
+        <StateView state="loading" title={t('loading')} />
       ) : notices.length === 0 ? (
-        <StateView
-          state="empty"
-          title="No notices"
-          description="There are no active notices at this time."
-        />
+        <StateView state="empty" title={t('empty')} description={t('emptyBody')} />
       ) : (
         notices.map((notice) => (
           <Card
@@ -62,7 +62,9 @@ export function SchoolNoticesScreen() {
           >
             <View style={styles.cardTop}>
               <Badge label={notice.category.toUpperCase()} variant="info" size="sm" />
-              {notice.isImportant ? <Badge label="IMPORTANT" variant="error" size="sm" /> : null}
+              {notice.isImportant ? (
+                <Badge label={t('important')} variant="error" size="sm" />
+              ) : null}
             </View>
 
             <Text
@@ -92,10 +94,10 @@ export function SchoolNoticesScreen() {
 
             <View style={styles.cardBottom}>
               <Text style={{ color: colors.textMuted, fontSize: typography.fontSizes.xs }}>
-                By: {notice.authorName}
+                {t('by', { name: notice.authorName })}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: typography.fontSizes.xs }}>
-                {new Date(notice.publishedAt).toLocaleDateString()}
+                {f.date(notice.publishedAt)}
               </Text>
             </View>
           </Card>

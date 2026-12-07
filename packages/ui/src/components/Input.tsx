@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View, TextInput, TouchableOpacity, type TextInputProps } from 'react-native';
 import { MAX_FONT_SCALE, StyleSheet } from '../theme/responsive.js';
-import { Text } from './Text.js';
+import { Text, useTextStyle } from './Text.js';
 import { useTheme } from '../theme/theme.context.js';
 
 export interface InputProps extends TextInputProps {
@@ -23,6 +24,7 @@ export function Input({
   style,
   ...rest
 }: InputProps) {
+  const { t } = useTranslation();
   const { colors, spacing, radii, typography } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -30,6 +32,11 @@ export function Input({
   const hasError = Boolean(error);
   const borderColor = hasError ? colors.error : isFocused ? colors.borderFocus : colors.border;
 
+  const inputStyle = useTextStyle([
+    styles.input,
+    { color: colors.text, fontSize: typography.fontSizes.base },
+    style,
+  ]);
   return (
     <View style={styles.container}>
       <Text
@@ -59,14 +66,7 @@ export function Input({
         {leftIcon ? <View style={{ marginRight: spacing.sm }}>{leftIcon}</View> : null}
         <TextInput
           maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={[
-            styles.input,
-            {
-              color: colors.text,
-              fontSize: typography.fontSizes.base,
-            },
-            style,
-          ]}
+          style={inputStyle}
           placeholderTextColor={colors.textMuted}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
@@ -83,11 +83,13 @@ export function Input({
             style={styles.eyeButton}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            accessibilityLabel={
+              showPassword ? t('actions.hidePassword') : t('actions.showPassword')
+            }
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-              {showPassword ? 'Hide' : 'Show'}
+              {showPassword ? t('actions.hide') : t('actions.show')}
             </Text>
           </TouchableOpacity>
         ) : null}

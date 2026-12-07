@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import type { Href } from 'expo-router';
 import { useRouter } from 'expo-router';
 import { Screen, Header, Card, Badge, StateView, useTheme, StyleSheet, Text } from '@school-erp/ui';
 import type { NotificationDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { useFormat } from '@/i18n';
+
+const TIME = { hour: '2-digit', minute: '2-digit' } as const;
 
 export function NotificationCenterScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
+  const { t } = useTranslation('notifications');
+  const f = useFormat();
 
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +47,7 @@ export function NotificationCenterScreen() {
 
   return (
     <Screen
-      header={<Header title="Notifications" showBack onBack={() => router.back()} />}
+      header={<Header title={t('title')} showBack onBack={() => router.back()} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
       onRefresh={loadNotifications}
@@ -54,17 +60,13 @@ export function NotificationCenterScreen() {
           marginBottom: spacing.md,
         }}
       >
-        Personal alerts for your assignments, attendance, and fee status.
+        {t('intro')}
       </Text>
 
       {loading ? (
-        <StateView state="loading" title="Loading notifications..." />
+        <StateView state="loading" title={t('loading')} />
       ) : notifications.length === 0 ? (
-        <StateView
-          state="empty"
-          title="All caught up!"
-          description="You have no notifications right now."
-        />
+        <StateView state="empty" title={t('empty')} description={t('emptyBody')} />
       ) : (
         notifications.map((notif) => {
           const isUnread = !notif.readAt;
@@ -106,16 +108,13 @@ export function NotificationCenterScreen() {
                     {notif.body}
                   </Text>
                 </View>
-                {isUnread ? <Badge label="New" variant="info" size="sm" /> : null}
+                {isUnread ? <Badge label={t('new')} variant="info" size="sm" /> : null}
               </View>
 
               <Text
                 style={{ color: colors.textMuted, fontSize: 10, marginTop: 8, textAlign: 'right' }}
               >
-                {new Date(notif.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                {f.time(notif.createdAt, TIME)}
               </Text>
             </Card>
           );

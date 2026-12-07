@@ -1,0 +1,42 @@
+{
+  "title": "Syllabus",
+  "searchSubjects": "Search subjects or teachers",
+  "searchChapters": "Search chapters",
+  "searchTopics": "Search topics",
+  "banner": {
+    "learn": "Learn",
+    "grow": "Grow",
+    "achieve": "Achieve 💜"
+  },
+  "subjects": "Subjects",
+  "subjectCount": "{{n}} Subjects",
+  "noSubjects": "No subjects found",
+  "noChapters": "No chapters found",
+  "noTopics": "No topics found",
+  "tryAnother": "Try another search.",
+  "subjectA11y": "{{name}}, {{done}} of {{total}} chapters, {{percent}} percent",
+  "teacher": "Teacher: {{name}}",
+  "chapters": "{{done}} / {{total}} Chapters",
+  "topicCount": "{{n}} Topics",
+  "topicsCompleted": "{{done}} / {{total}} Topics completed",
+  "status": {
+    "completed": "Completed",
+    "in_progress": "In Progress",
+    "upcoming": "Upcoming"
+  },
+  "topicNote": {
+    "completed": "Completed",
+    "in_progress": "Being taught now",
+    "upcoming": "Coming up"
+  },
+  "subjectNotFound": "Subject not found",
+  "chapterNotFound": "Chapter not found",
+  "chapter": "Chapter",
+  "locked": "Locked",
+  "keepGoing": "Keep going!",
+  "doingGreat": "You're doing great! 💜",
+  "keepGoingA11y": "Keep going! You're doing great!",
+  "studyTips": "Study tips",
+  "completedTopics": "Completed Topics",
+  "remainingTopics": "Remaining Topics"
+}

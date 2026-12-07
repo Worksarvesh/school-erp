@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, BadgeCheck, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COMMUNITY_CHATS } from '@/mock/community';
@@ -19,6 +20,8 @@ const DEEP = '#4B18AA';
  */
 export function MessagesScreen() {
   const router = useRouter();
+  const { t } = useTranslation('community');
+  const { t: tc } = useTranslation('common');
   const [query, setQuery] = useState('');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
@@ -37,7 +40,7 @@ export function MessagesScreen() {
         <Pressable
           testID="community-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tc('actions.goBack')}
           hitSlop={12}
           onPress={back}
           style={styles.side}
@@ -45,7 +48,7 @@ export function MessagesScreen() {
           <ArrowLeft size={scaled(26)} color="#111827" />
         </Pressable>
         <Text accessibilityRole="header" style={styles.title}>
-          Community
+          {t('title')}
         </Text>
         <View style={[styles.side, styles.sideRight]}>
           <Image source={homeImages.avatar} style={styles.photo} resizeMode="cover" />
@@ -60,7 +63,7 @@ export function MessagesScreen() {
             testID="community-search"
             value={query}
             onChangeText={setQuery}
-            placeholder="Search Messages, groups..."
+            placeholder={t('searchList')}
             placeholderTextColor="#6B7280"
             style={[styles.searchInput, NO_OUTLINE]}
           />
@@ -71,7 +74,7 @@ export function MessagesScreen() {
             key={c.id}
             testID={`chat-${c.id}`}
             accessibilityRole="button"
-            accessibilityLabel={`Open ${c.title}`}
+            accessibilityLabel={t('openA11y', { title: c.title })}
             onPress={() => router.push({ pathname: '/community/[id]', params: { id: c.id } })}
             style={styles.card}
           >
@@ -101,7 +104,7 @@ export function MessagesScreen() {
             </View>
           </Pressable>
         ))}
-        {chats.length === 0 ? <Text style={styles.empty}>No chats found.</Text> : null}
+        {chats.length === 0 ? <Text style={styles.empty}>{t('noChats')}</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );

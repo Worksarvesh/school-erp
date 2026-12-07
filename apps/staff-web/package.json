@@ -12,5 +12,9 @@
     "proof:off": "node proof/run.mjs off",
     "proof:live": "node proof/run.mjs live",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/noto-sans-devanagari": "^0.4.2",
+    "jsdom": "^31.0.1"
   }
 }

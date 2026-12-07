@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Lock, Phone, User } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Text, scaled } from '@school-erp/ui';
 import { useAuthStore } from '@school-erp/mobile-core';
@@ -8,8 +9,15 @@ import { mockSignInResponse } from '@/mock/auth';
 import { MOCK_UNREGISTERED_PARENT_MOBILE } from '@/mock/student';
 import type { AppRole } from '@/state/session';
 import { useSession } from '@/state/session';
+import { useValidationText } from '@/i18n';
 import { AUTH, AuthButton, AuthField, AuthLink, AuthShell } from '../components/AuthKit';
-import { fieldErrors, normalizeMobile, parentLoginSchema, studentLoginSchema } from '../validation';
+import {
+  fieldErrors,
+  normalizeMobile,
+  parentLoginSchema,
+  PASSWORD_MIN_LENGTH,
+  studentLoginSchema,
+} from '../validation';
 
 /**
  * "Login To your Account" (V1.2), role-aware:
@@ -31,6 +39,8 @@ export function RoleAwareLoginScreen() {
 }
 
 function StudentLogin() {
+  const { t } = useTranslation('auth');
+  const vt = useValidationText();
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
   const [username, setUsername] = useState('');
@@ -77,16 +87,11 @@ function StudentLogin() {
   };
 
   return (
-    <AuthShell
-      title="Login To your Account"
-      subtitle={
-        'Login using the username given by your school.\nYou can add your other details after logging in.'
-      }
-    >
+    <AuthShell title={t('login.title')} subtitle={t('login.studentSubtitle')}>
       <AuthField
         testID="username"
-        label="Username"
-        placeholder="Enter your username"
+        label={t('login.username')}
+        placeholder={t('login.usernamePlaceholder')}
         icon={<User size={scaled(22)} color={AUTH.icon} />}
         autoCapitalize="none"
         autoCorrect={false}
@@ -98,12 +103,12 @@ function StudentLogin() {
           clearError('username');
         }}
         onBlur={() => validateField('username', username)}
-        error={errors.username}
+        error={vt(errors.username)}
       />
       <AuthField
         testID="password"
-        label="Password"
-        placeholder="Enter your password"
+        label={t('login.password')}
+        placeholder={t('login.passwordPlaceholder')}
         icon={<Lock size={scaled(22)} color={AUTH.icon} />}
         isPassword
         textContentType="password"
@@ -115,17 +120,17 @@ function StudentLogin() {
         }}
         onBlur={() => validateField('password', password)}
         onSubmitEditing={() => void onSubmit()}
-        error={errors.password}
+        error={vt(errors.password, { min: PASSWORD_MIN_LENGTH })}
       />
       <AuthLink
         testID="forgot-password"
-        label="Forgot Password?"
-        a11yLabel="Forgot password? Contact your school admin"
+        label={t('login.forgotPassword')}
+        a11yLabel={t('login.forgotPasswordA11y')}
         onPress={() => router.push('/(auth)/contact-admin')}
       />
       <AuthButton
         testID="sign-in"
-        label="Sign in"
+        label={t('login.signIn')}
         loading={loading}
         onPress={() => void onSubmit()}
       />
@@ -134,6 +139,8 @@ function StudentLogin() {
 }
 
 function ParentLogin() {
+  const { t } = useTranslation('auth');
+  const vt = useValidationText();
   const router = useRouter();
   const [mobile, setMobile] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -158,16 +165,14 @@ function ParentLogin() {
 
   return (
     <AuthShell
-      title="Login To your Account"
-      subtitle={
-        "Enter the mobile number registered with your child's school.\nWe will send you a one-time code."
-      }
+      title={t('login.title')}
+      subtitle={t('login.parentSubtitle')}
       onBack={() => router.replace('/(auth)/role-select')}
     >
       <AuthField
         testID="mobile"
-        label="Mobile number"
-        placeholder="10-digit mobile number"
+        label={t('login.mobile')}
+        placeholder={t('login.mobilePlaceholder')}
         icon={<Phone size={scaled(22)} color={AUTH.icon} />}
         keyboardType="number-pad"
         textContentType="telephoneNumber"
@@ -180,17 +185,17 @@ function ParentLogin() {
           setNoAccount(false);
         }}
         onSubmitEditing={onSendOtp}
-        error={error}
+        error={vt(error)}
       />
 
       {noAccount ? (
         <View testID="no-account" accessibilityLiveRegion="polite" style={{ marginBottom: 18 }}>
           <Text style={{ color: AUTH.error, fontSize: 13, marginBottom: 6 }}>
-            No account found for this number. Please contact your school.
+            {t('login.noAccount')}
           </Text>
           <AuthLink
             testID="contact-school"
-            label="Contact School"
+            label={t('login.contactSchool')}
             onPress={() =>
               router.push({ pathname: '/(auth)/contact-admin', params: { reason: 'no-account' } })
             }
@@ -198,7 +203,7 @@ function ParentLogin() {
         </View>
       ) : null}
 
-      <AuthButton testID="send-otp" label="Send OTP" trailingArrow onPress={onSendOtp} />
+      <AuthButton testID="send-otp" label={t('login.sendOtp')} trailingArrow onPress={onSendOtp} />
     </AuthShell>
   );
 }

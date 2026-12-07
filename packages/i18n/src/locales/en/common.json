@@ -1,0 +1,69 @@
+{
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "back": "Back",
+    "continue": "Continue",
+    "retry": "Retry",
+    "done": "Done",
+    "goBack": "Go back",
+    "show": "Show",
+    "hide": "Hide",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
+  },
+  "language": {
+    "title": "Language",
+    "choose": "Choose language"
+  },
+  "app": {
+    "starting": "Starting School Portal...",
+    "name": "School Portal"
+  },
+  "status": {
+    "pleaseWait": "Please wait...",
+    "loading": "Loading...",
+    "today": "Today"
+  },
+  "tabs": {
+    "home": "Home",
+    "academic": "Academic",
+    "community": "Community",
+    "fees": "Fees",
+    "profile": "Profile"
+  },
+  "state": {
+    "errorTitle": "Something went wrong",
+    "emptyTitle": "No data available",
+    "successTitle": "Action completed successfully",
+    "errorBody": "An error occurred while fetching information. Please try again.",
+    "emptyBody": "There are no items to display at this time."
+  },
+  "select": {
+    "placeholder": "Select",
+    "opensList": "Opens a list of options",
+    "closeList": "Close list",
+    "clear": "Clear selection"
+  },
+  "comingSoon": {
+    "title": "Coming soon",
+    "thisFeature": "This feature",
+    "body": "{{name}} will be available in a future update."
+  },
+  "date": {
+    "long": "{{weekday}}, {{month}} {{day}}"
+  },
+  "subjects": {
+    "mathematics": "Mathematics",
+    "science": "Science",
+    "english": "English",
+    "socialScience": "Social Science",
+    "computer": "Computer",
+    "generalKnowledge": "General Knowledge"
+  },
+  "search": {
+    "open": "Search",
+    "close": "Close search"
+  }
+}

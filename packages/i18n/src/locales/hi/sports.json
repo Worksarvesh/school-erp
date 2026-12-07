@@ -1,0 +1,23 @@
+{
+  "title": "खेल",
+  "banner": {
+    "title": "स्कूल की खेल टीम\nमें शामिल हों",
+    "subtitle": "अपनी प्रतिभा पहचानें, आत्मविश्वास बढ़ाएँ!",
+    "details": "विवरण देखें",
+    "detailsA11y": "विवरण देखें"
+  },
+  "categoriesTitle": "खेल श्रेणियाँ",
+  "seeAll": "सभी देखें",
+  "eventsTitle": "आने वाले खेल कार्यक्रम",
+  "viewAll": "सभी देखें",
+  "categories": {
+    "cricket": "क्रिकेट",
+    "football": "फ़ुटबॉल",
+    "basketball": "बास्केटबॉल",
+    "badminton": "बैडमिंटन",
+    "volleyball": "वॉलीबॉल",
+    "tabletennis": "टेबल टेनिस",
+    "athletics": "एथलेटिक्स",
+    "other": "अन्य"
+  }
+}

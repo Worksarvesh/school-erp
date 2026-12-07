@@ -1,0 +1,34 @@
+{
+  "title": "गृहपाठ",
+  "view": {
+    "all": "सर्व",
+    "subject": "विषय"
+  },
+  "status": {
+    "completed": "पूर्ण",
+    "pending": "अपूर्ण"
+  },
+  "rowA11y": "{{title}}, {{subject}}, {{status}}",
+  "loading": "गृहपाठ लोड होत आहे...",
+  "empty": "गृहपाठ नाही",
+  "emptyBody": "तुमचे सर्व काम पूर्ण झाले आहे.",
+  "backToSubjects": "विषयांवर परत जा",
+  "emptySubject": "सध्या {{subject}} विषयाचा गृहपाठ नाही.",
+  "detail": {
+    "title": "गृहपाठ",
+    "loading": "असाइनमेंट लोड होत आहे...",
+    "notFound": "असाइनमेंट सापडले नाही",
+    "goBack": "मागे जा",
+    "completed": "पूर्ण झाले",
+    "pending": "बाकी",
+    "assignedBy": "कोणी दिले -",
+    "assignedDate": "दिल्याची तारीख:",
+    "due": "जमा करण्याची तारीख:",
+    "done": "झाले",
+    "doneChecked": "झाले ✓"
+  },
+  "pages": {
+    "itemA11y": "{{title}}, पान {{page}} / {{pages}}",
+    "dotsA11y": "पान {{page}} / {{pages}}"
+  }
+}

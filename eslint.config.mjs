@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
+import i18next from 'eslint-plugin-i18next';
 
 export default tseslint.config(
   {
@@ -42,6 +43,65 @@ export default tseslint.config(
     rules: {
       'no-undef': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { caughtErrors: 'none' }],
+    },
+  },
+  {
+    // Every UI text in the student app goes through t() (packages/i18n); data stays as stored.
+    files: ['apps/student-app/**/*.tsx'],
+    // shortcut: dead screens no route imports are left untranslated; delete them (or translate
+    // them) before any route uses them again.
+    ignores: [
+      'apps/student-app/src/features/auth/screens/LoginScreen.tsx',
+      'apps/student-app/src/features/dashboard/screens/DashboardScreen.tsx',
+      'apps/student-app/src/features/onboarding/screens/MandatoryOnboardingScreen.tsx',
+      'apps/student-app/src/features/communication/screens/MessagesScreen.tsx',
+    ],
+    plugins: { i18next },
+    rules: {
+      'i18next/no-literal-string': [
+        'error',
+        {
+          mode: 'jsx-only',
+          // Plugin defaults plus tr/tc, the names used where `t` is taken (a loop variable) or
+          // a second namespace is needed.
+          callees: {
+            exclude: [
+              'i18n(ext)?',
+              't',
+              'tr',
+              'tc',
+              'require',
+              'addEventListener',
+              'removeEventListener',
+              'postMessage',
+              'getElementById',
+              'dispatch',
+              'commit',
+              'includes',
+              'indexOf',
+              'endsWith',
+              'startsWith',
+            ],
+          },
+          'jsx-attributes': {
+            include: [
+              'title',
+              'subtitle',
+              'label',
+              'placeholder',
+              'message',
+              'description',
+              'hint',
+              'error',
+              'accessibilityLabel',
+              'accessibilityHint',
+              'actionLabel',
+              'emptyText',
+              'text',
+            ],
+          },
+        },
+      ],
     },
   },
   {

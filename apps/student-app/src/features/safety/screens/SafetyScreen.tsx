@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Asterisk, Phone } from 'lucide-react-native';
 import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileTopBar } from '@/features/profile/components/ProfileTopBar';
@@ -15,15 +16,16 @@ const RED_SOFT = '#FDECEF';
 /** Safety, built to the approved design: a Quick Dial list that opens the phone dialler. */
 export function SafetyScreen() {
   const router = useRouter();
+  const { t } = useTranslation('safety');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
 
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
-      <ProfileTopBar title="Safety" onBack={back} />
+      <ProfileTopBar title={t('title')} onBack={back} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.heading}>
-          Quick Dial
+          {t('quickDial')}
         </Text>
         {QUICK_DIAL.map((c) => (
           <ContactRow key={c.id} contact={c} />
@@ -34,6 +36,7 @@ export function SafetyScreen() {
 }
 
 function ContactRow({ contact }: { contact: QuickDialContact }) {
+  const { t } = useTranslation('safety');
   const call = () => void Linking.openURL(`tel:${contact.dial}`).catch(() => undefined);
   return (
     <View style={styles.card} testID={`quick-dial-${contact.id}`}>
@@ -59,7 +62,7 @@ function ContactRow({ contact }: { contact: QuickDialContact }) {
       <Pressable
         testID={`call-${contact.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`Call ${contact.title}`}
+        accessibilityLabel={t('callA11y', { name: contact.title })}
         onPress={call}
         style={({ pressed }) => [styles.call, pressed && { opacity: 0.7 }]}
       >

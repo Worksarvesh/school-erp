@@ -1,0 +1,16 @@
+{
+  "title": "शैक्षणिक",
+  "backHome": "होमवर परत जा",
+  "homeworkDue": "बाकी गृहपाठ",
+  "homeworkA11y_one": "बाकी गृहपाठ, {{count}} काम",
+  "homeworkA11y_other": "बाकी गृहपाठ, {{count}} कामे",
+  "tasks_one": "{{count}} काम",
+  "tasks_other": "{{count}} कामे",
+  "due": {
+    "today": "आज पर्यंत, {{time}}",
+    "tomorrow": "उद्यापर्यंत, {{time}}",
+    "on": "{{day}} {{month}} पर्यंत, {{time}}"
+  },
+  "attendance": "उपस्थिती",
+  "openCalendar": "उपस्थिती कॅलेंडर उघडा"
+}

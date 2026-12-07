@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft, ArrowRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +15,7 @@ import {
 import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Eye, EyeOff } from 'lucide-react-native';
+import { LanguageSwitch } from '@/i18n/LanguageSwitch';
 
 /** Fixed light palette for the auth screens (approved design: white, violet accent). */
 export const AUTH = {
@@ -41,6 +43,7 @@ interface AuthShellProps {
 
 /** White auth screen: back arrow beside a left-aligned title and subtitle, then the form. */
 export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps) {
+  const { t } = useTranslation();
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="dark" />
@@ -54,7 +57,7 @@ export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps)
               <Pressable
                 testID="auth-back"
                 accessibilityRole="button"
-                accessibilityLabel="Go back"
+                accessibilityLabel={t('actions.goBack')}
                 hitSlop={12}
                 onPress={onBack}
                 style={styles.back}
@@ -65,7 +68,7 @@ export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps)
             <Pressable
               testID="auth-back"
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={t('actions.goBack')}
               hitSlop={12}
               onPress={onBack}
               style={styles.back}
@@ -82,6 +85,10 @@ export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps)
           <View style={styles.form}>{children}</View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {/* Over the empty top-right corner, so the approved layout does not move. */}
+      <View style={styles.language}>
+        <LanguageSwitch color={AUTH.subtitle} activeColor={AUTH.accent} />
+      </View>
     </SafeAreaView>
   );
 }
@@ -98,6 +105,7 @@ interface AuthFieldProps extends TextInputProps {
 
 /** Labelled pill input with a violet leading icon. */
 export function AuthField({ label, icon, error, isPassword, testID, ...input }: AuthFieldProps) {
+  const { t } = useTranslation('auth');
   const [hidden, setHidden] = useState(true);
   return (
     <View style={styles.fieldWrap}>
@@ -116,7 +124,7 @@ export function AuthField({ label, icon, error, isPassword, testID, ...input }: 
         {isPassword ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            accessibilityLabel={hidden ? t('login.showPassword') : t('login.hidePassword')}
             hitSlop={10}
             onPress={() => setHidden((h) => !h)}
           >
@@ -177,6 +185,7 @@ export function AuthButton({
   loading?: boolean;
   trailingArrow?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <Pressable
       testID={testID}
@@ -187,7 +196,7 @@ export function AuthButton({
       onPress={onPress}
       style={[styles.button, loading && styles.buttonDisabled]}
     >
-      <Text style={styles.buttonLabel}>{loading ? 'Please wait...' : label}</Text>
+      <Text style={styles.buttonLabel}>{loading ? t('status.pleaseWait') : label}</Text>
       {trailingArrow ? <ArrowRight size={scaled(18)} color="#FFFFFF" /> : null}
     </Pressable>
   );
@@ -196,6 +205,7 @@ export function AuthButton({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   root: { flex: 1, backgroundColor: AUTH.background },
+  language: { position: 'absolute', top: 24, right: 16 },
   content: { paddingHorizontal: 16, paddingTop: 72, paddingBottom: 32 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   back: { paddingTop: 6 },

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Image, Modal, Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -37,11 +38,7 @@ const SUBJECT_ICONS: Record<string, LucideIcon> = {
 const SUBJECT_ICON_BG = '#EDE9FE';
 const SUBJECT_ICON_FG = '#7C3AED';
 
-const TABS: readonly { key: ExamResultKind; label: string }[] = [
-  { key: 'unit_test', label: 'Unit Test' },
-  { key: 'mid_term', label: 'Mid Term' },
-  { key: 'end_sem', label: 'End Sem' },
-];
+const TABS: readonly ExamResultKind[] = ['unit_test', 'mid_term', 'end_sem'];
 
 /** Grade pill colours: A+ green, A blue, anything else amber. */
 function gradeColors(grade: string): { bg: string; fg: string } {
@@ -66,6 +63,7 @@ export function resultTotals(result: MockExamResult): {
  * the subject-wise marks table. The exam dropdown picks another published result of that tab. MOCK data only.
  */
 export function ExamResultScreen() {
+  const { t } = useTranslation('exams');
   const [tab, setTab] = useState<ExamResultKind>('unit_test');
   const [resultId, setResultId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -77,22 +75,24 @@ export function ExamResultScreen() {
 
   const tabs = (
     <View style={styles.segment} accessibilityRole="tablist">
-      {TABS.map((t) => {
-        const active = t.key === tab;
+      {TABS.map((k) => {
+        const active = k === tab;
         return (
           <Pressable
-            key={t.key}
-            testID={`exam-result-tab-${t.key}`}
+            key={k}
+            testID={`exam-result-tab-${k}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => {
-              setTab(t.key);
+              setTab(k);
               setResultId(null);
               setDownloadError(false);
             }}
             style={[styles.segmentItem, active && styles.segmentItemActive]}
           >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{t.label}</Text>
+            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+              {t(`result.tabs.${k}`)}
+            </Text>
           </Pressable>
         );
       })}
@@ -102,22 +102,22 @@ export function ExamResultScreen() {
   if (!result || !totals) {
     return (
       <Screen>
-        <ExamHeader title="Result" testID="exam-result" />
+        <ExamHeader title={t('result.title')} testID="exam-result" />
         {tabs}
-        <StateView state="empty" title="No results yet" />
+        <StateView state="empty" title={t('result.empty')} />
       </Screen>
     );
   }
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
-      <ExamHeader title="Result" testID="exam-result" />
+      <ExamHeader title={t('result.title')} testID="exam-result" />
       {tabs}
 
       <Pressable
         testID="exam-result-dropdown"
         accessibilityRole="button"
-        accessibilityLabel={`${result.title}, choose exam`}
+        accessibilityLabel={t('result.chooseA11y', { title: result.title })}
         onPress={() => setPickerOpen(true)}
         style={({ pressed }) => [styles.dropdown, pressed && styles.pressedBtn]}
       >
@@ -141,17 +141,20 @@ export function ExamResultScreen() {
           </View>
         </View>
         <View style={styles.infoRow}>
-          <InfoItem label="Roll No" value={String(mockStudent.rollNumber)} />
+          <InfoItem label={t('result.rollNo')} value={String(mockStudent.rollNumber)} />
           <View style={styles.infoDivider} />
-          <InfoItem label="Class" value={`${mockStudent.className} - ${mockStudent.section}`} />
+          <InfoItem
+            label={t('result.class')}
+            value={`${mockStudent.className} - ${mockStudent.section}`}
+          />
           <View style={styles.infoDivider} />
-          <InfoItem label="Year" value={result.academicYear} />
+          <InfoItem label={t('result.year')} value={result.academicYear} />
         </View>
       </View>
 
       <View style={styles.panel}>
         <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle}>Overall Result</Text>
+          <Text style={styles.panelTitle}>{t('result.overall')}</Text>
         </View>
         <View style={styles.overallBody}>
           <ScoreRing percent={totals.percent} />
@@ -163,13 +166,13 @@ export function ExamResultScreen() {
                 fill={result.passed ? '#16A34A' : '#DC2626'}
               />
               <Text style={[styles.statusText, !result.passed && styles.statusTextFail]}>
-                {result.passed ? 'Pass' : 'Fail'}
+                {result.passed ? t('result.pass') : t('result.fail')}
               </Text>
             </View>
             <Text style={styles.remark}>{result.remark}</Text>
           </View>
           <View style={styles.gradeBox}>
-            <Text style={styles.gradeLabel}>GRADE</Text>
+            <Text style={styles.gradeLabel}>{t('result.grade')}</Text>
             <Text style={styles.gradeValue}>{result.overallGrade}</Text>
           </View>
         </View>
@@ -177,16 +180,18 @@ export function ExamResultScreen() {
 
       <View style={styles.panel}>
         <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle}>Subject-Wise Marks</Text>
+          <Text style={styles.panelTitle}>{t('result.subjectWise')}</Text>
           <View style={styles.headerPill}>
-            <Text style={styles.headerPillText}>{result.subjects.length} Subjects</Text>
+            <Text style={styles.headerPillText}>
+              {t('result.subjectCount', { n: result.subjects.length })}
+            </Text>
           </View>
         </View>
         <View style={[styles.tableRow, styles.tableHead]}>
-          <Text style={[styles.th, styles.subjectCol]}>SUBJECT</Text>
-          <Text style={[styles.th, styles.numCol]}>MAX{'\n'}MARKS</Text>
-          <Text style={[styles.th, styles.numCol]}>OBTAINED</Text>
-          <Text style={[styles.th, styles.gradeCol]}>GRADE</Text>
+          <Text style={[styles.th, styles.subjectCol]}>{t('result.th.subject')}</Text>
+          <Text style={[styles.th, styles.numCol]}>{t('result.th.maxMarks')}</Text>
+          <Text style={[styles.th, styles.numCol]}>{t('result.th.obtained')}</Text>
+          <Text style={[styles.th, styles.gradeCol]}>{t('result.grade')}</Text>
         </View>
         {result.subjects.map((s) => {
           const Icon = SUBJECT_ICONS[s.subject] ?? BookOpen;
@@ -212,7 +217,7 @@ export function ExamResultScreen() {
           );
         })}
         <View style={[styles.tableRow, styles.totalRow]}>
-          <Text style={[styles.totalLabel, styles.subjectCol]}>Total Aggregated</Text>
+          <Text style={[styles.totalLabel, styles.subjectCol]}>{t('result.total')}</Text>
           <Text style={[styles.td, styles.numCol]}>{totals.max}</Text>
           <Text style={[styles.td, styles.tdBold, styles.numCol]}>{totals.obtained}</Text>
           <View style={styles.gradeCol}>
@@ -226,14 +231,17 @@ export function ExamResultScreen() {
       <Pressable
         testID="exam-result-download"
         accessibilityRole="button"
-        accessibilityLabel="Download result as PDF"
+        accessibilityLabel={t('result.downloadA11y')}
         accessibilityState={{ disabled: downloading, busy: downloading }}
         disabled={downloading}
         onPress={async () => {
           setDownloading(true);
           setDownloadError(false);
           try {
-            await downloadResultPdf(resultHtml(result, totals), result.title);
+            await downloadResultPdf(
+              resultHtml(result, totals, t),
+              t('result.pdf.title', { title: result.title }),
+            );
           } catch {
             setDownloadError(true);
           } finally {
@@ -244,12 +252,10 @@ export function ExamResultScreen() {
       >
         <Download size={scaled(18)} color="#FFFFFF" />
         <Text style={styles.downloadText}>
-          {downloading ? 'Preparing PDF...' : 'Download as PDF'}
+          {downloading ? t('result.preparing') : t('result.download')}
         </Text>
       </Pressable>
-      {downloadError ? (
-        <Text style={styles.downloadError}>Could not create the PDF. Please try again.</Text>
-      ) : null}
+      {downloadError ? <Text style={styles.downloadError}>{t('result.downloadError')}</Text> : null}
 
       <Modal
         visible={pickerOpen}
@@ -260,11 +266,11 @@ export function ExamResultScreen() {
         <Pressable
           style={styles.backdrop}
           accessibilityRole="button"
-          accessibilityLabel="Close exam list"
+          accessibilityLabel={t('result.closeList')}
           onPress={() => setPickerOpen(false)}
         />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Choose exam</Text>
+          <Text style={styles.sheetTitle}>{t('result.choose')}</Text>
           {tabResults.map((r) => {
             const active = r.id === result.id;
             return (
@@ -283,7 +289,9 @@ export function ExamResultScreen() {
                   <Text style={[styles.sheetOptionText, active && styles.sheetOptionActive]}>
                     {r.title}
                   </Text>
-                  <Text style={styles.sheetOptionSub}>Academic Year {r.academicYear}</Text>
+                  <Text style={styles.sheetOptionSub}>
+                    {t('result.academicYear', { year: r.academicYear })}
+                  </Text>
                 </View>
                 {active ? <Check size={scaled(18)} color={PURPLE} /> : null}
               </Pressable>
@@ -312,12 +320,13 @@ const RING_STROKE = 7;
 function ScoreRing({ percent }: { percent: number }) {
   const r = (RING_SIZE - RING_STROKE) / 2;
   const circumference = 2 * Math.PI * r;
+  const { t } = useTranslation('exams');
   const clamped = Math.max(0, Math.min(100, percent));
   return (
     <View
       style={styles.ringWrap}
       accessible
-      accessibilityLabel={`Total score ${clamped} percent`}
+      accessibilityLabel={t('result.scoreA11y', { percent: clamped })}
       testID="exam-result-score"
     >
       <View style={styles.ring}>
@@ -351,7 +360,7 @@ function ScoreRing({ percent }: { percent: number }) {
           <Text style={styles.ringValue}>{clamped}%</Text>
         </View>
       </View>
-      <Text style={styles.ringLabel}>TOTAL SCORE</Text>
+      <Text style={styles.ringLabel}>{t('result.totalScore')}</Text>
     </View>
   );
 }

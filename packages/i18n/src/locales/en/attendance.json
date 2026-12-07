@@ -1,0 +1,39 @@
+{
+  "title": "Attendance",
+  "status": {
+    "present": "Present",
+    "absent": "Absent",
+    "holiday": "Holiday",
+    "notMarked": "Not marked"
+  },
+  "period": {
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "yearly": "Yearly"
+  },
+  "calendar": {
+    "monthA11y": "Month: {{month}}",
+    "monthHint": "Opens a list of months",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "dayWithStatus": "{{date}}, {{status}}",
+    "statusTitle": "Attendance Status",
+    "closeMonthList": "Close month list",
+    "selectMonth": "Select month"
+  },
+  "insights": {
+    "overall": "Overall Attendance",
+    "legendA11y_one": "{{status}}: {{count}} day. Show chart",
+    "legendA11y_other": "{{status}}: {{count}} days. Show chart",
+    "chartTitle": "{{status}} days: {{count}} ({{range}})",
+    "thisWeek": "this week",
+    "thisYear": "this academic year",
+    "weekShort": "W{{n}}"
+  },
+  "remark": {
+    "good": "Good, Keep it up!",
+    "fair": "Fair, keep going!",
+    "low": "Low attendance, please improve"
+  }
+}

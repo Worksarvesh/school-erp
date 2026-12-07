@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays, ChevronRight, Menu, Search, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Pressable, TextInput, View } from 'react-native';
 import {
   Screen,
@@ -14,6 +16,7 @@ import {
 } from '@school-erp/ui';
 import { mockAssignments, type MockAssignment } from '@/mock/assignments';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import {
   CalendarSheet,
   FilterMenuSheet,
@@ -22,12 +25,7 @@ import {
 } from '../components/AssignmentSheets';
 import { assignmentTab, sameDay, useSubmissions, type AssignmentTab } from '../submissions';
 
-const TABS: readonly { key: AssignmentTab; label: string }[] = [
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'past', label: 'Past' },
-  { key: 'submitted', label: 'Submitted' },
-];
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const TABS: readonly AssignmentTab[] = ['upcoming', 'past', 'submitted'];
 const LINK_BLUE = '#2563EB';
 
 /** One active filter at a time, chosen from the ☰ menu or the calendar button. */
@@ -49,14 +47,16 @@ export function matchesFilter(a: MockAssignment, filter: AssignmentFilter | null
   return a.chapter === filter.value;
 }
 
-function filterLabel(filter: AssignmentFilter): string {
-  if (filter.kind === 'calendar') {
-    return `Due ${filter.date.getDate()} ${MONTHS[filter.date.getMonth()]}`;
-  }
-  return filter.kind === 'subject' ? `Subject: ${filter.value}` : `Chapter: ${filter.value}`;
+function filterLabel(
+  filter: AssignmentFilter,
+  t: TFunction<['assignments', 'common']>,
+  dayMonth: (d: Date) => string,
+): string {
+  if (filter.kind === 'calendar') return t('filter.due', { date: dayMonth(filter.date) });
+  return filter.kind === 'subject'
+    ? t('filter.subject', { value: filter.value })
+    : t('filter.chapter', { value: filter.value });
 }
-
-const dayMonth = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 
 /**
  * Assignment list, built to the approved design: back and ☰ filter menu (calendar, subject,
@@ -64,6 +64,10 @@ const dayMonth = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
  * assignment. A card opens the submission page. MOCK data only.
  */
 export function AssignmentListScreen() {
+  const { t } = useTranslation(['assignments', 'common']);
+  const f = useFormat();
+  const monthShort = (d: Date) => f.monthsShort[d.getMonth()]?.toUpperCase();
+  const dayMonth = (d: Date) => `${d.getDate()} ${monthShort(d)}`;
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -117,19 +121,19 @@ export function AssignmentListScreen() {
         <Pressable
           testID="assignment-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(24)} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Assignment
+          {t('title')}
         </Text>
         <Pressable
           testID="assignment-menu-button"
           accessibilityRole="button"
-          accessibilityLabel="Filter menu"
+          accessibilityLabel={t('filterMenuA11y')}
           onPress={() => setSheet('menu')}
           style={styles.headerButton}
         >
@@ -145,9 +149,9 @@ export function AssignmentListScreen() {
             testID="assignment-search"
             value={query}
             onChangeText={setQuery}
-            placeholder="Search subjects, records"
+            placeholder={t('searchPlaceholder')}
             placeholderTextColor={colors.textMuted}
-            accessibilityLabel="Search assignments"
+            accessibilityLabel={t('searchA11y')}
             style={styles.searchInput}
             returnKeyType="search"
           />
@@ -155,7 +159,7 @@ export function AssignmentListScreen() {
         <Pressable
           testID="assignment-calendar"
           accessibilityRole="button"
-          accessibilityLabel="Open calendar"
+          accessibilityLabel={t('openCalendar')}
           onPress={() => setSheet('calendar')}
           style={[
             styles.calendarButton,
@@ -174,29 +178,33 @@ export function AssignmentListScreen() {
           <Pressable
             testID="assignment-filter-chip"
             accessibilityRole="button"
-            accessibilityLabel={`${filterLabel(filter)}, remove filter`}
+            accessibilityLabel={t('filter.removeA11y', {
+              filter: filterLabel(filter, t, dayMonth),
+            })}
             onPress={() => setFilter(null)}
             style={styles.chip}
           >
-            <Text style={styles.chipText}>{filterLabel(filter)}</Text>
+            <Text style={styles.chipText}>{filterLabel(filter, t, dayMonth)}</Text>
             <X size={scaled(13)} color={colors.primary} />
           </Pressable>
         </View>
       ) : null}
 
       <View style={styles.tabs} accessibilityRole="tablist">
-        {TABS.map((t) => {
-          const active = t.key === tab;
+        {TABS.map((key) => {
+          const active = key === tab;
           return (
             <Pressable
-              key={t.key}
-              testID={`assignment-tab-${t.key}`}
+              key={key}
+              testID={`assignment-tab-${key}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setTab(t.key)}
+              onPress={() => setTab(key)}
               style={[styles.tab, active && styles.tabActive]}
             >
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
+              <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                {t(`tabs.${key}`)}
+              </Text>
             </Pressable>
           );
         })}
@@ -205,8 +213,8 @@ export function AssignmentListScreen() {
       {visible.length === 0 ? (
         <StateView
           state="empty"
-          title={tab === 'submitted' ? 'Nothing submitted yet' : 'No assignments'}
-          description={query || filter ? 'Try another search or filter.' : undefined}
+          title={tab === 'submitted' ? t('empty.submitted') : t('empty.none')}
+          description={query || filter ? t('empty.tryAnother') : undefined}
         />
       ) : (
         <View style={styles.list}>
@@ -220,7 +228,11 @@ export function AssignmentListScreen() {
                   style={({ pressed }) => pressed && styles.cardPressed}
                   testID={`assignment-${a.id}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`${a.subject}, ${a.title}, due ${dayMonth(a.dueOn)}`}
+                  accessibilityLabel={t('card.a11y', {
+                    subject: a.subject,
+                    title: a.title,
+                    date: dayMonth(a.dueOn),
+                  })}
                   onPress={() =>
                     router.push({ pathname: '/assignments/[id]', params: { id: a.id } })
                   }
@@ -228,16 +240,16 @@ export function AssignmentListScreen() {
                   <View style={styles.cardTop}>
                     <View style={styles.dateBox}>
                       <Text style={styles.dateDay}>{a.assignedOn.getDate()}</Text>
-                      <Text style={styles.dateMonth}>{MONTHS[a.assignedOn.getMonth()]}</Text>
+                      <Text style={styles.dateMonth}>{monthShort(a.assignedOn)}</Text>
                     </View>
                     <View style={styles.infoBox}>
                       <Text style={styles.infoValue}>{dayMonth(a.dueOn)}</Text>
-                      <Text style={styles.infoLabel}>Due Date</Text>
+                      <Text style={styles.infoLabel}>{t('card.dueDate')}</Text>
                     </View>
                     <View style={styles.spacer} />
                     <View style={[styles.infoBox, styles.marksBox]}>
                       <Text style={styles.infoValue}>{a.totalMarks}</Text>
-                      <Text style={styles.infoLabel}>Total Marks</Text>
+                      <Text style={styles.infoLabel}>{t('card.totalMarks')}</Text>
                     </View>
                   </View>
 
@@ -246,12 +258,14 @@ export function AssignmentListScreen() {
                     {submission ? (
                       <View style={[styles.status, styles.statusDone]}>
                         <Text style={[styles.statusText, styles.statusTextDone]}>
-                          Submitted {dayMonth(submission.submittedOn)}
+                          {t('card.submittedOn', { date: dayMonth(submission.submittedOn) })}
                         </Text>
                       </View>
                     ) : tab === 'past' ? (
                       <View style={[styles.status, styles.statusLate]}>
-                        <Text style={[styles.statusText, styles.statusTextLate]}>Overdue</Text>
+                        <Text style={[styles.statusText, styles.statusTextLate]}>
+                          {t('card.overdue')}
+                        </Text>
                       </View>
                     ) : null}
                   </View>
@@ -264,12 +278,16 @@ export function AssignmentListScreen() {
                   <Pressable
                     testID={`assignment-more-${a.id}`}
                     accessibilityRole="button"
-                    accessibilityLabel={open ? 'View less' : `View more about ${a.subject}`}
+                    accessibilityLabel={
+                      open ? t('card.viewLessA11y') : t('card.viewMoreA11y', { subject: a.subject })
+                    }
                     onPress={() => toggle(a.id)}
                     hitSlop={12}
                     style={styles.viewMore}
                   >
-                    <Text style={styles.viewMoreText}>{open ? 'View Less' : 'View More'}</Text>
+                    <Text style={styles.viewMoreText}>
+                      {open ? t('card.viewLess') : t('card.viewMore')}
+                    </Text>
                     <ChevronRight
                       size={scaled(14)}
                       color={LINK_BLUE}
@@ -303,7 +321,7 @@ export function AssignmentListScreen() {
       <OptionSheet
         visible={sheet === 'subject'}
         onClose={() => setSheet(null)}
-        title="Choose subject"
+        title={t('chooseSubject')}
         testID="assignment-subject-sheet"
         options={subjects.map((s) => ({ value: s, label: s }))}
         selected={filter?.kind === 'subject' ? filter.value : undefined}
@@ -312,7 +330,7 @@ export function AssignmentListScreen() {
       <OptionSheet
         visible={sheet === 'chapter'}
         onClose={() => setSheet(null)}
-        title="Choose chapter"
+        title={t('chooseChapter')}
         testID="assignment-chapter-sheet"
         options={chapters}
         selected={filter?.kind === 'chapter' ? filter.value : undefined}

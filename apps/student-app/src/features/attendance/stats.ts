@@ -2,26 +2,13 @@ import { ACADEMIC_YEAR_START, mockDayStatus, type DayStatus } from '@/mock/atten
 
 export type Period = 'weekly' | 'monthly' | 'yearly';
 export type Counts = Record<DayStatus, number>;
+/** One chart bar; the screen names it (weekday, week number or month) in the UI language. */
 export interface Bar {
-  label: string;
+  kind: 'weekday' | 'week' | 'month';
+  /** Weekday 0-6 (Sunday first), week of the month 0-5, or month 0-11. */
+  index: number;
   value: number;
 }
-
-const WEEKDAY_INITIALS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTH_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 /** The Sunday-to-Saturday week that contains `date`. */
 export function weekOf(date: Date): Date[] {
@@ -83,10 +70,7 @@ export function chartBars(
 ): Bar[] {
   const has = (d: Date) => (mockDayStatus(d, today) === status ? 1 : 0);
   if (period === 'weekly') {
-    return weekOf(selected).map((d) => ({
-      label: WEEKDAY_INITIALS[d.getDay()] ?? '',
-      value: has(d),
-    }));
+    return weekOf(selected).map((d) => ({ kind: 'weekday', index: d.getDay(), value: has(d) }));
   }
   if (period === 'monthly') {
     const offset = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
@@ -95,10 +79,11 @@ export function chartBars(
       const w = Math.floor((d.getDate() - 1 + offset) / 7);
       weeks[w] = (weeks[w] ?? 0) + has(d);
     }
-    return Array.from(weeks, (v, i) => ({ label: `W${i + 1}`, value: v ?? 0 }));
+    return Array.from(weeks, (v, i) => ({ kind: 'week', index: i, value: v ?? 0 }));
   }
   return yearMonths().map((m) => ({
-    label: MONTH_SHORT[m.getMonth()] ?? '',
+    kind: 'month',
+    index: m.getMonth(),
     value: monthDates(m).reduce((n, d) => n + has(d), 0),
   }));
 }

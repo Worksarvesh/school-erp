@@ -1,6 +1,7 @@
 import { CalendarDays, Clock } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockUnitTests, type MockUnitTest } from '@/mock/exams';
 import { fonts } from '@/theme/fonts';
@@ -9,25 +10,13 @@ import {
   ExamMonthGrid,
   MonthSwitcher,
   NextPaperCard,
-  dayLabel,
   useExamCalendar,
 } from '../components/ExamCalendar';
-import {
-  ExamHeader,
-  SHORT_DAYS,
-  SHORT_MONTHS,
-  formatTimeRange,
-  pillColors,
-  startOfDay,
-} from '../components/ExamKit';
+import { ExamHeader, pillColors, startOfDay, useExamDates } from '../components/ExamKit';
 
 type Filter = 'upcoming' | 'completed' | 'all';
 
-const FILTERS: readonly { key: Filter; label: string }[] = [
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'all', label: 'All' },
-];
+const FILTERS: readonly Filter[] = ['upcoming', 'completed', 'all'];
 const SEGMENT_BLUE = '#1D63ED';
 const COMPLETED_PILL = { bg: '#DCFCE7', fg: '#16A34A' };
 
@@ -42,6 +31,8 @@ export function isCompleted(t: MockUnitTest, today: Date): boolean {
  * the marks scored. The calendar button switches to a month calendar of all tests. MOCK data only.
  */
 export function UnitTestsScreen() {
+  const { t: tr } = useTranslation('exams');
+  const { dayLabel } = useExamDates();
   const today = useMemo(() => new Date(), []);
   const tests = useMemo(() => mockUnitTests(today), [today]);
   const [filter, setFilter] = useState<Filter>('upcoming');
@@ -63,7 +54,7 @@ export function UnitTestsScreen() {
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
       <ExamHeader
-        title="Unit Test"
+        title={tr('unitTests.title')}
         testID="unit-tests"
         right={
           <CalendarToggle
@@ -96,14 +87,14 @@ export function UnitTestsScreen() {
             items={cal.inMonth}
             selected={cal.selected}
             onSelect={cal.setPicked}
-            label="unit test"
+            label={tr('unitTests.gridLabel')}
           />
           <Text style={styles.selectedTitle}>
-            {cal.selected ? dayLabel(cal.selected) : 'No unit tests this month'}
+            {cal.selected ? dayLabel(cal.selected) : tr('unitTests.noneThisMonth')}
           </Text>
           <View style={styles.calendarList}>
             {cal.selected && cal.selectedItems.length === 0 ? (
-              <Text style={styles.noTest}>No unit test on this day</Text>
+              <Text style={styles.noTest}>{tr('unitTests.noneThisDay')}</Text>
             ) : (
               cal.selectedItems.map((t, i) => (
                 <UnitTestCard key={t.id} test={t} today={today} index={i} />
@@ -115,18 +106,18 @@ export function UnitTestsScreen() {
         <>
           <View style={styles.segment} accessibilityRole="tablist">
             {FILTERS.map((f) => {
-              const active = f.key === filter;
+              const active = f === filter;
               return (
                 <Pressable
-                  key={f.key}
-                  testID={`unit-tests-${f.key}`}
+                  key={f}
+                  testID={`unit-tests-${f}`}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
-                  onPress={() => setFilter(f.key)}
+                  onPress={() => setFilter(f)}
                   style={[styles.segmentItem, active && styles.segmentItemActive]}
                 >
                   <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                    {f.label}
+                    {tr(`unitTests.filters.${f}`)}
                   </Text>
                 </Pressable>
               );
@@ -134,7 +125,7 @@ export function UnitTestsScreen() {
           </View>
 
           {visible.length === 0 ? (
-            <StateView state="empty" title="No unit tests" />
+            <StateView state="empty" title={tr('unitTests.none')} />
           ) : (
             <View style={styles.list}>
               {visible.map((t, i) => (
@@ -157,18 +148,21 @@ function UnitTestCard({
   today: Date;
   index: number;
 }) {
+  const { t: tr } = useTranslation('exams');
+  const { f, timeRange } = useExamDates();
   const done = isCompleted(t, today);
+  const status = done ? tr('unitTests.status.completed') : tr('unitTests.status.upcoming');
   const pill = done ? COMPLETED_PILL : pillColors(index);
   return (
     <View
       testID={`unit-test-${t.id}`}
-      accessibilityLabel={`${t.name}, ${t.subject}, ${done ? 'Completed' : 'Upcoming'}`}
+      accessibilityLabel={tr('unitTests.cardA11y', { name: t.name, subject: t.subject, status })}
       style={styles.card}
     >
       <View style={styles.dateBox}>
         <Text style={styles.dateDay}>{String(t.date.getDate()).padStart(2, '0')}</Text>
-        <Text style={styles.dateMonth}>{SHORT_MONTHS[t.date.getMonth()]}</Text>
-        <Text style={styles.dateWeekday}>{SHORT_DAYS[t.date.getDay()]}</Text>
+        <Text style={styles.dateMonth}>{f.monthsShort[t.date.getMonth()]}</Text>
+        <Text style={styles.dateWeekday}>{f.weekdays[t.date.getDay()]}</Text>
       </View>
       <View style={styles.body}>
         <View style={styles.titleRow}>
@@ -176,22 +170,20 @@ function UnitTestCard({
             {t.name}
           </Text>
           <View style={[styles.pill, { backgroundColor: pill.bg }]}>
-            <Text style={[styles.pillText, { color: pill.fg }]}>
-              {done ? 'Completed' : 'Upcoming'}
-            </Text>
+            <Text style={[styles.pillText, { color: pill.fg }]}>{status}</Text>
           </View>
         </View>
         <Text style={styles.subject}>{t.subject}</Text>
         <View style={styles.metaRow}>
           <Clock size={scaled(11)} color="#6B7280" />
-          <Text style={styles.meta}>{formatTimeRange(t.start, t.end)}</Text>
+          <Text style={styles.meta}>{timeRange(t.start, t.end)}</Text>
         </View>
         <View style={styles.metaRow}>
           <CalendarDays size={scaled(11)} color="#6B7280" />
           <Text style={styles.meta}>
             {t.obtained !== undefined
-              ? `Marks: ${t.obtained} / ${t.maxMarks}`
-              : `Max Marks: ${t.maxMarks}`}
+              ? tr('unitTests.marks', { obtained: t.obtained, max: t.maxMarks })
+              : tr('unitTests.maxMarks', { max: t.maxMarks })}
           </Text>
         </View>
       </View>

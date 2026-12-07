@@ -1,8 +1,15 @@
-import type { sportsImages } from '@/theme/images';
-
 /** MOCK data only: no sports API exists yet. */
 export interface SportCategory {
-  key: keyof typeof sportsImages;
+  key:
+    | 'cricket'
+    | 'football'
+    | 'basketball'
+    | 'badminton'
+    | 'volleyball'
+    | 'tabletennis'
+    | 'athletics'
+    | 'other';
+  /** English name; the UI shows sports:categories.<key>. */
   label: string;
   /** Tile background, sampled from the approved design. */
   tint: string;

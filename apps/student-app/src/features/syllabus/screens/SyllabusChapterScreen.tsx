@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { chapterTopics, findChapter, type MockTopic } from '@/mock/syllabus';
 import { fonts } from '@/theme/fonts';
@@ -13,17 +14,12 @@ import {
   SyllabusHeader,
 } from '../components/SyllabusKit';
 
-const TOPIC_NOTE = {
-  completed: 'Completed',
-  in_progress: 'Being taught now',
-  upcoming: 'Coming up',
-} as const;
-
 /**
  * One chapter: subject, teacher and topic progress, then the completed topics and the remaining
  * ones (current and upcoming) in two groups. MOCK sample topics only.
  */
 export function SyllabusChapterScreen() {
+  const { t: tr } = useTranslation('syllabus');
   const { chapterId } = useLocalSearchParams<{ chapterId: string }>();
   const found = chapterId ? findChapter(chapterId) : undefined;
   const [searching, setSearching] = useState(false);
@@ -31,11 +27,11 @@ export function SyllabusChapterScreen() {
 
   const header = (
     <SyllabusHeader
-      title={found ? (found.chapter.title.split(' - ')[0] ?? 'Chapter') : 'Chapter'}
+      title={found ? (found.chapter.title.split(' - ')[0] ?? tr('chapter')) : tr('chapter')}
       testID="syllabus-chapter"
       searching={searching}
       query={query}
-      placeholder="Search topics"
+      placeholder={tr('searchTopics')}
       onSearchChange={setQuery}
       onToggleSearch={() => {
         if (searching) setQuery('');
@@ -48,7 +44,7 @@ export function SyllabusChapterScreen() {
     return (
       <Screen>
         {header}
-        <StateView state="empty" title="Chapter not found" />
+        <StateView state="empty" title={tr('chapterNotFound')} />
       </Screen>
     );
   }
@@ -70,7 +66,7 @@ export function SyllabusChapterScreen() {
         <View style={styles.summaryText}>
           <Text style={styles.subject}>{subject.name}</Text>
           <Text style={styles.chapterTitle}>{chapter.title.split(' - ')[1] ?? chapter.title}</Text>
-          <Text style={styles.teacher}>Teacher: {subject.teacher}</Text>
+          <Text style={styles.teacher}>{tr('teacher', { name: subject.teacher })}</Text>
           <View style={styles.statusRow}>
             <StatusPill status={chapter.status} />
           </View>
@@ -78,7 +74,7 @@ export function SyllabusChapterScreen() {
             <ProgressBar percent={percent} color={SYLLABUS_BLUE} />
           </View>
           <Text style={styles.count}>
-            {doneCount} / {topics.length} Topics completed
+            {tr('topicsCompleted', { done: doneCount, total: topics.length })}
           </Text>
         </View>
         <ProgressRing
@@ -92,14 +88,22 @@ export function SyllabusChapterScreen() {
       </View>
 
       {shown.length === 0 ? (
-        <StateView state="empty" title="No topics found" description="Try another search." />
+        <StateView state="empty" title={tr('noTopics')} description={tr('tryAnother')} />
       ) : (
         <>
           {completed.length > 0 ? (
-            <TopicGroup title="Completed Topics" topics={completed} testID="topics-completed" />
+            <TopicGroup
+              title={tr('completedTopics')}
+              topics={completed}
+              testID="topics-completed"
+            />
           ) : null}
           {remaining.length > 0 ? (
-            <TopicGroup title="Remaining Topics" topics={remaining} testID="topics-remaining" />
+            <TopicGroup
+              title={tr('remainingTopics')}
+              topics={remaining}
+              testID="topics-remaining"
+            />
           ) : null}
         </>
       )}
@@ -116,6 +120,7 @@ function TopicGroup({
   topics: readonly MockTopic[];
   testID: string;
 }) {
+  const { t: tr } = useTranslation('syllabus');
   return (
     <View testID={testID}>
       <View style={styles.groupHeader}>
@@ -132,7 +137,7 @@ function TopicGroup({
               style={styles.card}
               testID={`topic-${t.id}`}
               accessible
-              accessibilityLabel={`${t.title}, ${s.label}`}
+              accessibilityLabel={`${t.title}, ${tr(`status.${t.status}`)}`}
             >
               <View style={[styles.icon, { backgroundColor: s.iconBg }]}>
                 <Icon
@@ -143,7 +148,7 @@ function TopicGroup({
               </View>
               <View style={styles.cardText}>
                 <Text style={styles.topicTitle}>{t.title}</Text>
-                <Text style={styles.topicNote}>{TOPIC_NOTE[t.status]}</Text>
+                <Text style={styles.topicNote}>{tr(`topicNote.${t.status}`)}</Text>
               </View>
               <StatusPill status={t.status} />
             </View>

@@ -1,0 +1,16 @@
+{
+  "title": "Academic",
+  "backHome": "Go back to Home",
+  "homeworkDue": "Homework Due",
+  "homeworkA11y_one": "Homework due, {{count}} task",
+  "homeworkA11y_other": "Homework due, {{count}} tasks",
+  "tasks_one": "{{count}} TASKS",
+  "tasks_other": "{{count}} TASKS",
+  "due": {
+    "today": "Due today, {{time}}",
+    "tomorrow": "Due tomorrow, {{time}}",
+    "on": "Due {{day}} {{month}}, {{time}}"
+  },
+  "attendance": "Attendance",
+  "openCalendar": "Open attendance calendar"
+}

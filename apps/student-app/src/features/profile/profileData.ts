@@ -57,7 +57,6 @@ export function profileSections(saved: OptionalProfile): SectionDef[] {
       note: 'Name, date of birth and gender are set by your school.',
       fields: [
         { label: 'Full name', value: record.fullName },
-        { label: 'Admission number', value: record.admissionNumber },
         {
           label: 'Date of birth',
           value: formatDisplayDate(saved.dateOfBirth ?? mockStudent.dateOfBirth),
@@ -82,7 +81,7 @@ export function profileSections(saved: OptionalProfile): SectionDef[] {
     {
       id: 'contact',
       title: 'Contact & Address',
-      note: 'Optional. Keeping these up to date helps your school reach you.',
+      note: "Optional. Student mobile can be the same as your parent's number.",
       fields: [
         { label: 'Student mobile', edit: 'studentMobile' },
         { label: 'Email', edit: 'email' },

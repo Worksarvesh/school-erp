@@ -3,6 +3,7 @@ import {
   Calculator,
   Check,
   ChevronDown,
+  ChevronUp,
   CircleCheck,
   Download,
   FlaskConical,
@@ -11,8 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockExamResults, type ExamResultKind, type MockExamResult } from '@/mock/exams';
@@ -43,6 +43,9 @@ const TABS: readonly { key: ExamResultKind; label: string }[] = [
   { key: 'end_sem', label: 'End Sem' },
 ];
 
+/** Dropdown entry for an exam that is not in the list; the student types its name. */
+const OTHER = 'other';
+
 /** Grade pill colours: A+ green, A blue, anything else amber. */
 function gradeColors(grade: string): { bg: string; fg: string } {
   if (grade === 'A+') return { bg: '#DCFCE7', fg: '#15803D' };
@@ -68,6 +71,7 @@ export function resultTotals(result: MockExamResult): {
 export function ExamResultScreen() {
   const [tab, setTab] = useState<ExamResultKind>('unit_test');
   const [resultId, setResultId] = useState<string | null>(null);
+  const [customName, setCustomName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
@@ -99,6 +103,106 @@ export function ExamResultScreen() {
     </View>
   );
 
+  // Only the Unit Test tab offers "Other".
+  const canOther = tab === 'unit_test';
+  const isOther = canOther && resultId === OTHER;
+  const dropdownLabel = isOther ? customName.trim() || 'Other' : (result?.title ?? '');
+
+  const picker = (
+    <>
+      <Pressable
+        testID="exam-result-dropdown"
+        accessibilityRole="button"
+        accessibilityLabel={`${dropdownLabel}, choose exam`}
+        accessibilityState={{ expanded: pickerOpen }}
+        onPress={() => setPickerOpen((v) => !v)}
+        style={({ pressed }) => [styles.dropdown, pressed && styles.pressedBtn]}
+      >
+        <Text style={styles.dropdownText} numberOfLines={1}>
+          {dropdownLabel}
+        </Text>
+        {pickerOpen ? (
+          <ChevronUp size={scaled(18)} color={PURPLE} />
+        ) : (
+          <ChevronDown size={scaled(18)} color={PURPLE} />
+        )}
+      </Pressable>
+      {pickerOpen ? (
+        <View style={styles.options}>
+          {tabResults.map((r, i) => {
+            const active = !isOther && r.id === result?.id;
+            return (
+              <Pressable
+                key={r.id}
+                testID={`exam-result-option-${r.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setResultId(r.id);
+                  setPickerOpen(false);
+                }}
+                style={[
+                  styles.option,
+                  (canOther || i < tabResults.length - 1) && styles.optionDivider,
+                ]}
+              >
+                <Text style={[styles.optionText, active && styles.optionTextActive]}>
+                  {r.title}
+                </Text>
+                {active ? <Check size={scaled(18)} color={PURPLE} /> : null}
+              </Pressable>
+            );
+          })}
+          {canOther ? (
+            <Pressable
+              testID="exam-result-option-other"
+              accessibilityRole="button"
+              accessibilityState={{ selected: isOther }}
+              onPress={() => {
+                setResultId(OTHER);
+                setPickerOpen(false);
+              }}
+              style={styles.option}
+            >
+              <Text style={[styles.optionText, isOther && styles.optionTextActive]}>Other</Text>
+              {isOther ? <Check size={scaled(18)} color={PURPLE} /> : null}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {isOther ? (
+        <TextInput
+          testID="exam-result-other-input"
+          accessibilityLabel="Exam name"
+          value={customName}
+          onChangeText={setCustomName}
+          placeholder="Type exam name"
+          placeholderTextColor="#9CA3AF"
+          style={styles.otherInput}
+        />
+      ) : null}
+    </>
+  );
+
+  if (isOther) {
+    return (
+      <Screen>
+        <ExamHeader title="Result" testID="exam-result" />
+        {tabs}
+        {picker}
+        <StateView
+          state="empty"
+          title="No result found"
+          description={
+            customName.trim()
+              ? `There is no result for "${customName.trim()}" yet.`
+              : 'Type the exam name to look for its result.'
+          }
+        />
+      </Screen>
+    );
+  }
+
   if (!result || !totals) {
     return (
       <Screen>
@@ -113,19 +217,7 @@ export function ExamResultScreen() {
     <Screen scrollable contentContainerStyle={styles.content}>
       <ExamHeader title="Result" testID="exam-result" />
       {tabs}
-
-      <Pressable
-        testID="exam-result-dropdown"
-        accessibilityRole="button"
-        accessibilityLabel={`${result.title}, choose exam`}
-        onPress={() => setPickerOpen(true)}
-        style={({ pressed }) => [styles.dropdown, pressed && styles.pressedBtn]}
-      >
-        <Text style={styles.dropdownText} numberOfLines={1}>
-          {result.title}
-        </Text>
-        <ChevronDown size={scaled(18)} color={PURPLE} />
-      </Pressable>
+      {picker}
 
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
@@ -250,47 +342,6 @@ export function ExamResultScreen() {
       {downloadError ? (
         <Text style={styles.downloadError}>Could not create the PDF. Please try again.</Text>
       ) : null}
-
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <Pressable
-          style={styles.backdrop}
-          accessibilityRole="button"
-          accessibilityLabel="Close exam list"
-          onPress={() => setPickerOpen(false)}
-        />
-        <SafeAreaView edges={['bottom']} style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Choose exam</Text>
-          {tabResults.map((r) => {
-            const active = r.id === result.id;
-            return (
-              <Pressable
-                key={r.id}
-                testID={`exam-result-option-${r.id}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => {
-                  setResultId(r.id);
-                  setPickerOpen(false);
-                }}
-                style={styles.sheetOption}
-              >
-                <View>
-                  <Text style={[styles.sheetOptionText, active && styles.sheetOptionActive]}>
-                    {r.title}
-                  </Text>
-                  <Text style={styles.sheetOptionSub}>Academic Year {r.academicYear}</Text>
-                </View>
-                {active ? <Check size={scaled(18)} color={PURPLE} /> : null}
-              </Pressable>
-            );
-          })}
-        </SafeAreaView>
-      </Modal>
     </Screen>
   );
 }
@@ -553,24 +604,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#4C1D95',
   },
   percentPillText: { color: '#FFFFFF', fontSize: 9, fontFamily: fonts.bold },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)' },
-  sheet: {
+  options: {
+    marginHorizontal: 12,
+    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4DAFB',
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    overflow: 'hidden',
   },
-  sheetTitle: { color: '#111827', fontSize: 16, fontFamily: fonts.bold, marginBottom: 8 },
-  sheetOption: {
-    minHeight: 56,
+  option: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F1F4',
+    paddingHorizontal: 14,
   },
-  sheetOptionText: { color: '#111827', fontSize: 15, fontFamily: fonts.medium },
-  sheetOptionActive: { color: PURPLE, fontFamily: fonts.semibold },
-  sheetOptionSub: { color: '#6B7280', fontSize: 11, fontFamily: fonts.regular, marginTop: 2 },
+  otherInput: {
+    marginHorizontal: 12,
+    marginTop: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4DAFB',
+    backgroundColor: '#FFFFFF',
+    color: '#111827',
+    fontSize: 14,
+    fontFamily: fonts.medium,
+    ...({ outlineStyle: 'none', outlineWidth: 0 } as object),
+  },
+  optionDivider: { borderBottomWidth: 1, borderBottomColor: '#F1F1F4' },
+  optionText: { color: '#111827', fontSize: 14, fontFamily: fonts.medium },
+  optionTextActive: { color: PURPLE, fontFamily: fonts.semibold },
 });

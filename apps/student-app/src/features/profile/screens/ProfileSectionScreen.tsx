@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BLOOD_GROUPS, type BloodGroup } from '@/mock/student';
+import { fonts } from '@/theme/fonts';
 import { useSession, type OptionalProfile } from '@/state/session';
 import { PROFILE, SelectField, TextField } from '../components/ProfileKit';
 import { ProfileTopBar } from '../components/ProfileTopBar';
@@ -126,30 +127,33 @@ export function ProfileSectionScreen() {
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
       <ProfileTopBar title={def.title} onBack={back} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.note}>{def.note}</Text>
-        {def.fields.map((f) => (
-          <FieldRow key={f.label} field={f} values={values} errors={errors} onChange={setValue} />
-        ))}
-        {editable.length > 0 ? (
-          <>
-            <Pressable
-              testID="save-section"
-              accessibilityRole="button"
-              accessibilityLabel="Save changes"
-              onPress={onSave}
-              style={styles.save}
-            >
-              <Text style={styles.saveText}>Save changes</Text>
-            </Pressable>
-            {done ? (
-              <Text accessibilityLiveRegion="polite" style={styles.saved}>
-                Saved
-              </Text>
-            ) : null}
-          </>
-        ) : null}
-      </ScrollView>
+      {/* Android is edge-to-edge, so the window does not resize for the keyboard by itself. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.note}>{def.note}</Text>
+          {def.fields.map((f) => (
+            <FieldRow key={f.label} field={f} values={values} errors={errors} onChange={setValue} />
+          ))}
+          {editable.length > 0 ? (
+            <>
+              <Pressable
+                testID="save-section"
+                accessibilityRole="button"
+                accessibilityLabel="Save changes"
+                onPress={onSave}
+                style={styles.save}
+              >
+                <Text style={styles.saveText}>Save changes</Text>
+              </Pressable>
+              {done ? (
+                <Text accessibilityLiveRegion="polite" style={styles.saved}>
+                  Saved
+                </Text>
+              ) : null}
+            </>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -191,7 +195,7 @@ function FieldRow({
   return (
     <TextField
       label={field.label}
-      placeholder="Optional"
+      placeholder={key === 'studentMobile' ? "Can be same as parent's number" : 'Optional'}
       keyboardType={KEYBOARD[key]}
       maxLength={MAX_LENGTH[key]}
       autoCapitalize={key === 'email' ? 'none' : 'sentences'}
@@ -204,10 +208,23 @@ function FieldRow({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  flex: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 },
-  note: { color: PROFILE.muted, fontSize: 13, lineHeight: 19, marginBottom: 18 },
+  note: {
+    color: PROFILE.label,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.medium,
+    marginBottom: 18,
+  },
   block: { marginBottom: 16 },
-  label: { color: PROFILE.label, fontSize: 13, marginBottom: 8, marginLeft: 4 },
+  label: {
+    color: PROFILE.text,
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
   readOnly: {
     minHeight: 50,
     borderRadius: 24,
@@ -217,7 +234,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     justifyContent: 'center',
   },
-  readOnlyText: { color: PROFILE.text, fontSize: 15 },
+  readOnlyText: { color: PROFILE.text, fontSize: 16, fontFamily: fonts.medium },
   save: {
     height: 54,
     borderRadius: 27,

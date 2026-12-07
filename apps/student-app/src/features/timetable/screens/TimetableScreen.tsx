@@ -11,6 +11,7 @@ import { homeImages } from '@/theme/images';
 const DAY_MS = 86_400_000;
 const WEEKDAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const DAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DURATION_GREEN = '#2E6B34';
 const DURATION_GREEN_BG = '#E3F1E4';
 const LUNCH_DOT = '#16A34A';
@@ -136,14 +137,13 @@ export function TimetableScreen() {
               testID={`day-${WEEKDAY_SHORT[d.getDay()]}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={formatLongDate(d)}
+              accessibilityLabel={DAY_FULL[d.getDay()]}
               onPress={() => setSelected(d)}
               style={[styles.dayCard, active && styles.dayCardActive]}
             >
               <Text style={[styles.dayName, active && styles.dayTextActive]}>
                 {WEEKDAY_SHORT[d.getDay()]}
               </Text>
-              <Text style={[styles.dayNumber, active && styles.dayTextActive]}>{d.getDate()}</Text>
             </Pressable>
           );
         })}
@@ -187,17 +187,19 @@ export function TimetableScreen() {
               {slot.kind === 'class' ? (
                 <>
                   <View style={[styles.cell, styles.centerCell, current && styles.cellNow]}>
-                    <Text style={styles.subject} numberOfLines={2}>
+                    <Text
+                      style={styles.subject}
+                      numberOfLines={2}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
                       {slot.subject}
                     </Text>
                     {slot.code ? <Text style={styles.code}>{slot.code}</Text> : null}
                   </View>
                   <View style={[styles.cell, styles.wideCol, current && styles.cellNow]}>
-                    <Text style={styles.teacher} numberOfLines={1}>
-                      T: {slot.teacher}
-                    </Text>
-                    <Text style={styles.teacher} numberOfLines={1}>
-                      <Text style={styles.label}>Rm:</Text> {slot.room}
+                    <Text style={styles.teacher} numberOfLines={2}>
+                      {slot.teacher}
                     </Text>
                   </View>
                 </>
@@ -315,8 +317,7 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       borderColor: '#1E0A45',
       borderWidth: 2,
     },
-    dayName: { color: colors.textSecondary, fontSize: 11, fontFamily: fonts.semibold },
-    dayNumber: { color: colors.text, fontSize: 17, fontFamily: fonts.semibold },
+    dayName: { color: colors.textSecondary, fontSize: 14, fontFamily: fonts.bold },
     dayTextActive: { color: colors.primaryForeground },
     table: { marginTop: spacing.lg, gap: 5 },
     row: { flexDirection: 'row', gap: 5 },
@@ -350,7 +351,7 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     cellNow: { borderColor: '#111111', borderWidth: 1.5 },
     timeCell: { alignItems: 'center', backgroundColor: '#FAFAFA', gap: 5 },
-    timeText: { color: colors.text, fontSize: 11.5, fontFamily: fonts.semibold },
+    timeText: { color: colors.text, fontSize: 12.5, fontFamily: fonts.bold },
     badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     durationPill: {
       backgroundColor: DURATION_GREEN_BG,
@@ -371,10 +372,9 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     nowDot: { width: 5, height: 5, borderRadius: radii.full, backgroundColor: '#22C55E' },
     nowText: { color: '#FFFFFF', fontSize: 9, fontFamily: fonts.bold },
     centerCell: { alignItems: 'center' },
-    subject: { color: colors.text, fontSize: 13, fontFamily: fonts.regular, textAlign: 'center' },
+    subject: { color: colors.text, fontSize: 14, fontFamily: fonts.semibold, textAlign: 'center' },
     code: { color: colors.textMuted, fontSize: 10, fontFamily: fonts.semibold, marginTop: 1 },
-    teacher: { color: colors.text, fontSize: 11.5, fontFamily: fonts.regular, lineHeight: 16 },
-    label: { fontFamily: fonts.semibold },
+    teacher: { color: colors.text, fontSize: 13.5, fontFamily: fonts.semibold, lineHeight: 18 },
     breakCell: {
       flexDirection: 'row',
       alignItems: 'center',

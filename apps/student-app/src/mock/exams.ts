@@ -5,6 +5,8 @@
 
 export interface MockExamSlot {
   id: string;
+  /** Id of the exam this paper belongs to (see MOCK_EXAM_GROUPS). */
+  group: string;
   subject: string;
   kind: string;
   date: Date;
@@ -57,23 +59,57 @@ function dayFrom(today: Date, offset: number): Date {
   return d;
 }
 
+/** One exam timetable: the Unit Test (1 to 4), Mid Term or End Sem papers. */
+export interface MockExamGroup {
+  id: string;
+  type: ExamResultKind;
+  title: string;
+}
+
+export const MOCK_EXAM_GROUPS: readonly MockExamGroup[] = [
+  { id: 'ut-1', type: 'unit_test', title: 'Unit Test 1' },
+  { id: 'ut-2', type: 'unit_test', title: 'Unit Test 2' },
+  { id: 'ut-3', type: 'unit_test', title: 'Unit Test 3' },
+  { id: 'ut-4', type: 'unit_test', title: 'Unit Test 4' },
+  { id: 'mid', type: 'mid_term', title: 'Mid Term Examination' },
+  { id: 'end', type: 'end_sem', title: 'End Semester Examination' },
+];
+
+/** Every paper of every exam; `group` is the id of its MOCK_EXAM_GROUPS entry. */
 export function mockExamTimetable(today: Date = new Date()): MockExamSlot[] {
-  const slot = (id: string, subject: string, offset: number): MockExamSlot => ({
-    id,
+  const slot = (
+    group: string,
+    n: number,
+    subject: string,
+    kind: string,
+    offset: number,
+    hours: number,
+    maxMarks: number,
+  ): MockExamSlot => ({
+    id: `ex-${group}-${n}`,
+    group,
     subject,
-    kind: 'Main Exam',
+    kind,
     date: dayFrom(today, offset),
     start: at(10),
-    end: at(12),
-    maxMarks: 100,
+    end: at(10 + hours),
+    maxMarks,
   });
+  const unit = (group: string, name: string, first: number): MockExamSlot[] =>
+    ['Mathematics', 'Science', 'English', 'Social Science'].map((s, i) =>
+      slot(group, i + 1, s, name, first + i * 2, 1, 30),
+    );
+  const full = (group: string, kind: string, first: number): MockExamSlot[] =>
+    ['Mathematics', 'Science', 'English', 'Social Science', 'Hindi', 'Computer'].map((s, i) =>
+      slot(group, i + 1, s, kind, first + i * 3, 2, 100),
+    );
   return [
-    slot('ex-1', 'Mathematics', 6),
-    slot('ex-2', 'Science', 9),
-    slot('ex-3', 'English', 12),
-    slot('ex-4', 'Social Science', 16),
-    slot('ex-5', 'Hindi', 19),
-    slot('ex-6', 'Computer', 23),
+    ...unit('ut-1', 'Unit Test 1', -75),
+    ...unit('ut-2', 'Unit Test 2', -45),
+    ...unit('ut-3', 'Unit Test 3', 3),
+    ...unit('ut-4', 'Unit Test 4', 30),
+    ...full('mid', 'Mid Term', 55),
+    ...full('end', 'End Sem', 95),
   ];
 }
 

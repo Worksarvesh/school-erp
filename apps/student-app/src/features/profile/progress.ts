@@ -132,11 +132,11 @@ export function validateRequiredProfile(values: {
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = values.parentName.trim();
-  if (!name) errors.parentName = "Enter your parents' name";
+  if (!name) errors.parentName = "Enter your father's name";
   else if (!PARENT_NAME_PATTERN.test(name))
     errors.parentName = 'Use letters only (2-60 characters)';
 
-  if (!values.parentMobile) errors.parentMobile = "Enter your parents' mobile number";
+  if (!values.parentMobile) errors.parentMobile = "Enter your father's mobile number";
   else if (!/^\d{10}$/.test(values.parentMobile))
     errors.parentMobile = 'Mobile number must be exactly 10 digits';
   else if (!/^[6-9]/.test(values.parentMobile))
@@ -159,17 +159,16 @@ export type ParentGuardianKey =
 const PAIRS: readonly {
   name: ParentGuardianKey;
   mobile: ParentGuardianKey;
-  who: string;
 }[] = [
-  { name: 'parentName', mobile: 'parentMobile', who: "parent's" },
-  { name: 'motherName', mobile: 'motherMobile', who: "mother's" },
-  { name: 'guardianName', mobile: 'guardianMobile', who: "guardian's" },
+  { name: 'parentName', mobile: 'parentMobile' },
+  { name: 'motherName', mobile: 'motherMobile' },
+  { name: 'guardianName', mobile: 'guardianMobile' },
 ];
 
 /**
- * Frontend checks for the Parent & Guardian screen. A name and its mobile number go together, and
- * at least one such pair (parent, mother or guardian) is mandatory. The `form` key carries the
- * "add at least one" message.
+ * Frontend checks for the Parent & Guardian screen. At least one valid mobile number (parent,
+ * mother or guardian) is mandatory; names are optional and need not have a number. Anything that is
+ * filled in must still be valid. The `form` key carries the "add at least one number" message.
  */
 export function validateParentGuardian(
   values: Record<ParentGuardianKey, string>,
@@ -179,29 +178,18 @@ export function validateParentGuardian(
   for (const pair of PAIRS) {
     const name = values[pair.name].trim();
     const mobile = values[pair.mobile];
-    let ok = true;
     if (name && !PARENT_NAME_PATTERN.test(name)) {
       errors[pair.name] = 'Use letters only (2-60 characters)';
-      ok = false;
     }
     if (mobile) {
       if (!/^\d{10}$/.test(mobile)) errors[pair.mobile] = 'Mobile number must be exactly 10 digits';
       else if (!/^[6-9]/.test(mobile))
         errors[pair.mobile] = 'Mobile number must start with 6, 7, 8 or 9';
-      if (errors[pair.mobile]) ok = false;
+      else complete += 1;
     }
-    if (name && !mobile) {
-      errors[pair.mobile] = `Enter the ${pair.who} mobile number`;
-      ok = false;
-    }
-    if (mobile && !name) {
-      errors[pair.name] = `Enter the ${pair.who} name`;
-      ok = false;
-    }
-    if (ok && name && mobile) complete += 1;
   }
   if (complete === 0 && Object.keys(errors).length === 0) {
-    errors.form = 'Add at least one name with its mobile number';
+    errors.form = 'Add at least one mobile number';
   }
   return errors;
 }

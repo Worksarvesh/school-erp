@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     backgroundColor: PURPLE,
   },
   nextText: { flex: 1 },
-  nextLabel: { color: '#D9CCF7', fontSize: 11, fontFamily: fonts.medium },
+  nextLabel: { color: '#D9CCF7', fontSize: 11, fontFamily: fonts.bold },
   nextTitle: { color: '#FFFFFF', fontSize: 15, fontFamily: fonts.bold, marginTop: 1 },
   nextWhen: { color: '#D9CCF7', fontSize: 11.5, fontFamily: fonts.regular, marginTop: 2 },
   nextCount: {

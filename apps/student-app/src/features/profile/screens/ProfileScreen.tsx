@@ -1,7 +1,15 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronRight, IdCard, Info, User } from 'lucide-react-native';
+import {
+  ChevronRight,
+  GraduationCap,
+  IdCard,
+  MapPin,
+  ShieldCheck,
+  User,
+  Users,
+} from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +19,15 @@ import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
 
 const BLUE = '#1D4ED8';
+
+/** One icon per Profile section. */
+const SECTION_ICON: Record<SectionId, typeof User> = {
+  personal: User,
+  parent: Users,
+  contact: MapPin,
+  academic: GraduationCap,
+  safety: ShieldCheck,
+};
 
 /**
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
@@ -63,12 +80,11 @@ export function ProfileScreen() {
               onPress={() => open(section.id)}
               style={[styles.row, i < sections.length - 1 && styles.rowDivider]}
             >
-              <View style={[styles.iconCircle, section.id === 'parent' && styles.iconCircleGrey]}>
-                {section.id === 'parent' ? (
-                  <Info size={scaled(24)} color="#374151" />
-                ) : (
-                  <User size={scaled(24)} color={BLUE} />
-                )}
+              <View style={styles.iconCircle}>
+                {(() => {
+                  const Icon = SECTION_ICON[section.id];
+                  return <Icon size={scaled(24)} color={BLUE} />;
+                })()}
               </View>
               <Text style={styles.rowLabel}>{section.title}</Text>
               <ChevronRight size={scaled(22)} color="#374151" />
@@ -169,7 +185,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircleGrey: { backgroundColor: '#ECECF3' },
   rowLabel: { flex: 1, color: '#111827', fontSize: 18 },
   logout: { alignSelf: 'center', marginTop: 22, paddingVertical: 12, paddingHorizontal: 20 },
   logoutText: { color: '#DC2626', fontSize: 15, fontWeight: '600' },

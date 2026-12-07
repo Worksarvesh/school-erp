@@ -1,6 +1,6 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays, ChevronRight, Menu, Search, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import {
   Screen,
@@ -59,8 +59,8 @@ function filterLabel(filter: AssignmentFilter): string {
 const dayMonth = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 
 /**
- * Assignment list, built to the approved design: back and ☰ filter menu (calendar, subject,
- * chapter), search with a calendar button, Upcoming / Past / Submitted tabs, and one card per
+ * Assignment list, built to the approved design: back and ☰ filter menu (subject, then its
+ * chapters), search with a calendar button, Upcoming / Past / Submitted tabs, and one card per
  * assignment. A card opens the submission page. MOCK data only.
  */
 export function AssignmentListScreen() {
@@ -79,6 +79,9 @@ export function AssignmentListScreen() {
   const [sheet, setSheet] = useState<'menu' | FilterKind | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 
+  // Leaving the screen closes every "View More", so the list is short again on return.
+  useFocusEffect(useCallback(() => () => setExpanded(new Set()), []));
+
   const subjects = useMemo(() => [...new Set(all.map((a) => a.subject))].sort(), [all]);
   const chapters = useMemo(
     () =>
@@ -87,6 +90,19 @@ export function AssignmentListScreen() {
         .sort((x, y) => x.label.localeCompare(y.label)),
     [all],
   );
+
+  const pickedSubject =
+    filter?.kind === 'subject'
+      ? filter.value
+      : filter?.kind === 'chapter'
+        ? chapters.find((c) => c.value === filter.value)?.sub
+        : undefined;
+  const chapterOptions = pickedSubject
+    ? [
+        { value: '', label: 'All chapters', sub: pickedSubject },
+        ...chapters.filter((c) => c.sub === pickedSubject),
+      ]
+    : chapters;
 
   const visible = all
     .filter((a) => assignmentTab(a, today, Boolean(submissions[a.id])) === tab)
@@ -193,7 +209,10 @@ export function AssignmentListScreen() {
               testID={`assignment-tab-${t.key}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setTab(t.key)}
+              onPress={() => {
+                setTab(t.key);
+                setExpanded(new Set());
+              }}
               style={[styles.tab, active && styles.tabActive]}
             >
               <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
@@ -235,10 +254,12 @@ export function AssignmentListScreen() {
                       <Text style={styles.infoLabel}>Due Date</Text>
                     </View>
                     <View style={styles.spacer} />
-                    <View style={[styles.infoBox, styles.marksBox]}>
-                      <Text style={styles.infoValue}>{a.totalMarks}</Text>
-                      <Text style={styles.infoLabel}>Total Marks</Text>
-                    </View>
+                    {a.totalMarks != null ? (
+                      <View style={[styles.infoBox, styles.marksBox]}>
+                        <Text style={styles.infoValue}>{a.totalMarks}</Text>
+                        <Text style={styles.infoLabel}>Total Marks</Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <View style={styles.subjectRow}>
@@ -307,16 +328,23 @@ export function AssignmentListScreen() {
         testID="assignment-subject-sheet"
         options={subjects.map((s) => ({ value: s, label: s }))}
         selected={filter?.kind === 'subject' ? filter.value : undefined}
-        onSelect={(value) => applyFilter({ kind: 'subject', value })}
+        onSelect={(value) => {
+          setFilter({ kind: 'subject', value });
+          setSheet('chapter');
+        }}
       />
       <OptionSheet
         visible={sheet === 'chapter'}
         onClose={() => setSheet(null)}
         title="Choose chapter"
         testID="assignment-chapter-sheet"
-        options={chapters}
-        selected={filter?.kind === 'chapter' ? filter.value : undefined}
-        onSelect={(value) => applyFilter({ kind: 'chapter', value })}
+        options={chapterOptions}
+        selected={filter?.kind === 'chapter' ? filter.value : pickedSubject ? '' : undefined}
+        onSelect={(value) =>
+          applyFilter(
+            value ? { kind: 'chapter', value } : { kind: 'subject', value: pickedSubject! },
+          )
+        }
       />
     </Screen>
   );
@@ -349,6 +377,8 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     searchInput: {
       flex: 1,
+      // Web only: no black focus box around the field.
+      ...({ outlineStyle: 'none', outlineWidth: 0 } as object),
       paddingVertical: 8,
       color: colors.text,
       fontSize: 12,
@@ -408,8 +438,8 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    dateDay: { color: colors.text, fontSize: 12, fontFamily: fonts.semibold },
-    dateMonth: { color: colors.text, fontSize: 9, fontFamily: fonts.bold },
+    dateDay: { color: colors.text, fontSize: 16, fontFamily: fonts.bold },
+    dateMonth: { color: colors.text, fontSize: 11, fontFamily: fonts.bold },
     infoBox: {
       paddingHorizontal: spacing.sm,
       paddingVertical: 4,
@@ -419,8 +449,8 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       justifyContent: 'center',
     },
     marksBox: { minWidth: 70 },
-    infoValue: { color: colors.text, fontSize: 12, fontFamily: fonts.bold },
-    infoLabel: { color: colors.textSecondary, fontSize: 9, fontFamily: fonts.medium },
+    infoValue: { color: colors.text, fontSize: 15, fontFamily: fonts.bold },
+    infoLabel: { color: colors.textSecondary, fontSize: 11, fontFamily: fonts.semibold },
     spacer: { flex: 1 },
     subjectRow: {
       marginTop: spacing.md,

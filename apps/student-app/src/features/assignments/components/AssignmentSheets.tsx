@@ -1,7 +1,6 @@
 import {
   BookMarked,
   BookOpen,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,7 +9,6 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '@/theme/fonts';
 import { sameDay } from '../submissions';
 
@@ -37,27 +35,34 @@ export function BottomSheet({
   onClose,
   title,
   testID,
+  compact,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   testID: string;
+  /** Small dropdown under the ☰ button (right-aligned) instead of the full-width card. */
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        accessibilityRole="button"
-        accessibilityLabel={`Close ${title}`}
-        onPress={onClose}
-      />
-      <SafeAreaView edges={['bottom']} style={styles.sheet} testID={testID}>
-        <View style={styles.handle} />
-        <Text style={styles.sheetTitle}>{title}</Text>
-        {children}
-      </SafeAreaView>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable
+          style={styles.backdrop}
+          accessibilityRole="button"
+          accessibilityLabel={`Close ${title}`}
+          onPress={onClose}
+        />
+        <View
+          style={[styles.sheet, compact ? styles.sheetCompact : styles.sheetWide]}
+          testID={testID}
+        >
+          <Text style={styles.sheetTitle}>{title}</Text>
+          {children}
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -65,12 +70,11 @@ export function BottomSheet({
 export type FilterKind = 'calendar' | 'subject' | 'chapter';
 
 const MENU: readonly { key: FilterKind; label: string; hint: string; icon: LucideIcon }[] = [
-  { key: 'calendar', label: 'Calendar', hint: 'Assignments due on a date', icon: CalendarDays },
   { key: 'subject', label: 'Subject', hint: 'Assignments of one subject', icon: BookOpen },
   { key: 'chapter', label: 'Chapter', hint: 'Assignments of one chapter', icon: BookMarked },
 ];
 
-/** The ☰ menu: choose to filter by calendar date, subject or chapter. */
+/** The ☰ menu: choose to filter by subject or chapter. */
 export function FilterMenuSheet({
   visible,
   onClose,
@@ -83,7 +87,13 @@ export function FilterMenuSheet({
   active?: FilterKind;
 }) {
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Filter by" testID="assignment-menu">
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title="Filter by"
+      testID="assignment-menu"
+      compact
+    >
       {MENU.map(({ key, label, hint, icon: Icon }) => {
         const on = key === active;
         return (
@@ -288,14 +298,23 @@ export function CalendarSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)' },
+  overlay: { flex: 1 },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15, 23, 42, 0.4)' },
+  /** A card under the header (over the search and first cards), not a sheet from the bottom. */
   sheet: {
+    position: 'absolute',
+    top: 96,
+    maxHeight: '70%',
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderRadius: 20,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
+    paddingTop: 14,
+    paddingBottom: 8,
+    shadowColor: '#000000',
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   handle: {
     alignSelf: 'center',
@@ -305,6 +324,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5E7EB',
     marginBottom: 10,
   },
+  sheetWide: { left: 16, right: 16 },
+  sheetCompact: { top: 64, right: 16, width: 300 },
   sheetTitle: { color: '#111827', fontSize: 16, fontFamily: fonts.bold, marginBottom: 6 },
   menuRow: {
     flexDirection: 'row',

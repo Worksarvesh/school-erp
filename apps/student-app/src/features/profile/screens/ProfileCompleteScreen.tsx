@@ -2,7 +2,14 @@ import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { CheckCircle2, Check, GraduationCap, IdCard, Lock } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, View } from 'react-native';
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { BloodGroup, Gender } from '@/mock/student';
@@ -119,7 +126,7 @@ export function ProfileCompleteScreen() {
         </View>
       </SafeAreaView>
 
-      <View style={styles.sheet}>
+      <KeyboardAvoidingView style={styles.sheet} behavior="padding">
         <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
           <View style={styles.sectionRow}>
             <Text style={styles.sectionTitle}>Required</Text>
@@ -130,9 +137,9 @@ export function ProfileCompleteScreen() {
 
           <TextField
             testID="parent-name"
-            label="Parents' name"
+            label="Father's name"
             required
-            placeholder="Enter parents' name"
+            placeholder="Enter father's name"
             autoCapitalize="words"
             value={parentName}
             onChangeText={(t) => {
@@ -145,7 +152,7 @@ export function ProfileCompleteScreen() {
           />
           <TextField
             testID="parent-mobile"
-            label="Parents' mobile number"
+            label="Father's mobile number"
             required
             prefix="+91"
             placeholder="98765 43210"
@@ -267,7 +274,7 @@ export function ProfileCompleteScreen() {
             <Check size={scaled(20)} color="#FFFFFF" />
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }

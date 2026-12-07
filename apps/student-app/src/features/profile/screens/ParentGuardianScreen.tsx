@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { mockStudentRecord } from '../../../core/mocks/fixtures';
@@ -20,8 +20,8 @@ const GROUPS: readonly {
   {
     name: 'parentName',
     mobile: 'parentMobile',
-    nameLabel: "Parent's name",
-    mobileLabel: "Parent's mobile number",
+    nameLabel: "Father's name",
+    mobileLabel: "Father's mobile number",
   },
   {
     name: 'motherName',
@@ -84,53 +84,56 @@ export function ParentGuardianScreen() {
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
       <ProfileTopBar title="Parent & Guardian Information" onBack={back} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.note}>
-          Add at least one name with its mobile number. A name and its mobile number go together.
-        </Text>
-        {GROUPS.map((g) => (
-          <View key={g.name}>
-            <TextField
-              label={g.nameLabel}
-              placeholder="Enter name"
-              value={values[g.name]}
-              onChangeText={(t) => setValue(g.name, t)}
-              error={errors[g.name]}
-            />
-            <TextField
-              label={g.mobileLabel}
-              placeholder="10-digit mobile number"
-              prefix="+91"
-              keyboardType="number-pad"
-              maxLength={10}
-              value={values[g.mobile]}
-              onChangeText={(t) => setValue(g.mobile, t)}
-              error={errors[g.mobile]}
-            />
-          </View>
-        ))}
-        {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
-        <Pressable
-          testID="save-section"
-          accessibilityRole="button"
-          accessibilityLabel="Save changes"
-          onPress={onSave}
-          style={styles.save}
-        >
-          <Text style={styles.saveText}>Save changes</Text>
-        </Pressable>
-        {done ? (
-          <Text accessibilityLiveRegion="polite" style={styles.saved}>
-            Saved
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.note}>
+            Add at least one mobile number (father, mother or guardian). Names are optional.
           </Text>
-        ) : null}
-      </ScrollView>
+          {GROUPS.map((g) => (
+            <View key={g.name}>
+              <TextField
+                label={g.nameLabel}
+                placeholder="Enter name"
+                value={values[g.name]}
+                onChangeText={(t) => setValue(g.name, t)}
+                error={errors[g.name]}
+              />
+              <TextField
+                label={g.mobileLabel}
+                placeholder="10-digit mobile number"
+                prefix="+91"
+                keyboardType="number-pad"
+                maxLength={10}
+                value={values[g.mobile]}
+                onChangeText={(t) => setValue(g.mobile, t)}
+                error={errors[g.mobile]}
+              />
+            </View>
+          ))}
+          {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
+          <Pressable
+            testID="save-section"
+            accessibilityRole="button"
+            accessibilityLabel="Save changes"
+            onPress={onSave}
+            style={styles.save}
+          >
+            <Text style={styles.saveText}>Save changes</Text>
+          </Pressable>
+          {done ? (
+            <Text accessibilityLiveRegion="polite" style={styles.saved}>
+              Saved
+            </Text>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  flex: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 },
   note: { color: PROFILE.muted, fontSize: 13, lineHeight: 19, marginBottom: 18 },
   formError: { color: PROFILE.error, fontSize: 13, marginBottom: 8, marginLeft: 4 },

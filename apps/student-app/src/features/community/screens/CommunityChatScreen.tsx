@@ -74,9 +74,6 @@ export function CommunityChatScreen() {
         >
           {searching ? <X size={24} color={DEEP} /> : <Search size={24} color={DEEP} />}
         </Pressable>
-        <View style={styles.round}>
-          <Search size={scaled(24)} color={DEEP} />
-        </View>
       </View>
 
       {searching ? (

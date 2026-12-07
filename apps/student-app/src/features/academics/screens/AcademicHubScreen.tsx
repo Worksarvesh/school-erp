@@ -2,41 +2,35 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Image, Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import {
   ATTENDANCE_COLORS,
   AttendanceSummary,
 } from '@/features/attendance/components/AttendanceSummary';
 import { mockHomeworkDue, type MockHomeworkDue } from '@/mock/academic';
+import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
 
 const DUE_RED = '#C81E1E';
 
 /** "Due today, 11:59 PM" / "Due tomorrow, 5:00 PM" / "Due 24 Nov, 5:00 PM". */
-export function formatDue(dueAt: Date, now: Date = new Date()): string {
+export function formatDue(
+  dueAt: Date,
+  t: TFunction<'academic'>,
+  monthsShort: readonly string[],
+  now: Date = new Date(),
+): string {
   const hours = dueAt.getHours();
   const minutes = String(dueAt.getMinutes()).padStart(2, '0');
   const time = `${hours % 12 === 0 ? 12 : hours % 12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(dueAt) - startOfDay(now)) / 86_400_000);
-  if (days === 0) return `Due today, ${time}`;
-  if (days === 1) return `Due tomorrow, ${time}`;
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return `Due ${dueAt.getDate()} ${months[dueAt.getMonth()]}, ${time}`;
+  if (days === 0) return t('due.today', { time });
+  if (days === 1) return t('due.tomorrow', { time });
+  return t('due.on', { day: dueAt.getDate(), month: monthsShort[dueAt.getMonth()], time });
 }
 
 /**
@@ -49,6 +43,9 @@ export function AcademicHubScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
+  const { t } = useTranslation('academic');
+  const { t: tc } = useTranslation('common');
+  const f = useFormat();
 
   const homework = useMemo(() => mockHomeworkDue(), []);
 
@@ -58,19 +55,19 @@ export function AcademicHubScreen() {
         <Pressable
           testID="academic-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back to Home"
+          accessibilityLabel={t('backHome')}
           onPress={() => router.navigate('/')}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(22)} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Academic
+          {t('title')}
         </Text>
         <Pressable
           testID="academic-profile"
           accessibilityRole="button"
-          accessibilityLabel="Profile"
+          accessibilityLabel={tc('tabs.profile')}
           onPress={() => router.push('/profile')}
           style={styles.headerButton}
         >
@@ -83,14 +80,14 @@ export function AcademicHubScreen() {
       <Pressable
         testID="homework-due"
         accessibilityRole="button"
-        accessibilityLabel={`Homework due, ${homework.length} tasks`}
+        accessibilityLabel={t('homeworkA11y', { count: homework.length })}
         onPress={() => router.push('/homework')}
         style={({ pressed }) => [styles.card, styles.homeworkCard, pressed && styles.pressed]}
       >
         <View style={styles.rowBetween}>
-          <Text style={styles.cardTitle}>Homework Due</Text>
+          <Text style={styles.cardTitle}>{t('homeworkDue')}</Text>
           <View style={styles.tasksPill}>
-            <Text style={styles.tasksPillText}>{homework.length} TASKS</Text>
+            <Text style={styles.tasksPillText}>{t('tasks', { count: homework.length })}</Text>
           </View>
         </View>
         {homework.map((hw: MockHomeworkDue) => (
@@ -98,17 +95,17 @@ export function AcademicHubScreen() {
             <Text style={styles.homeworkTitle} numberOfLines={1}>
               {hw.title}
             </Text>
-            <Text style={styles.homeworkDue}>{formatDue(hw.dueAt)}</Text>
+            <Text style={styles.homeworkDue}>{formatDue(hw.dueAt, t, f.monthsShort)}</Text>
           </View>
         ))}
       </Pressable>
 
       <View style={[styles.rowBetween, styles.sectionHeader]}>
-        <Text style={styles.sectionTitle}>Attendance</Text>
+        <Text style={styles.sectionTitle}>{t('attendance')}</Text>
         <Pressable
           testID="attendance-calendar"
           accessibilityRole="button"
-          accessibilityLabel="Open attendance calendar"
+          accessibilityLabel={t('openCalendar')}
           onPress={() => router.push('/attendance')}
           style={styles.iconButton}
         >

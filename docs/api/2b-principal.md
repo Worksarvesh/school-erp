@@ -87,7 +87,7 @@ $anita = Invoke-RestMethod -Method Post "$api/auth/otp/verify" -ContentType 'app
 $anita | Select-Object isNewUser, user
 ```
 
-A wrong code gets `401 invalid_otp`; the fifth wrong try locks the code (`429`). Asking again within 30 seconds also gets `429`:
+A wrong code gets `401 invalid_otp`; the fifth wrong try locks the code (`429`). Asking for a new code within 40 seconds (`OTP_RESEND_COOLDOWN_SECONDS` in `@school-erp/shared-types`, the same value as the apps' resend timer) gets `429 otp_resend_too_soon` with `retryAfterSeconds`, the seconds left; the code sent earlier stays valid for its 5 minutes. A sixth request within 15 minutes gets `429 too_many_requests`:
 
 ```powershell
 Show-ApiError { Invoke-RestMethod -Method Post "$api/auth/otp/request" -ContentType 'application/json' -Body (@{ phone = '9000010101' } | ConvertTo-Json) }

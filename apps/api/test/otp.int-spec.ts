@@ -80,14 +80,17 @@ describe('POST /v1/auth/otp/request', () => {
     expect(res.body.error.code).toBe('invalid_phone');
   });
 
-  it('limits requests per number (30 s cooldown), the same for unknown numbers', async () => {
+  it('refuses a resend within 40 s with the seconds left, the same for unknown numbers', async () => {
     for (const phone of [freshPhone(), freshPhone()]) {
       await requestOtp(phone).expect(202);
-      expect(outcome(await requestOtp(phone))).toEqual({
+      const res = await requestOtp(phone);
+      expect(outcome(res)).toEqual({
         status: 429,
-        code: 'too_many_requests',
-        message: 'Too many attempts, try again later',
+        code: 'otp_resend_too_soon',
+        message: 'Wait before asking for a new code',
       });
+      expect(res.body.error.retryAfterSeconds).toBeGreaterThan(38);
+      expect(res.body.error.retryAfterSeconds).toBeLessThanOrEqual(40);
     }
   });
 });

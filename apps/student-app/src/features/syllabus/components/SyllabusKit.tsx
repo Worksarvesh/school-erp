@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import type { ChapterStatus } from '@/mock/syllabus';
@@ -26,7 +27,6 @@ export const SYLLABUS_BLUE = '#2F6FED';
 export const CHAPTER_STATUS: Record<
   ChapterStatus,
   {
-    label: string;
     icon: LucideIcon;
     iconBg: string;
     iconColor: string;
@@ -38,7 +38,6 @@ export const CHAPTER_STATUS: Record<
   }
 > = {
   completed: {
-    label: 'Completed',
     icon: Leaf,
     iconBg: '#E3F6EC',
     iconColor: '#22A06B',
@@ -48,7 +47,6 @@ export const CHAPTER_STATUS: Record<
     pillIcon: Check,
   },
   in_progress: {
-    label: 'In Progress',
     icon: Play,
     iconBg: SYLLABUS_BLUE,
     iconColor: '#FFFFFF',
@@ -58,7 +56,6 @@ export const CHAPTER_STATUS: Record<
     pillIcon: Play,
   },
   upcoming: {
-    label: 'Upcoming',
     icon: Play,
     iconBg: '#4B5563',
     iconColor: '#FFFFFF',
@@ -70,6 +67,7 @@ export const CHAPTER_STATUS: Record<
 };
 
 export function StatusPill({ status }: { status: ChapterStatus }) {
+  const { t } = useTranslation('syllabus');
   const s = CHAPTER_STATUS[status];
   const PillIcon = s.pillIcon;
   return (
@@ -79,7 +77,7 @@ export function StatusPill({ status }: { status: ChapterStatus }) {
         color={s.pillFg}
         fill={status === 'in_progress' ? s.pillFg : 'transparent'}
       />
-      <Text style={[styles.pillText, { color: s.pillFg }]}>{s.label}</Text>
+      <Text style={[styles.pillText, { color: s.pillFg }]}>{t(`status.${status}`)}</Text>
     </View>
   );
 }
@@ -194,12 +192,13 @@ export function SyllabusHeader({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation('common');
   return (
     <View style={styles.header}>
       <Pressable
         testID={`${testID}-back`}
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('actions.goBack')}
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         style={styles.headerButton}
       >
@@ -226,7 +225,7 @@ export function SyllabusHeader({
       <Pressable
         testID={`${testID}-search`}
         accessibilityRole="button"
-        accessibilityLabel={searching ? 'Close search' : 'Search'}
+        accessibilityLabel={searching ? t('search.close') : t('search.open')}
         onPress={onToggleSearch}
         style={styles.headerButton}
       >

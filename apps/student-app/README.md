@@ -27,7 +27,7 @@ Press `a` in the Expo terminal for Android or scan the QR code with Expo Go.
    - **Parent**: mobile (+91, 10 digits, must start 6-9) + "Send OTP" -> OTP screen. No password.
      Mock: `9000000000` shows "No account found for this number. Please contact your school." with a
      Contact School button.
-3. OTP (parents): 6 boxes, auto-advance, 30 s resend timer, Verify enabled at 6 digits. Any 6 digits work.
+3. OTP (parents): 6 boxes, auto-advance, 40 s resend timer (`OTP_RESEND_COOLDOWN_SECONDS`), Verify enabled at 6 digits. Any 6 digits work.
 4. Profile completion (students only) never blocks Home. Shown once after a student's first login;
    Skip, Save and Back all go to Home. School fields are read-only ("Verified by School"); only height
    and blood group are editable. Parents never see it.

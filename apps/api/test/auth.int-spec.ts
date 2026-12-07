@@ -42,6 +42,7 @@ const asUser = (accessToken: string) => ({
   get: (path: string) => http().get(path).set('Authorization', `Bearer ${accessToken}`),
   post: (path: string, body: object = {}) =>
     http().post(path).set('Authorization', `Bearer ${accessToken}`).send(body),
+  patch: (path: string) => http().patch(path).set('Authorization', `Bearer ${accessToken}`),
   delete: (path: string) => http().delete(path).set('Authorization', `Bearer ${accessToken}`),
 });
 /** What a client can observe about a failure, minus the per-request id. */
@@ -165,6 +166,7 @@ describe('GET /v1/me', () => {
       email: 'alice@example.test',
       username: null,
       status: 'active',
+      preferredLanguage: 'en',
       mustChangePassword: false,
       schools: [
         {
@@ -194,6 +196,41 @@ describe('GET /v1/me', () => {
   it('returns 401 without a token', async () => {
     const res = await http().get('/v1/me').expect(401);
     expect(res.body.error.code).toBe('unauthenticated');
+  });
+});
+
+describe('PATCH /v1/me/preferences', () => {
+  const patch = (token: string, body: object) =>
+    asUser(token).patch('/v1/me/preferences').send(body);
+
+  it("changes only the caller's language, and GET /v1/me returns it", async () => {
+    const alice = (await login('alice@example.test', PW.alice)).body.accessToken;
+    const erin = (await login('erin@example.test', PW.erin)).body.accessToken;
+
+    const res = await patch(alice, { preferredLanguage: 'hi' }).expect(200);
+    expect(res.body).toEqual({ preferredLanguage: 'hi' });
+    expect((await asUser(alice).get('/v1/me').expect(200)).body.preferredLanguage).toBe('hi');
+    expect((await asUser(erin).get('/v1/me').expect(200)).body.preferredLanguage).toBe('en');
+
+    await patch(alice, { preferredLanguage: 'en' }).expect(200);
+  });
+
+  it.each([
+    [{ preferredLanguage: 'fr' }],
+    [{ preferredLanguage: 'HI' }],
+    [{ preferredLanguage: '' }],
+    [{ preferredLanguage: null }],
+    [{}],
+    [{ preferredLanguage: 'hi', userId: ERIN }], // no field names another user
+  ])('rejects %j with 400 and changes nothing', async (body) => {
+    const alice = (await login('alice@example.test', PW.alice)).body.accessToken;
+    const res = await patch(alice, body).expect(400);
+    expect(res.body.error.code).toBe('validation_failed');
+    expect((await asUser(alice).get('/v1/me').expect(200)).body.preferredLanguage).toBe('en');
+  });
+
+  it('returns 401 without a token', async () => {
+    await http().patch('/v1/me/preferences').send({ preferredLanguage: 'hi' }).expect(401);
   });
 });
 

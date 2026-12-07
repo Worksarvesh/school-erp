@@ -1,0 +1,106 @@
+{
+  "title": "प्रोफाइल",
+  "photo": "प्रोफाइल फोटो",
+  "logout": "लॉग आउट",
+  "logoutA11y": "लॉग आउट करा",
+  "notRecorded": "नोंद नाही",
+  "summary": {
+    "class": "इयत्ता : {{className}} {{section}}",
+    "roll": "हजेरी: {{roll}}"
+  },
+  "gender": {
+    "Male": "पुरुष",
+    "Female": "स्त्री",
+    "Other": "इतर"
+  },
+  "fields": {
+    "fullName": "पूर्ण नाव",
+    "admissionNumber": "प्रवेश क्रमांक",
+    "dateOfBirth": "जन्मतारीख",
+    "gender": "लिंग",
+    "heightCm": "उंची (सेमी)",
+    "weightKg": "वजन (किलो)",
+    "hobbies": "छंद",
+    "fatherName": "वडिलांचे नाव",
+    "fatherPhone": "वडिलांचा फोन नं.",
+    "motherName": "आईचे नाव",
+    "motherPhone": "आईचा फोन नं.",
+    "studentMobile": "विद्यार्थ्याचा मोबाइल",
+    "email": "ईमेल",
+    "address": "पत्ता",
+    "school": "शाळा",
+    "academicYear": "शैक्षणिक वर्ष",
+    "class": "इयत्ता",
+    "section": "तुकडी",
+    "rollNumber": "हजेरी क्रमांक",
+    "emergencyName": "आपत्कालीन संपर्काचे नाव",
+    "emergencyMobile": "आपत्कालीन संपर्क मोबाइल",
+    "bloodGroup": "रक्तगट"
+  },
+  "sections": {
+    "personal": {
+      "title": "वैयक्तिक माहिती",
+      "note": "नाव, जन्मतारीख आणि लिंग तुमची शाळा ठरवते."
+    },
+    "parent": {
+      "title": "पालक आणि संरक्षक माहिती",
+      "note": "तुमच्या शाळेत नोंदवलेले. बदलण्यासाठी शाळा कार्यालयाशी संपर्क साधा."
+    },
+    "contact": {
+      "title": "संपर्क आणि पत्ता",
+      "note": "ऐच्छिक. हे अद्ययावत ठेवल्यास शाळा तुमच्याशी संपर्क साधू शकते."
+    },
+    "academic": {
+      "title": "शैक्षणिक माहिती",
+      "note": "तुमच्या सध्याच्या प्रवेशावरून. फक्त वाचण्यासाठी."
+    },
+    "safety": {
+      "title": "सुरक्षा",
+      "note": "आपत्कालीन परिस्थितीत शाळा याचा वापर करते."
+    }
+  },
+  "sectionNotFound": "विभाग सापडला नाही.",
+  "saveChanges": "बदल जतन करा",
+  "saved": "जतन केले",
+  "optional": "ऐच्छिक",
+  "pg": {
+    "note": "किमान एक नाव त्याच्या मोबाइल नंबरसह जोडा. नाव आणि त्याचा मोबाइल नंबर एकत्र असावेत.",
+    "parentName": "पालकांचे नाव",
+    "parentMobile": "पालकांचा मोबाइल नंबर",
+    "motherName": "आईचे नाव",
+    "motherMobile": "आईचा मोबाइल नंबर",
+    "guardianName": "संरक्षकाचे नाव",
+    "guardianMobile": "संरक्षकाचा मोबाइल नंबर",
+    "enterName": "नाव लिहा",
+    "mobilePlaceholder": "10 अंकी मोबाइल नंबर"
+  },
+  "date": {
+    "notSet": "निवडलेले नाही",
+    "select": "तारीख निवडा",
+    "prevMonth": "मागील महिना",
+    "nextMonth": "पुढील महिना",
+    "prevYear": "मागील वर्ष",
+    "nextYear": "पुढील वर्ष",
+    "cancel": "रद्द करा"
+  },
+  "complete": {
+    "title": "तुमची प्रोफाइल पूर्ण करा",
+    "progress": "प्रोफाइल {{percent}}% पूर्ण",
+    "progressA11y": "प्रोफाइल {{percent}} टक्के पूर्ण",
+    "required": "आवश्यक",
+    "mandatory": "* शाळेच्या नोंदींसाठी अनिवार्य",
+    "parentName": "पालकांचे नाव",
+    "parentNamePlaceholder": "पालकांचे नाव लिहा",
+    "parentMobile": "पालकांचा मोबाइल नंबर",
+    "locked": "शाळेचा तपशील (लॉक)",
+    "verified": "शाळेने पडताळलेले",
+    "lockedA11y": "शाळेचा तपशील, शाळेने पडताळलेला, फक्त वाचण्यासाठी. इयत्ता {{className}}, तुकडी {{section}}, हजेरी {{roll}}. {{school}}. शैक्षणिक वर्ष {{year}}.",
+    "classLine": "इयत्ता {{className}}, तुकडी {{section}}, हजेरी {{roll}}",
+    "yearLine": "• शैक्षणिक वर्ष {{year}}",
+    "optionalTitle": "ऐच्छिक (वगळू शकता)",
+    "canFillLater": "नंतर भरा",
+    "height": "उंची",
+    "heightPlaceholder": "ऐच्छिक (उदा. 145 सेमी)",
+    "save": "जतन करा आणि पुढे चला"
+  }
+}

@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import {
   Screen,
@@ -27,10 +28,7 @@ import { fonts } from '@/theme/fonts';
 
 type HomeworkView = 'all' | 'subject';
 
-const VIEWS: readonly { key: HomeworkView; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'subject', label: 'Subject' },
-];
+const VIEWS: readonly HomeworkView[] = ['all', 'subject'];
 
 /** Left-bar colour per subject, as in the approved design; other subjects use a fallback. */
 const SUBJECT_COLORS: Record<string, string> = {
@@ -44,7 +42,8 @@ const SUBJECT_COLORS: Record<string, string> = {
 const FALLBACK_COLORS = ['#EC4899', '#14B8A6', '#8B5CF6', '#F97316', '#0EA5E9'];
 
 interface SubjectCard {
-  name: string;
+  /** Card title: a key of common:subjects. */
+  name: 'mathematics' | 'science' | 'english' | 'socialScience' | 'computer' | 'generalKnowledge';
   icon: LucideIcon;
   /** Icon square colour, card border tint and chevron colour (from the approved design). */
   color: string;
@@ -56,36 +55,36 @@ interface SubjectCard {
 /** The Subject view: one card per subject, in design order. */
 const SUBJECT_CARDS: readonly SubjectCard[] = [
   {
-    name: 'Mathematics',
+    name: 'mathematics',
     icon: Calculator,
     color: '#2F80ED',
     border: '#D6E4FA',
     matches: ['Mathematics', 'Geometry'],
   },
   {
-    name: 'Science',
+    name: 'science',
     icon: FlaskConical,
     color: '#2DB36B',
     border: '#D2F1E1',
     matches: ['Science', 'Chemistry'],
   },
-  { name: 'English', icon: BookOpen, color: '#F43F5E', border: '#FADADF', matches: ['English'] },
+  { name: 'english', icon: BookOpen, color: '#F43F5E', border: '#FADADF', matches: ['English'] },
   {
-    name: 'Social Science',
+    name: 'socialScience',
     icon: Globe,
     color: '#FB923C',
     border: '#FBE3CC',
     matches: ['Social Science', 'Social Studies'],
   },
   {
-    name: 'Computer',
+    name: 'computer',
     icon: Laptop,
     color: '#8B5CF6',
     border: '#E4DBFB',
     matches: ['Computer', 'Computer Science'],
   },
   {
-    name: 'General Knowledge',
+    name: 'generalKnowledge',
     icon: Calculator,
     color: '#2F80ED',
     border: '#D6E4FA',
@@ -101,10 +100,7 @@ export function subjectColor(subject: string): string {
   return FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? '#8B5CF6';
 }
 
-const STATUS = {
-  completed: { label: 'Complete', color: '#16A34A' },
-  pending: { label: 'Incomplete', color: '#E11D2E' },
-} as const;
+const STATUS_COLOR = { completed: '#16A34A', pending: '#E11D2E' } as const;
 
 /** Groups homework by subject, keeping the order in which subjects first appear. */
 export function groupBySubject(list: readonly HomeworkDto[]): [string, HomeworkDto[]][] {
@@ -123,6 +119,8 @@ export function groupBySubject(list: readonly HomeworkDto[]): [string, HomeworkD
  * label. Rows open the homework detail. MOCK data only.
  */
 export function HomeworkListScreen() {
+  const { t } = useTranslation(['homework', 'common']);
+  const { t: tc } = useTranslation('common');
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -140,13 +138,17 @@ export function HomeworkListScreen() {
   }, []);
 
   const renderRow = (hw: HomeworkDto) => {
-    const status = STATUS[hw.status];
+    const status = { label: t(`status.${hw.status}`), color: STATUS_COLOR[hw.status] };
     return (
       <Pressable
         key={hw.id}
         testID={`homework-${hw.id}`}
         accessibilityRole="button"
-        accessibilityLabel={`${hw.title}, ${hw.subjectName}, ${status.label}`}
+        accessibilityLabel={t('rowA11y', {
+          title: hw.title,
+          subject: hw.subjectName,
+          status: status.label,
+        })}
         onPress={() => router.push({ pathname: '/homework/[id]', params: { id: hw.id } })}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
@@ -175,35 +177,35 @@ export function HomeworkListScreen() {
         <Pressable
           testID="homework-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(24)} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Home Work
+          {t('title')}
         </Text>
         <View style={styles.headerButton} />
       </View>
 
       <View style={styles.segment} accessibilityRole="tablist">
         {VIEWS.map((v) => {
-          const active = v.key === view;
+          const active = v === view;
           return (
             <Pressable
-              key={v.key}
-              testID={`homework-view-${v.key}`}
+              key={v}
+              testID={`homework-view-${v}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               onPress={() => {
-                setView(v.key);
+                setView(v);
                 setSubject(null);
               }}
               style={[styles.segmentItem, active && styles.segmentItemActive]}
             >
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {v.label}
+                {t(`view.${v}`)}
               </Text>
             </Pressable>
           );
@@ -211,9 +213,9 @@ export function HomeworkListScreen() {
       </View>
 
       {loading ? (
-        <StateView state="loading" title="Loading homework..." />
+        <StateView state="loading" title={t('loading')} />
       ) : homework.length === 0 ? (
-        <StateView state="empty" title="No homework" description="You're all caught up." />
+        <StateView state="empty" title={t('empty')} description={t('emptyBody')} />
       ) : view === 'all' ? (
         <View style={styles.list}>{homework.map(renderRow)}</View>
       ) : subject ? (
@@ -221,18 +223,20 @@ export function HomeworkListScreen() {
           <Pressable
             testID="subject-back"
             accessibilityRole="button"
-            accessibilityLabel="Back to subjects"
+            accessibilityLabel={t('backToSubjects')}
             onPress={() => setSubject(null)}
             style={styles.subjectHead}
           >
             <ChevronLeft size={scaled(20)} color={subject.color} />
-            <Text style={[styles.subjectHeadText, { color: subject.color }]}>{subject.name}</Text>
+            <Text style={[styles.subjectHeadText, { color: subject.color }]}>
+              {tc(`subjects.${subject.name}`)}
+            </Text>
           </Pressable>
           {homework.filter((hw) => subject.matches.includes(hw.subjectName)).length === 0 ? (
             <StateView
               state="empty"
-              title="No homework"
-              description={`There is no ${subject.name} homework right now.`}
+              title={t('empty')}
+              description={t('emptySubject', { subject: tc(`subjects.${subject.name}`) })}
             />
           ) : (
             <View style={styles.list}>
@@ -249,7 +253,7 @@ export function HomeworkListScreen() {
                 key={c.name}
                 testID={`subject-${c.name}`}
                 accessibilityRole="button"
-                accessibilityLabel={c.name}
+                accessibilityLabel={tc(`subjects.${c.name}`)}
                 onPress={() => setSubject(c)}
                 style={({ pressed }) => [
                   styles.card,
@@ -260,7 +264,7 @@ export function HomeworkListScreen() {
                 <View style={[styles.cardIcon, { backgroundColor: c.color }]}>
                   <Icon size={scaled(24)} color="#FFFFFF" />
                 </View>
-                <Text style={styles.cardTitle}>{c.name}</Text>
+                <Text style={styles.cardTitle}>{tc(`subjects.${c.name}`)}</Text>
                 <ChevronRight size={scaled(22)} color={c.color} />
               </Pressable>
             );

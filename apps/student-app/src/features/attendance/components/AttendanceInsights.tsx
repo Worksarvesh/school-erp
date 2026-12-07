@@ -1,35 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTheme, type ThemeContextValue, StyleSheet, Text } from '@school-erp/ui';
 import type { DayStatus } from '@/mock/attendance';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import { chartBars, countStatuses, datesFor, percentPresent, type Period } from '../stats';
 import { ATTENDANCE_COLORS, AttendanceRing } from './AttendanceSummary';
 
-const PERIODS: readonly { key: Period; label: string }[] = [
-  { key: 'weekly', label: 'Weekly' },
-  { key: 'monthly', label: 'Monthly' },
-  { key: 'yearly', label: 'Yearly' },
-];
-const STATUSES: readonly { key: DayStatus; label: string }[] = [
-  { key: 'present', label: 'Present' },
-  { key: 'absent', label: 'Absent' },
-  { key: 'holiday', label: 'Holiday' },
-];
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
+const PERIODS: readonly Period[] = ['weekly', 'monthly', 'yearly'];
+const STATUSES: readonly DayStatus[] = ['present', 'absent', 'holiday'];
 
 interface Props {
   /** Day chosen in the calendar: its week is the "Weekly" range. */
@@ -45,6 +25,8 @@ interface Props {
  * month of the academic year (in order) with its Present / Absent / Holiday days. MOCK data only.
  */
 export function AttendanceInsights({ selected, month, today }: Props) {
+  const { t } = useTranslation('attendance');
+  const f = useFormat();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [period, setPeriod] = useState<Period>('monthly');
@@ -56,27 +38,33 @@ export function AttendanceInsights({ selected, month, today }: Props) {
   const max = Math.max(1, ...bars.map((b) => b.value));
   const rangeLabel =
     period === 'weekly'
-      ? 'this week'
+      ? t('insights.thisWeek')
       : period === 'monthly'
-        ? `${MONTHS[month.getMonth()]} ${month.getFullYear()}`
-        : 'this academic year';
+        ? `${f.months[month.getMonth()]} ${month.getFullYear()}`
+        : t('insights.thisYear');
+  const barLabel = (b: (typeof bars)[number]) =>
+    b.kind === 'weekday'
+      ? f.weekdays[b.index]
+      : b.kind === 'week'
+        ? t('insights.weekShort', { n: b.index + 1 })
+        : f.monthsShort[b.index];
 
   return (
     <View>
       <View style={styles.segment} accessibilityRole="tablist">
         {PERIODS.map((p) => {
-          const active = p.key === period;
+          const active = p === period;
           return (
             <Pressable
-              key={p.key}
-              testID={`period-${p.key}`}
+              key={p}
+              testID={`period-${p}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setPeriod(p.key)}
+              onPress={() => setPeriod(p)}
               style={[styles.segmentItem, active && styles.segmentItemActive]}
             >
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {p.label}
+                {t(`period.${p}`)}
               </Text>
             </Pressable>
           );
@@ -90,27 +78,30 @@ export function AttendanceInsights({ selected, month, today }: Props) {
           size={124}
         />
         <View style={styles.info}>
-          <Text style={styles.overall}>Overall Attendance</Text>
+          <Text style={styles.overall}>{t('insights.overall')}</Text>
           <View style={styles.legendRow}>
             {STATUSES.map((s) => {
-              const active = status === s.key;
+              const active = status === s;
               return (
                 <Pressable
-                  key={s.key}
-                  testID={`status-${s.key}`}
+                  key={s}
+                  testID={`status-${s}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  accessibilityLabel={`${s.label}: ${counts[s.key]} days. Show chart`}
-                  onPress={() => setStatus(active ? null : s.key)}
+                  accessibilityLabel={t('insights.legendA11y', {
+                    status: t(`status.${s}`),
+                    count: counts[s],
+                  })}
+                  onPress={() => setStatus(active ? null : s)}
                   style={[
                     styles.legend,
-                    active && { borderColor: ATTENDANCE_COLORS[s.key], backgroundColor: '#FFFFFF' },
+                    active && { borderColor: ATTENDANCE_COLORS[s], backgroundColor: '#FFFFFF' },
                   ]}
                 >
-                  <View style={[styles.dot, { backgroundColor: ATTENDANCE_COLORS[s.key] }]} />
+                  <View style={[styles.dot, { backgroundColor: ATTENDANCE_COLORS[s] }]} />
                   <View>
-                    <Text style={styles.value}>{counts[s.key]}</Text>
-                    <Text style={styles.label}>{s.label}</Text>
+                    <Text style={styles.value}>{counts[s]}</Text>
+                    <Text style={styles.label}>{t(`status.${s}`)}</Text>
                   </View>
                 </Pressable>
               );
@@ -122,11 +113,15 @@ export function AttendanceInsights({ selected, month, today }: Props) {
       {status ? (
         <View style={styles.chart} testID="attendance-chart">
           <Text style={styles.chartTitle}>
-            {STATUSES.find((s) => s.key === status)?.label} days: {counts[status]} ({rangeLabel})
+            {t('insights.chartTitle', {
+              status: t(`status.${status}`),
+              count: counts[status],
+              range: rangeLabel,
+            })}
           </Text>
           <View style={styles.bars}>
             {bars.map((b, i) => (
-              <View key={`${b.label}-${i}`} style={styles.barCol}>
+              <View key={`${b.kind}-${b.index}-${i}`} style={styles.barCol}>
                 <Text style={styles.barValue}>{b.value}</Text>
                 <View style={styles.barTrack}>
                   <View
@@ -139,7 +134,7 @@ export function AttendanceInsights({ selected, month, today }: Props) {
                     ]}
                   />
                 </View>
-                <Text style={styles.barLabel}>{b.label}</Text>
+                <Text style={styles.barLabel}>{barLabel(b)}</Text>
               </View>
             ))}
           </View>

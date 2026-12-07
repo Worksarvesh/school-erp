@@ -1,0 +1,23 @@
+{
+  "title": "Sports",
+  "banner": {
+    "title": "Join the\nSchool Sports Team",
+    "subtitle": "Discover your talent, build your confidence!",
+    "details": "View Details",
+    "detailsA11y": "View details"
+  },
+  "categoriesTitle": "Sports Categories",
+  "seeAll": "See All",
+  "eventsTitle": "Upcoming Sports Events",
+  "viewAll": "View All",
+  "categories": {
+    "cricket": "Cricket",
+    "football": "Football",
+    "basketball": "Basketball",
+    "badminton": "Badminton",
+    "volleyball": "Volleyball",
+    "tabletennis": "Table Tennis",
+    "athletics": "Athletics",
+    "other": "Other"
+  }
+}

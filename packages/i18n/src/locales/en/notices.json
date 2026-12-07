@@ -1,0 +1,18 @@
+{
+  "title": "School Notices",
+  "intro": "Official school circulars, academic notifications, and event announcements.",
+  "loading": "Loading notices...",
+  "empty": "No notices",
+  "emptyBody": "There are no active notices at this time.",
+  "important": "IMPORTANT",
+  "by": "By: {{name}}",
+  "detail": {
+    "title": "School Notice",
+    "details": "Notice Details",
+    "loading": "Loading notice...",
+    "notFound": "Notice not found",
+    "goBack": "Go Back",
+    "publishedBy": "Published By:",
+    "date": "Date:"
+  }
+}

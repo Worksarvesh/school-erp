@@ -1,13 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, Header, Card, Badge, StateView, useTheme, StyleSheet, Text } from '@school-erp/ui';
 import type { NoticeDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { useFormat } from '@/i18n';
+
+const DATE_TIME = { dateStyle: 'medium', timeStyle: 'short' } as const;
 
 export function NoticeDetailScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
+  const { t } = useTranslation('notices');
+  const f = useFormat();
   const params = useLocalSearchParams<{ id: string }>();
 
   const [notice, setNotice] = useState<NoticeDto | null>(null);
@@ -23,19 +29,19 @@ export function NoticeDetailScreen() {
 
   if (loading) {
     return (
-      <Screen header={<Header title="School Notice" showBack onBack={() => router.back()} />}>
-        <StateView state="loading" title="Loading notice..." />
+      <Screen header={<Header title={t('detail.title')} showBack onBack={() => router.back()} />}>
+        <StateView state="loading" title={t('detail.loading')} />
       </Screen>
     );
   }
 
   if (!notice) {
     return (
-      <Screen header={<Header title="School Notice" showBack onBack={() => router.back()} />}>
+      <Screen header={<Header title={t('detail.title')} showBack onBack={() => router.back()} />}>
         <StateView
           state="error"
-          title="Notice not found"
-          actionLabel="Go Back"
+          title={t('detail.notFound')}
+          actionLabel={t('detail.goBack')}
           onAction={() => router.back()}
         />
       </Screen>
@@ -44,14 +50,14 @@ export function NoticeDetailScreen() {
 
   return (
     <Screen
-      header={<Header title="Notice Details" showBack onBack={() => router.back()} />}
+      header={<Header title={t('detail.details')} showBack onBack={() => router.back()} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
     >
       <Card variant="elevated" style={styles.card}>
         <View style={styles.cardTop}>
           <Badge label={notice.category.toUpperCase()} variant="info" size="sm" />
-          {notice.isImportant ? <Badge label="IMPORTANT" variant="error" size="sm" /> : null}
+          {notice.isImportant ? <Badge label={t('important')} variant="error" size="sm" /> : null}
         </View>
 
         <Text
@@ -96,13 +102,13 @@ export function NoticeDetailScreen() {
               marginBottom: 4,
             }}
           >
-            Published By:{' '}
+            {t('detail.publishedBy')}{' '}
             <Text style={{ color: colors.text, fontWeight: '600' }}>{notice.authorName}</Text>
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: typography.fontSizes.xs }}>
-            Date:{' '}
+            {t('detail.date')}{' '}
             <Text style={{ color: colors.text, fontWeight: '600' }}>
-              {new Date(notice.publishedAt).toLocaleString()}
+              {f.date(notice.publishedAt, DATE_TIME)}
             </Text>
           </Text>
         </View>

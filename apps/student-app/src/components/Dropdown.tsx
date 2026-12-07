@@ -1,5 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FlatList, Modal, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -12,6 +13,8 @@ interface DropdownProps<T extends string> {
   placeholder?: string;
   /** Adds a "Clear selection" option so an optional field can be emptied again. */
   clearable?: boolean;
+  /** Text shown for an option; default the value itself (data, shown as stored). */
+  optionLabel?: (value: T) => string;
   testID?: string;
 }
 
@@ -21,10 +24,13 @@ export function Dropdown<T extends string>({
   options,
   value,
   onChange,
-  placeholder = 'Select',
+  placeholder,
   clearable = false,
+  optionLabel = (v) => v,
   testID,
 }: DropdownProps<T>) {
+  const { t } = useTranslation();
+  const shown = value === undefined ? (placeholder ?? t('select.placeholder')) : optionLabel(value);
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
@@ -40,12 +46,12 @@ export function Dropdown<T extends string>({
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ?? placeholder}`}
-        accessibilityHint="Opens a list of options"
+        accessibilityLabel={`${label}: ${shown}`}
+        accessibilityHint={t('select.opensList')}
         onPress={() => setOpen(true)}
         style={styles.field}
       >
-        <Text style={[styles.value, !value && styles.placeholder]}>{value ?? placeholder}</Text>
+        <Text style={[styles.value, !value && styles.placeholder]}>{shown}</Text>
         <ChevronDown size={scaled(20)} color={colors.textSecondary} />
       </Pressable>
 
@@ -53,7 +59,7 @@ export function Dropdown<T extends string>({
         <Pressable
           style={styles.backdrop}
           accessibilityRole="button"
-          accessibilityLabel="Close list"
+          accessibilityLabel={t('select.closeList')}
           onPress={() => setOpen(false)}
         />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
@@ -67,12 +73,12 @@ export function Dropdown<T extends string>({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={item ?? 'Clear selection'}
+                  accessibilityLabel={item === undefined ? t('select.clear') : optionLabel(item)}
                   onPress={() => choose(item)}
                   style={styles.option}
                 >
                   <Text style={[styles.optionText, selected && styles.optionSelected]}>
-                    {item ?? 'Clear selection'}
+                    {item === undefined ? t('select.clear') : optionLabel(item)}
                   </Text>
                   {selected ? <Check size={scaled(20)} color={colors.primary} /> : null}
                 </Pressable>

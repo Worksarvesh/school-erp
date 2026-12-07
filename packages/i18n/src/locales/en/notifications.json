@@ -1,0 +1,8 @@
+{
+  "title": "Notifications",
+  "intro": "Personal alerts for your assignments, attendance, and fee status.",
+  "loading": "Loading notifications...",
+  "empty": "All caught up!",
+  "emptyBody": "You have no notifications right now.",
+  "new": "New"
+}

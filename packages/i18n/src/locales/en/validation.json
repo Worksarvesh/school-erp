@@ -1,0 +1,46 @@
+{
+  "username": {
+    "required": "Enter your username",
+    "format": "Use small letters, numbers, _ or - only (4 to 30 characters)"
+  },
+  "password": {
+    "required": "Enter your password",
+    "noSpaces": "Password cannot contain spaces",
+    "minLength": "Password must be at least {{min}} characters",
+    "number": "Password must contain a number",
+    "special": "Password must contain a special character (e.g. @ # $ !)"
+  },
+  "mobile": {
+    "required": "Enter your mobile number",
+    "invalid": "Enter a valid 10-digit mobile number"
+  },
+  "profile": {
+    "heightFormat": "Enter height in whole centimetres",
+    "heightRange": "Height must be between {{heightMin}} and {{heightMax}} cm",
+    "weightFormat": "Enter weight in whole kilograms",
+    "weightRange": "Weight must be between {{weightMin}} and {{weightMax}} kg",
+    "email": "Enter a valid email address",
+    "addressTooLong": "Address is too long",
+    "nameTooLong": "Name is too long",
+    "hobbiesTooLong": "Hobbies text is too long",
+    "parentNameRequired": "Enter your parents' name",
+    "nameLetters": "Use letters only (2-60 characters)",
+    "parentMobileRequired": "Enter your parents' mobile number",
+    "mobileDigits": "Mobile number must be exactly 10 digits",
+    "mobileStart": "Mobile number must start with 6, 7, 8 or 9",
+    "genderRequired": "Select gender",
+    "dobRequired": "Select date of birth",
+    "dobInvalid": "Select a valid date of birth",
+    "mobileFor": {
+      "parent": "Enter the parent's mobile number",
+      "mother": "Enter the mother's mobile number",
+      "guardian": "Enter the guardian's mobile number"
+    },
+    "nameFor": {
+      "parent": "Enter the parent's name",
+      "mother": "Enter the mother's name",
+      "guardian": "Enter the guardian's name"
+    },
+    "atLeastOnePair": "Add at least one name with its mobile number"
+  }
+}

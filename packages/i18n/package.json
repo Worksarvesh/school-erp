@@ -1,0 +1,28 @@
+{
+  "name": "@school-erp/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "UI translations (en, hi, mr), i18next setup and Intl date/number formatting shared by the apps",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./locales/*": "./src/locales/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check-keys": "node scripts/check-keys.ts",
+    "export-csv": "node scripts/export-csv.ts"
+  },
+  "devDependencies": {
+    "@school-erp/config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.2",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "i18next": "^27.2.11"
+  }
+}

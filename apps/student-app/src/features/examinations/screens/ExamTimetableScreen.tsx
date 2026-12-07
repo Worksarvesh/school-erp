@@ -1,6 +1,7 @@
 import { Clock, FileText } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockExamTimetable, type MockExamSlot } from '@/mock/exams';
 import { fonts } from '@/theme/fonts';
@@ -9,10 +10,9 @@ import {
   ExamMonthGrid,
   MonthSwitcher,
   NextPaperCard,
-  dayLabel,
   useExamCalendar,
 } from '../components/ExamCalendar';
-import { ExamHeader, SHORT_DAYS, SHORT_MONTHS, formatTimeRange } from '../components/ExamKit';
+import { ExamHeader, useExamDates } from '../components/ExamKit';
 
 /** One colour for every paper pill. */
 const EXAM_COLOR = { bg: '#EDE9FE', fg: '#5016A8' };
@@ -22,6 +22,8 @@ const EXAM_COLOR = { bg: '#EDE9FE', fg: '#5016A8' };
  * subject, exam type, time and marks. Opens on the month of the next exam. MOCK data only.
  */
 export function ExamTimetableScreen() {
+  const { t } = useTranslation('exams');
+  const { dayLabel } = useExamDates();
   const today = useMemo(() => new Date(), []);
   const exams = useMemo(
     () => mockExamTimetable(today).sort((a, b) => a.date.getTime() - b.date.getTime()),
@@ -34,7 +36,7 @@ export function ExamTimetableScreen() {
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
       <ExamHeader
-        title="Exam Timetable"
+        title={t('timetable.title')}
         testID="exam-timetable"
         right={
           <CalendarToggle
@@ -69,15 +71,15 @@ export function ExamTimetableScreen() {
             items={cal.inMonth}
             selected={cal.selected}
             onSelect={cal.setPicked}
-            label="exam"
+            label={t('timetable.gridLabel')}
           />
 
           <Text style={styles.selectedTitle}>
-            {cal.selected ? dayLabel(cal.selected) : 'No exams this month'}
+            {cal.selected ? dayLabel(cal.selected) : t('timetable.noneThisMonth')}
           </Text>
           <View style={styles.list}>
             {cal.selected && cal.selectedItems.length === 0 ? (
-              <Text style={styles.noExam}>No exam on this day</Text>
+              <Text style={styles.noExam}>{t('timetable.noneThisDay')}</Text>
             ) : (
               cal.selectedItems.map((exam) => (
                 <ExamCard key={exam.id} exam={exam} pill={EXAM_COLOR} />
@@ -86,7 +88,7 @@ export function ExamTimetableScreen() {
           </View>
         </>
       ) : cal.inMonth.length === 0 ? (
-        <StateView state="empty" title="No exams this month" />
+        <StateView state="empty" title={t('timetable.noneThisMonth')} />
       ) : (
         <View style={styles.list}>
           {cal.inMonth.map((exam) => (
@@ -99,18 +101,23 @@ export function ExamTimetableScreen() {
 }
 
 function ExamCard({ exam, pill }: { exam: MockExamSlot; pill: { bg: string; fg: string } }) {
+  const { t } = useTranslation('exams');
+  const { f, timeRange } = useExamDates();
   return (
     <View
       testID={`exam-${exam.id}`}
-      accessibilityLabel={`${exam.subject}, ${exam.kind}, ${exam.date.getDate()} ${
-        SHORT_MONTHS[exam.date.getMonth()]
-      }`}
+      accessibilityLabel={t('timetable.cardA11y', {
+        subject: exam.subject,
+        kind: exam.kind,
+        day: exam.date.getDate(),
+        month: f.monthsShort[exam.date.getMonth()],
+      })}
       style={styles.card}
     >
       <View style={styles.dateCol}>
         <Text style={styles.dateDay}>{exam.date.getDate()}</Text>
-        <Text style={styles.dateMonth}>{SHORT_MONTHS[exam.date.getMonth()]}</Text>
-        <Text style={styles.dateWeekday}>{SHORT_DAYS[exam.date.getDay()]}</Text>
+        <Text style={styles.dateMonth}>{f.monthsShort[exam.date.getMonth()]}</Text>
+        <Text style={styles.dateWeekday}>{f.weekdays[exam.date.getDay()]}</Text>
       </View>
       <View style={styles.divider} />
       <View style={styles.body}>
@@ -124,11 +131,11 @@ function ExamCard({ exam, pill }: { exam: MockExamSlot; pill: { bg: string; fg: 
         </View>
         <View style={styles.metaRow}>
           <Clock size={scaled(12)} color="#6B7280" />
-          <Text style={styles.meta}>{formatTimeRange(exam.start, exam.end)}</Text>
+          <Text style={styles.meta}>{timeRange(exam.start, exam.end)}</Text>
         </View>
         <View style={styles.metaRow}>
           <FileText size={scaled(12)} color="#6B7280" />
-          <Text style={styles.meta}>{exam.maxMarks} Marks</Text>
+          <Text style={styles.meta}>{t('timetable.marks', { marks: exam.maxMarks })}</Text>
         </View>
       </View>
     </View>

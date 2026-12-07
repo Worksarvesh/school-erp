@@ -1,15 +1,17 @@
 import { ArrowLeft } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 
 /** White top bar with a back arrow and a centred violet title (approved Profile design). */
 export function ProfileTopBar({ title, onBack }: { title: string; onBack: () => void }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.bar}>
       <Pressable
         testID="profile-back"
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('actions.goBack')}
         hitSlop={12}
         onPress={onBack}
         style={styles.back}

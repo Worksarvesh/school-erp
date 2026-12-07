@@ -2,6 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { BookMarked, ChevronRight, Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { comingSoon } from '@/features/dashboard/quickActions';
 import { mockSyllabusSubjects, syllabusProgress, type MockChapter } from '@/mock/syllabus';
@@ -15,9 +17,9 @@ import {
   SyllabusHeader,
 } from '../components/SyllabusKit';
 
-function chapterSubtitle(c: MockChapter): string {
-  if (c.status === 'completed') return `${c.topics} Topics`;
-  return c.status === 'in_progress' ? 'In Progress' : 'Upcoming';
+function chapterSubtitle(c: MockChapter, t: TFunction<'syllabus'>): string {
+  if (c.status === 'completed') return t('topicCount', { n: c.topics });
+  return t(`status.${c.status}`);
 }
 
 /** Matches chapter title, ignoring case. */
@@ -33,6 +35,7 @@ export function matchesChapter(c: MockChapter, query: string): boolean {
  */
 export function SyllabusSubjectScreen() {
   const router = useRouter();
+  const { t } = useTranslation('syllabus');
   const { id } = useLocalSearchParams<{ id: string }>();
   const subject = mockSyllabusSubjects.find((s) => s.id === id);
   const [searching, setSearching] = useState(false);
@@ -40,11 +43,11 @@ export function SyllabusSubjectScreen() {
 
   const header = (
     <SyllabusHeader
-      title={subject?.name ?? 'Syllabus'}
+      title={subject?.name ?? t('title')}
       testID="syllabus-subject"
       searching={searching}
       query={query}
-      placeholder="Search chapters"
+      placeholder={t('searchChapters')}
       onSearchChange={setQuery}
       onToggleSearch={() => {
         if (searching) setQuery('');
@@ -57,7 +60,7 @@ export function SyllabusSubjectScreen() {
     return (
       <Screen>
         {header}
-        <StateView state="empty" title="Subject not found" />
+        <StateView state="empty" title={t('subjectNotFound')} />
       </Screen>
     );
   }
@@ -71,13 +74,11 @@ export function SyllabusSubjectScreen() {
 
       <View style={styles.summary}>
         <View style={styles.summaryText}>
-          <Text style={styles.teacher}>Teacher: {subject.teacher}</Text>
+          <Text style={styles.teacher}>{t('teacher', { name: subject.teacher })}</Text>
           <View style={styles.summaryBar}>
             <ProgressBar percent={percent} color={BLUE} />
           </View>
-          <Text style={styles.summaryChapters}>
-            {done} / {total} Chapters
-          </Text>
+          <Text style={styles.summaryChapters}>{t('chapters', { done, total })}</Text>
         </View>
         <ProgressRing
           percent={percent}
@@ -90,7 +91,7 @@ export function SyllabusSubjectScreen() {
       </View>
 
       {chapters.length === 0 ? (
-        <StateView state="empty" title="No chapters found" description="Try another search." />
+        <StateView state="empty" title={t('noChapters')} description={t('tryAnother')} />
       ) : (
         <View style={styles.list}>
           {chapters.map((c) => {
@@ -102,7 +103,7 @@ export function SyllabusSubjectScreen() {
                 <Pressable
                   testID={`chapter-${c.id}`}
                   accessibilityRole="button"
-                  accessibilityLabel={`${c.title}, ${s.label}`}
+                  accessibilityLabel={`${c.title}, ${t(`status.${c.status}`)}`}
                   onPress={() =>
                     router.push({
                       pathname: '/syllabus/chapter/[chapterId]',
@@ -122,7 +123,7 @@ export function SyllabusSubjectScreen() {
                     <Text style={styles.chapterTitle} numberOfLines={2}>
                       {c.title}
                     </Text>
-                    <Text style={styles.chapterSub}>{chapterSubtitle(c)}</Text>
+                    <Text style={styles.chapterSub}>{chapterSubtitle(c, t)}</Text>
                   </View>
                   <StatusPill status={c.status} />
                 </Pressable>
@@ -130,7 +131,7 @@ export function SyllabusSubjectScreen() {
                   {locked ? (
                     <Lock
                       testID={`chapter-lock-${c.id}`}
-                      accessibilityLabel="Locked"
+                      accessibilityLabel={t('locked')}
                       size={scaled(15)}
                       color="#9CA3AF"
                     />
@@ -145,16 +146,16 @@ export function SyllabusSubjectScreen() {
       <Pressable
         testID="syllabus-keep-going"
         accessibilityRole="button"
-        accessibilityLabel="Keep going! You're doing great!"
-        onPress={() => router.push(comingSoon('Study tips'))}
+        accessibilityLabel={t('keepGoingA11y')}
+        onPress={() => router.push(comingSoon(t('studyTips')))}
         style={({ pressed }) => [styles.keepGoing, pressed && styles.keepGoingPressed]}
       >
         <View style={styles.keepIcon}>
           <BookMarked size={scaled(18)} color="#FFFFFF" />
         </View>
         <View style={styles.keepText}>
-          <Text style={styles.keepTitle}>Keep going!</Text>
-          <Text style={styles.keepSub}>You&apos;re doing great! 💜</Text>
+          <Text style={styles.keepTitle}>{t('keepGoing')}</Text>
+          <Text style={styles.keepSub}>{t('doingGreat')}</Text>
         </View>
         <ChevronRight size={scaled(18)} color="#5B21B6" />
       </Pressable>

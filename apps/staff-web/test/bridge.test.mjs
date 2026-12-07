@@ -13,7 +13,7 @@ const ME = {
   schools: [{ schoolId: 's1', code: 'sch0001', name: 'Sunrise School', roles: ['teacher'] }],
 };
 
-function load({ mustChangePassword }) {
+function load({ mustChangePassword, me = ME }) {
   const calls = [];
   const stored = [];
   const fields = {};
@@ -60,7 +60,7 @@ function load({ mustChangePassword }) {
         url === '/v1/auth/login'
           ? { accessToken: 'at1', refreshToken: 'rt1', mustChangePassword }
           : url === '/v1/me'
-            ? ME
+            ? me
             : null;
       return {
         status: reply ? 200 : 204,
@@ -191,4 +191,45 @@ test('Download credentials writes the shown details to a file, without calling t
   ]) {
     assert.ok(text.includes(line), line);
   }
+});
+
+test('a language picked on the sign-in screen is saved to the account, not replaced by it', async () => {
+  const t = load({ mustChangePassword: false, me: { ...ME, preferredLanguage: 'en' } });
+  const applied = [];
+  t.ctx.I18N = { fromServer: (l) => applied.push(l) };
+  t.BR.savePreferredLanguage('mr'); // signed out: kept for this visit, no API call
+  assert.ok(t.calls.every((c) => c.url !== '/v1/me/preferences'));
+  await t.BR.signIn('teacher', 'SCH0001TS0007', 'my-own-password-1');
+  const saved = t.calls.filter((c) => c.url === '/v1/me/preferences');
+  assert.deepEqual(saved, [
+    { method: 'PATCH', url: '/v1/me/preferences', body: { preferredLanguage: 'mr' } },
+  ]);
+  assert.deepEqual(applied, []);
+});
+
+test('with no pick on the sign-in screen, the account language is applied', async () => {
+  const t = load({ mustChangePassword: false, me: { ...ME, preferredLanguage: 'hi' } });
+  const applied = [];
+  t.ctx.I18N = { fromServer: (l) => applied.push(l) };
+  await t.BR.signIn('teacher', 'SCH0001TS0007', 'my-own-password-1');
+  assert.deepEqual(applied, ['hi']);
+  assert.ok(t.calls.every((c) => c.url !== '/v1/me/preferences'));
+});
+
+test('names and other API text arrive HTML-escaped; sign-in tokens are kept as sent', async () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const t = load({
+    mustChangePassword: false,
+    me: {
+      ...ME,
+      fullName: evil,
+      schools: [{ ...ME.schools[0], name: `"${evil}` }],
+    },
+  });
+  await t.BR.signIn('teacher', 'SCH0001TS0007', 'my-own-password-1');
+  const saved = t.stored.at(-1);
+  assert.ok(!saved.includes('<img'), saved);
+  assert.ok(saved.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(saved.includes('&quot;&lt;img'));
+  assert.ok(saved.includes('"rt":"rt1"'));
 });

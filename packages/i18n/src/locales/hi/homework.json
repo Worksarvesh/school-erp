@@ -1,0 +1,34 @@
+{
+  "title": "होमवर्क",
+  "view": {
+    "all": "सभी",
+    "subject": "विषय"
+  },
+  "status": {
+    "completed": "पूरा",
+    "pending": "अधूरा"
+  },
+  "rowA11y": "{{title}}, {{subject}}, {{status}}",
+  "loading": "होमवर्क लोड हो रहा है...",
+  "empty": "कोई होमवर्क नहीं",
+  "emptyBody": "आपका सारा काम पूरा है।",
+  "backToSubjects": "विषयों पर वापस जाएँ",
+  "emptySubject": "अभी {{subject}} का कोई होमवर्क नहीं है।",
+  "detail": {
+    "title": "होमवर्क",
+    "loading": "असाइनमेंट लोड हो रहा है...",
+    "notFound": "असाइनमेंट नहीं मिला",
+    "goBack": "वापस जाएँ",
+    "completed": "पूरा हुआ",
+    "pending": "बाकी",
+    "assignedBy": "किसने दिया -",
+    "assignedDate": "दिया गया:",
+    "due": "जमा करने की तारीख:",
+    "done": "हो गया",
+    "doneChecked": "हो गया ✓"
+  },
+  "pages": {
+    "itemA11y": "{{title}}, पेज {{page}} / {{pages}}",
+    "position": "पेज {{page}} / {{pages}}"
+  }
+}

@@ -8,28 +8,15 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import { sameDay } from '../submissions';
 
 const PURPLE = '#5016A8';
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /** Bottom sheet with a dimmed backdrop that closes it. */
 export function BottomSheet({
@@ -45,12 +32,13 @@ export function BottomSheet({
   testID: string;
   children: ReactNode;
 }) {
+  const { t } = useTranslation('assignments');
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable
         style={styles.backdrop}
         accessibilityRole="button"
-        accessibilityLabel={`Close ${title}`}
+        accessibilityLabel={t('sheet.closeA11y', { title })}
         onPress={onClose}
       />
       <SafeAreaView edges={['bottom']} style={styles.sheet} testID={testID}>
@@ -64,10 +52,10 @@ export function BottomSheet({
 
 export type FilterKind = 'calendar' | 'subject' | 'chapter';
 
-const MENU: readonly { key: FilterKind; label: string; hint: string; icon: LucideIcon }[] = [
-  { key: 'calendar', label: 'Calendar', hint: 'Assignments due on a date', icon: CalendarDays },
-  { key: 'subject', label: 'Subject', hint: 'Assignments of one subject', icon: BookOpen },
-  { key: 'chapter', label: 'Chapter', hint: 'Assignments of one chapter', icon: BookMarked },
+const MENU: readonly { key: FilterKind; icon: LucideIcon }[] = [
+  { key: 'calendar', icon: CalendarDays },
+  { key: 'subject', icon: BookOpen },
+  { key: 'chapter', icon: BookMarked },
 ];
 
 /** The ☰ menu: choose to filter by calendar date, subject or chapter. */
@@ -82,16 +70,24 @@ export function FilterMenuSheet({
   onPick: (kind: FilterKind) => void;
   active?: FilterKind;
 }) {
+  const { t } = useTranslation('assignments');
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="Filter by" testID="assignment-menu">
-      {MENU.map(({ key, label, hint, icon: Icon }) => {
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={t('sheet.filterBy')}
+      testID="assignment-menu"
+    >
+      {MENU.map(({ key, icon: Icon }) => {
         const on = key === active;
+        const label = t(`sheet.${key}`);
+        const hint = t(`sheet.${key}Hint`);
         return (
           <Pressable
             key={key}
             testID={`assignment-menu-${key}`}
             accessibilityRole="button"
-            accessibilityLabel={`Filter by ${label}`}
+            accessibilityLabel={t('sheet.filterByA11y', { label })}
             onPress={() => onPick(key)}
             style={styles.menuRow}
           >
@@ -176,6 +172,8 @@ export function CalendarSheet({
   onSelect: (date: Date) => void;
   onClear: () => void;
 }) {
+  const { t } = useTranslation(['assignments', 'attendance']);
+  const f = useFormat();
   const start = selected ?? today;
   const [month, setMonth] = useState(() => new Date(start.getFullYear(), start.getMonth(), 1));
 
@@ -194,26 +192,26 @@ export function CalendarSheet({
     <BottomSheet
       visible={visible}
       onClose={onClose}
-      title="Select due date"
+      title={t('sheet.selectDueDate')}
       testID="assignment-calendar-sheet"
     >
       <View style={styles.monthRow}>
         <Pressable
           testID="assignment-calendar-prev"
           accessibilityRole="button"
-          accessibilityLabel="Previous month"
+          accessibilityLabel={t('attendance:calendar.prevMonth')}
           onPress={() => setMonth(new Date(year, m - 1, 1))}
           style={styles.monthArrow}
         >
           <ChevronLeft size={scaled(18)} color="#111827" />
         </Pressable>
         <Text style={styles.monthText}>
-          {MONTHS[m]} {year}
+          {f.months[m]} {year}
         </Text>
         <Pressable
           testID="assignment-calendar-next"
           accessibilityRole="button"
-          accessibilityLabel="Next month"
+          accessibilityLabel={t('attendance:calendar.nextMonth')}
           onPress={() => setMonth(new Date(year, m + 1, 1))}
           style={styles.monthArrow}
         >
@@ -222,7 +220,7 @@ export function CalendarSheet({
       </View>
 
       <View style={styles.week}>
-        {WEEKDAYS.map((d, i) => (
+        {f.weekdaysNarrow.map((d, i) => (
           <Text key={`${d}-${i}`} style={styles.weekday}>
             {d}
           </Text>
@@ -240,7 +238,11 @@ export function CalendarSheet({
                 key={day.getDate()}
                 testID={`assignment-day-${day.getDate()}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${day.getDate()} ${MONTHS[m]}${marked ? ', assignment due' : ''}`}
+                accessibilityLabel={
+                  marked
+                    ? t('sheet.dayDueA11y', { date: `${day.getDate()} ${f.months[m]}` })
+                    : `${day.getDate()} ${f.months[m]}`
+                }
                 accessibilityState={{ selected: isSelected }}
                 onPress={() => onSelect(day)}
                 style={styles.dayCell}
@@ -271,16 +273,16 @@ export function CalendarSheet({
       <View style={styles.calendarFooter}>
         <View style={styles.legend}>
           <View style={[styles.dot, styles.dotVisible]} />
-          <Text style={styles.legendText}>Assignment due</Text>
+          <Text style={styles.legendText}>{t('sheet.legend')}</Text>
         </View>
         <Pressable
           testID="assignment-calendar-clear"
           accessibilityRole="button"
-          accessibilityLabel="Show all dates"
+          accessibilityLabel={t('sheet.showAll')}
           onPress={onClear}
           hitSlop={10}
         >
-          <Text style={styles.clearText}>Show all dates</Text>
+          <Text style={styles.clearText}>{t('sheet.showAll')}</Text>
         </Pressable>
       </View>
     </BottomSheet>

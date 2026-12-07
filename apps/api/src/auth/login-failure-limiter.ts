@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 
 const WINDOW_MS = 15 * 60 * 1000;
-const MAX_TRACKED_KEYS = 50_000;
+export const MAX_TRACKED_KEYS = 50_000;
 
 /**
  * Failed logins per normalised identifier, in memory (one API instance for now; move to Redis
@@ -23,7 +23,7 @@ export class LoginFailureLimiter {
   }
 
   recordFailure(key: string, now = Date.now()): void {
-    if (this.failures.size >= MAX_TRACKED_KEYS) {
+    if (!this.failures.has(key) && this.failures.size >= MAX_TRACKED_KEYS) {
       this.prune(now);
     }
     this.failures.set(key, [...this.recent(key, now), now]);
@@ -37,11 +37,15 @@ export class LoginFailureLimiter {
     return (this.failures.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
   }
 
+  /** Drops keys with no recent entries; when none are old, the oldest key, so the map stays capped. */
   private prune(now: number): void {
     for (const key of this.failures.keys()) {
       if (this.recent(key, now).length === 0) {
         this.failures.delete(key);
       }
+    }
+    if (this.failures.size >= MAX_TRACKED_KEYS) {
+      this.failures.delete(this.failures.keys().next().value!);
     }
   }
 }

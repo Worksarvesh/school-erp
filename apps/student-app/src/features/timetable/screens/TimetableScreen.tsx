@@ -1,16 +1,19 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Image, Pressable, View } from 'react-native';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { formatLongDate } from '@/features/dashboard/quickActions';
 import { mockTimetable, TERM_START, type TimetableSlot } from '@/mock/timetable';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
+import { useFormat } from '@/i18n';
 
 const DAY_MS = 86_400_000;
-const WEEKDAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-const DAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Test ids only; the strip shows the names in the UI language. */
+const DAY_ID = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const TABLE_HEAD = ['head.time', 'head.subject', 'head.teacher'] as const;
 const DURATION_GREEN = '#2E6B34';
 const DURATION_GREEN_BG = '#E3F1E4';
 const LUNCH_DOT = '#16A34A';
@@ -55,12 +58,12 @@ export function formatRange(start: number, end: number): string {
   return `${s}–${e} ${ep}`;
 }
 
-/** 90 -> "1.5 HRS", 30 -> "30 MIN", 60 -> "1 HR", 105 -> "1h 45m". */
-export function formatDuration(minutes: number): string {
-  if (minutes < 60) return `${minutes} MIN`;
-  if (minutes % 60 === 0) return minutes === 60 ? '1 HR' : `${minutes / 60} HRS`;
-  if (minutes % 30 === 0) return `${minutes / 60} HRS`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+/** 90 -> "1.5 HRS", 30 -> "30 MIN", 60 -> "1 HR", 105 -> "1h 45m" (in the UI language). */
+export function formatDuration(minutes: number, t: TFunction<'timetable'>): string {
+  if (minutes < 60) return t('duration.minutes', { n: minutes });
+  if (minutes === 60) return t('duration.oneHour');
+  if (minutes % 30 === 0) return t('duration.hours', { n: minutes / 60 });
+  return t('duration.hoursMinutes', { h: Math.floor(minutes / 60), m: minutes % 60 });
 }
 
 /**
@@ -69,6 +72,8 @@ export function formatDuration(minutes: number): string {
  * and a NOW marker on the running period. MOCK data only.
  */
 export function TimetableScreen() {
+  const { t } = useTranslation(['timetable', 'common']);
+  const f = useFormat();
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -96,18 +101,18 @@ export function TimetableScreen() {
         <Pressable
           testID="timetable-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(24)} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Time Table
+          {t('title')}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Profile"
+          accessibilityLabel={t('common:tabs.profile')}
           onPress={() => router.push('/profile')}
           style={styles.headerButton}
         >
@@ -119,13 +124,15 @@ export function TimetableScreen() {
 
       <View style={styles.dateRow}>
         <Text style={styles.date} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-          {formatLongDate(selected)}
+          {f.longDate(selected)}
         </Text>
         <View testID="timetable-day-pill" style={styles.todayButton}>
-          <Text style={styles.todayText}>{isToday ? 'Today' : DAY_LABEL[selected.getDay()]}</Text>
+          <Text style={styles.todayText}>
+            {isToday ? t('common:status.today') : f.weekdays[selected.getDay()]}
+          </Text>
         </View>
       </View>
-      <Text style={styles.week}>• Week {termWeek(selected)}</Text>
+      <Text style={styles.week}>{t('week', { n: termWeek(selected) })}</Text>
 
       <View style={styles.weekStrip} accessibilityRole="tablist">
         {days.map((d) => {
@@ -133,15 +140,15 @@ export function TimetableScreen() {
           return (
             <Pressable
               key={d.getTime()}
-              testID={`day-${WEEKDAY_SHORT[d.getDay()]}`}
+              testID={`day-${DAY_ID[d.getDay()]}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={formatLongDate(d)}
+              accessibilityLabel={f.longDate(d)}
               onPress={() => setSelected(d)}
               style={[styles.dayCard, active && styles.dayCardActive]}
             >
               <Text style={[styles.dayName, active && styles.dayTextActive]}>
-                {WEEKDAY_SHORT[d.getDay()]}
+                {f.weekdays[d.getDay()]?.toUpperCase()}
               </Text>
               <Text style={[styles.dayNumber, active && styles.dayTextActive]}>{d.getDate()}</Text>
             </Pressable>
@@ -151,12 +158,12 @@ export function TimetableScreen() {
 
       <View style={styles.table}>
         <View style={styles.row}>
-          {['TIME', 'SUBJECT', 'TEACHER'].map((h, i) => (
+          {TABLE_HEAD.map((h, i) => (
             <View
               key={h}
               style={[styles.headCell, i === 0 && styles.timeCol, i === 2 && styles.wideCol]}
             >
-              <Text style={styles.headText}>{h}</Text>
+              <Text style={styles.headText}>{t(h)}</Text>
             </View>
           ))}
         </View>
@@ -173,12 +180,14 @@ export function TimetableScreen() {
                 </Text>
                 <View style={styles.badgeRow}>
                   <View style={styles.durationPill}>
-                    <Text style={styles.durationText}>{formatDuration(slot.end - slot.start)}</Text>
+                    <Text style={styles.durationText}>
+                      {formatDuration(slot.end - slot.start, t)}
+                    </Text>
                   </View>
                   {current ? (
                     <View style={styles.nowPill}>
                       <View style={styles.nowDot} />
-                      <Text style={styles.nowText}>NOW</Text>
+                      <Text style={styles.nowText}>{t('now')}</Text>
                     </View>
                   ) : null}
                 </View>
@@ -194,10 +203,10 @@ export function TimetableScreen() {
                   </View>
                   <View style={[styles.cell, styles.wideCol, current && styles.cellNow]}>
                     <Text style={styles.teacher} numberOfLines={1}>
-                      T: {slot.teacher}
+                      {t('teacher', { name: slot.teacher })}
                     </Text>
                     <Text style={styles.teacher} numberOfLines={1}>
-                      <Text style={styles.label}>Rm:</Text> {slot.room}
+                      <Text style={styles.label}>{t('room')}</Text> {slot.room}
                     </Text>
                   </View>
                 </>
@@ -249,7 +258,7 @@ export function TimetableScreen() {
         <View style={styles.footer}>
           <View style={styles.footerDot} />
           <Text style={styles.footerText}>
-            {classCount} Classes • {breakCount} Breaks
+            {t('classes', { count: classCount })} • {t('breaks', { count: breakCount })}
           </Text>
         </View>
       </View>

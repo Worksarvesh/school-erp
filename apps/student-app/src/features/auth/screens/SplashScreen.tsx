@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { School } from 'lucide-react-native';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Screen, useTheme, Text, scaled } from '@school-erp/ui';
 import { useSession } from '@/state/session';
@@ -9,6 +10,7 @@ const SPLASH_MS = 1500;
 
 /** Logo placeholder for ~1.5 s, then the role picker. */
 export function SplashScreen() {
+  const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const { colors, spacing, radii, typography } = useTheme();
 
@@ -25,7 +27,7 @@ export function SplashScreen() {
     <Screen contentContainerStyle={{ alignItems: 'center', justifyContent: 'center' }}>
       <View
         accessibilityRole="image"
-        accessibilityLabel="School app logo"
+        accessibilityLabel={t('splash.logoA11y')}
         style={{
           width: 112,
           height: 112,
@@ -45,7 +47,7 @@ export function SplashScreen() {
           fontWeight: typography.fontWeights.bold,
         }}
       >
-        School Portal
+        {t('common:app.name')}
       </Text>
     </Screen>
   );

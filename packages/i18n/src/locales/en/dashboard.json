@@ -1,0 +1,32 @@
+{
+  "classLabel": "Class {{className}}-{{section}}",
+  "chooseChild": "Choose child",
+  "greetingLine": "{{greeting}}, {{name}}!",
+  "greeting": {
+    "morning": "Good Morning",
+    "afternoon": "Good Afternoon",
+    "evening": "Good Evening"
+  },
+  "notifications": "Notifications",
+  "notificationsUnread_one": "Notifications, {{count}} unread",
+  "notificationsUnread_other": "Notifications, {{count}} unread",
+  "hero": {
+    "title": "Ready to Learn? ⭐",
+    "subtitle": "Assignments, and upcoming events with your personalized dashboard."
+  },
+  "quick": {
+    "timetable": "Time Table",
+    "homework": "Home Work",
+    "attendance": "Attendance",
+    "assignments": "Assignments",
+    "sports": "Sports",
+    "syllabus": "Syllabus",
+    "puzzle": "Puzzle",
+    "exam": "Exam"
+  },
+  "cards": {
+    "notices": "School Notices",
+    "career": "Career Guidance",
+    "events": "Events"
+  }
+}

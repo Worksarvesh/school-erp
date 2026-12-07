@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Image, Pressable, TextInput, View, type ImageSourcePropType } from 'react-native';
 import {
   Screen,
@@ -16,8 +17,8 @@ import { fonts } from '@/theme/fonts';
 import { puzzleImages } from '@/theme/images';
 
 interface PuzzleGame {
-  key: string;
-  label: string;
+  /** Also its label: puzzle:games.<key>. */
+  key: 'word' | 'sudoku' | 'math' | 'jigsaw' | 'logic' | 'crossword';
   image: ImageSourcePropType;
   /** Icon width in the card; the artwork keeps the proportions of the design. */
   size: number;
@@ -29,7 +30,6 @@ interface PuzzleGame {
 export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   {
     key: 'word',
-    label: 'Word Puzzle',
     image: puzzleImages.word,
     size: 72,
     bg: '#EDF6FF',
@@ -37,7 +37,6 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
   {
     key: 'sudoku',
-    label: 'Sudoku',
     image: puzzleImages.sudoku,
     size: 84,
     bg: '#EEF9F2',
@@ -45,7 +44,6 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
   {
     key: 'math',
-    label: 'Math Puzzle',
     image: puzzleImages.math,
     size: 64,
     bg: '#FFF4EB',
@@ -53,7 +51,6 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
   {
     key: 'jigsaw',
-    label: 'Jigsaw Puzzle',
     image: puzzleImages.jigsaw,
     size: 59,
     bg: '#F6F3FF',
@@ -61,7 +58,6 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
   {
     key: 'logic',
-    label: 'Logic Puzzle',
     image: puzzleImages.logic,
     size: 64,
     bg: '#EDF9F1',
@@ -69,7 +65,6 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
   {
     key: 'crossword',
-    label: 'Crossword',
     image: puzzleImages.crossword,
     size: 59,
     bg: '#EDF6FF',
@@ -77,10 +72,10 @@ export const PUZZLE_GAMES: readonly PuzzleGame[] = [
   },
 ];
 
-/** Matches the game name, ignoring case. */
-export function matchesPuzzle(game: PuzzleGame, query: string): boolean {
+/** Matches the game name shown (in the UI language), ignoring case. */
+export function matchesPuzzle(label: string, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return !q || game.label.toLowerCase().includes(q);
+  return !q || label.toLowerCase().includes(q);
 }
 
 /**
@@ -91,9 +86,11 @@ export function matchesPuzzle(game: PuzzleGame, query: string): boolean {
 export function PuzzleScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation('puzzle');
+  const { t: tc } = useTranslation('common');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const games = PUZZLE_GAMES.filter((g) => matchesPuzzle(g, query));
+  const games = PUZZLE_GAMES.filter((g) => matchesPuzzle(t(`games.${g.key}`), query));
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
@@ -101,7 +98,7 @@ export function PuzzleScreen() {
         <Pressable
           testID="puzzle-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tc('actions.goBack')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           style={styles.headerButton}
         >
@@ -114,21 +111,21 @@ export function PuzzleScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search puzzles"
+            placeholder={t('search')}
             placeholderTextColor={colors.textMuted}
-            accessibilityLabel="Search puzzles"
+            accessibilityLabel={t('search')}
             style={styles.searchInput}
             returnKeyType="search"
           />
         ) : (
           <Text style={[styles.title, { color: colors.primary }]} accessibilityRole="header">
-            Puzzle
+            {t('title')}
           </Text>
         )}
         <Pressable
           testID="puzzle-search"
           accessibilityRole="button"
-          accessibilityLabel={searching ? 'Close search' : 'Search'}
+          accessibilityLabel={searching ? tc('search.close') : tc('search.open')}
           onPress={() => {
             if (searching) setQuery('');
             setSearching((s) => !s);
@@ -145,8 +142,8 @@ export function PuzzleScreen() {
 
       <View style={styles.hero}>
         <View style={styles.heroText}>
-          <Text style={styles.heroTitle}>Play. Think.{'\n'}Learn!</Text>
-          <Text style={styles.heroSub}>Solve puzzles and sharpen your mind</Text>
+          <Text style={styles.heroTitle}>{t('hero.title')}</Text>
+          <Text style={styles.heroSub}>{t('hero.subtitle')}</Text>
         </View>
         <Image
           source={puzzleImages.hero}
@@ -157,7 +154,7 @@ export function PuzzleScreen() {
       </View>
 
       {games.length === 0 ? (
-        <StateView state="empty" title="No puzzles found" description="Try another search." />
+        <StateView state="empty" title={t('empty')} description={t('tryAnother')} />
       ) : (
         <View style={styles.grid}>
           {games.map((g) => (
@@ -165,8 +162,8 @@ export function PuzzleScreen() {
               key={g.key}
               testID={`puzzle-${g.key}`}
               accessibilityRole="button"
-              accessibilityLabel={g.label}
-              onPress={() => router.push(comingSoon(g.label))}
+              accessibilityLabel={t(`games.${g.key}`)}
+              onPress={() => router.push(comingSoon(t(`games.${g.key}`)))}
               style={({ pressed }) => [
                 styles.card,
                 { backgroundColor: g.bg, borderColor: g.border },
@@ -182,7 +179,7 @@ export function PuzzleScreen() {
               </View>
               <View style={styles.cardFooter}>
                 <Text style={styles.cardLabel} numberOfLines={1}>
-                  {g.label}
+                  {t(`games.${g.key}`)}
                 </Text>
                 <View style={styles.arrow}>
                   <ChevronRight size={scaled(14)} color="#111827" strokeWidth={2.5} />

@@ -105,8 +105,15 @@ export class UsersService {
           phone: true,
           email: true,
           status: true,
+          preferredLanguage: true,
         },
       }),
+    );
+  }
+
+  async setOwnPreferredLanguage(userId: string, preferredLanguage: string): Promise<void> {
+    await withUserContext(this.prisma, userId, (tx) =>
+      tx.user.update({ where: { id: userId }, data: { preferredLanguage }, select: { id: true } }),
     );
   }
 }

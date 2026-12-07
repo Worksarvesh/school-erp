@@ -1,0 +1,69 @@
+{
+  "actions": {
+    "save": "सेव्ह करा",
+    "cancel": "रद्द करा",
+    "close": "बंद करा",
+    "back": "मागे",
+    "continue": "पुढे जा",
+    "retry": "पुन्हा प्रयत्न करा",
+    "done": "झाले",
+    "goBack": "मागे जा",
+    "show": "दाखवा",
+    "hide": "लपवा",
+    "showPassword": "पासवर्ड दाखवा",
+    "hidePassword": "पासवर्ड लपवा"
+  },
+  "language": {
+    "title": "भाषा",
+    "choose": "भाषा निवडा"
+  },
+  "app": {
+    "starting": "स्कूल पोर्टल सुरू होत आहे...",
+    "name": "स्कूल पोर्टल"
+  },
+  "status": {
+    "pleaseWait": "कृपया थांबा...",
+    "loading": "लोड होत आहे...",
+    "today": "आज"
+  },
+  "tabs": {
+    "home": "होम",
+    "academic": "अभ्यास",
+    "community": "कम्युनिटी",
+    "fees": "फी",
+    "profile": "प्रोफाइल"
+  },
+  "state": {
+    "errorTitle": "काहीतरी चूक झाली",
+    "emptyTitle": "कोणतीही माहिती नाही",
+    "successTitle": "काम पूर्ण झाले",
+    "errorBody": "माहिती आणताना चूक झाली. कृपया पुन्हा प्रयत्न करा.",
+    "emptyBody": "सध्या दाखवण्यासाठी काहीही नाही."
+  },
+  "select": {
+    "placeholder": "निवडा",
+    "opensList": "पर्यायांची यादी उघडते",
+    "closeList": "यादी बंद करा",
+    "clear": "निवड काढा"
+  },
+  "comingSoon": {
+    "title": "लवकरच येत आहे",
+    "thisFeature": "ही सुविधा",
+    "body": "{{name}} पुढील अपडेटमध्ये उपलब्ध होईल."
+  },
+  "date": {
+    "long": "{{weekday}}, {{day}} {{month}}"
+  },
+  "subjects": {
+    "mathematics": "गणित",
+    "science": "विज्ञान",
+    "english": "इंग्रजी",
+    "socialScience": "सामाजिक शास्त्र",
+    "computer": "संगणक",
+    "generalKnowledge": "सामान्य ज्ञान"
+  },
+  "search": {
+    "open": "शोधा",
+    "close": "शोध बंद करा"
+  }
+}

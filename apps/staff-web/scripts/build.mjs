@@ -7,7 +7,8 @@
 //     exactly the number of times it expects, or the build stops, so a design update can't
 //     silently break the wiring.
 // Outputs:
-//   dist/        the app (index.html + bridge.js), served by scripts/serve.mjs
+//   dist/        the app (index.html + bridge.js + csp.txt, its Content-Security-Policy), served by
+//                scripts/serve.mjs
 //   dist-proof/  the same page with the API switched off (src/bridge-off.js), plus original.html
 //                (the design file, byte for byte), for the side-by-side screenshot proof
 import {
@@ -22,6 +23,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JS_PATCHES } from '../src/patches.mjs';
+import { contentSecurityPolicy } from './csp.mjs';
 import { i18nData } from './i18n-data.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -78,15 +80,20 @@ const writeI18n = (dir) => {
     );
 };
 
+// The page's Content-Security-Policy, served with index.html by scripts/serve.mjs (scripts/csp.mjs).
+const csp = contentSecurityPolicy(page, readFileSync(join(app, 'src/bridge.js'), 'utf8'));
+
 const out = join(app, 'dist');
 clean(out);
 writeFileSync(join(out, 'index.html'), page);
+writeFileSync(join(out, 'csp.txt'), csp);
 copyFileSync(join(app, 'src/bridge.js'), join(out, 'bridge.js'));
 writeI18n(out);
 
 const proof = join(app, 'dist-proof');
 clean(proof);
 writeFileSync(join(proof, 'index.html'), page);
+writeFileSync(join(proof, 'csp.txt'), csp);
 copyFileSync(join(app, 'src/bridge-off.js'), join(proof, 'bridge.js'));
 writeI18n(proof);
 writeFileSync(join(proof, 'original.html'), original);

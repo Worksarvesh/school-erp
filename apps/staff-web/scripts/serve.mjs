@@ -1,7 +1,7 @@
 // Local server for the staff web app: serves dist/ and forwards /v1/* to the API, so the browser
 // talks to one origin (no CORS). PORT (default 5180), API_URL (default http://localhost:3000),
 // --proof serves dist-proof (the API-off build and the original design) on 5181.
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +77,28 @@ function proxy(req, res, api) {
   req.pipe(up);
 }
 
+/**
+ * Headers on every file: no MIME sniffing, no referrer, never framed. The app page (index.html)
+ * also gets its Content-Security-Policy from the build (csp.txt). original.html, the design file
+ * served only for the screenshot proof, gets none, so the proof compares against the design as is.
+ * HSTS when the request came over HTTPS (TLS here, or HSTS=1 behind a TLS proxy).
+ */
+function securityHeaders(req, root, file) {
+  const headers = {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'x-frame-options': 'DENY',
+  };
+  const csp = join(root, 'csp.txt');
+  if (file === join(root, 'index.html') && existsSync(csp)) {
+    headers['content-security-policy'] = readFileSync(csp, 'utf8').trim();
+  }
+  if (req.socket.encrypted || process.env.HSTS === '1') {
+    headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains';
+  }
+  return headers;
+}
+
 /** The staff web server: static files from `root`, /v1/* forwarded to `api`. */
 export function createStaffServer({ root = defaultRoot, api = defaultApi } = {}) {
   return createServer((req, res) => handle(req, res, root, api));
@@ -105,6 +127,7 @@ function handle(req, res, root, api) {
   res.writeHead(200, {
     'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
     'cache-control': 'no-store',
+    ...securityHeaders(req, root, file),
   });
   createReadStream(file).pipe(res);
 }

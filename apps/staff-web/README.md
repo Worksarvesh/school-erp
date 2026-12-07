@@ -37,6 +37,8 @@ Demo sign-in, after `pnpm --filter api run seed`: Principal, mobile `9000010101`
 
   No patch changes layout, styles or a screen's structure.
 
+- **Escaping and CSP (security hardening M5):** `bridge.js` escapes `& < > " '` in every API string (`&` and `'` as `&#38;` and `&#39;`, which the patched `esc()` leaves alone) and turns them back into plain text in request bodies and toasts. The build also writes `dist/csp.txt`, a Content-Security-Policy that allows exactly the page's inline scripts (and those of the embedded timetable and class pages) by hash, with no `'unsafe-eval'`. `scripts/serve.mjs` sends it with the page, plus `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, and HSTS over TLS (or `HSTS=1`). The design's inline event handlers need `script-src-attr 'unsafe-inline'`. The proof reports any CSP violation (`cspViolations`).
+
 - **`src/bridge.js`** handles everything that talks to the API:
   - sign-in, sessions and token refresh;
   - loading the school's data into the design's own variables;

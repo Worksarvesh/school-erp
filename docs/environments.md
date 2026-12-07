@@ -23,3 +23,8 @@ The API refuses to start unless these are set explicitly; nothing defaults to de
 - `OTP_PROVIDER=fixed` (every code `999999`) is refused unless `APP_ENV` is `development` or `test` and `NODE_ENV` is not `production`. Until the SMS provider exists, staging and production cannot start.
 - At startup the API logs one line, e.g. `[Startup] APP_ENV=development OTP_PROVIDER=fixed swagger=on trustProxy=false` (never secrets or the code).
 - `start:prod` (`node dist/main`) reads no `.env` file: the host must set every variable.
+
+## Security headers
+
+- **API** (helmet, `src/security-headers.ts`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` (only that: the API serves JSON, and Swagger UI in development needs its inline scripts), no `X-Powered-By`. `Strict-Transport-Security` only when `APP_ENV` is `staging` or `production`.
+- **Staff web** (`scripts/serve.mjs`): the same three headers on every file; the page also gets the CSP the build writes to `dist/csp.txt` (`scripts/csp.mjs`: inline scripts by SHA-256 hash, no `'unsafe-eval'`, `frame-ancestors 'none'`). HSTS when served over TLS, or with `HSTS=1` behind a TLS-terminating proxy.

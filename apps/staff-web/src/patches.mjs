@@ -668,4 +668,14 @@ function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURICompon
     replace:
       "d:BR.live?BR.profLine():'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'",
   },
+  // Security hardening M5 (2026-12-08): bridge.js escapes "&" and "'" in API text as &#38; and &#39;.
+  // esc() leaves exactly those two entities as they are, so "D'Souza" or "Arts & Crafts" never shows
+  // as an entity; every other "&" (and < > ") is escaped as before. The embedded pages esc() puts
+  // into srcdoc contain neither entity, so they reach their frames byte for byte as before.
+  {
+    name: "esc(): API text's &#38; and &#39; stay as they are",
+    find: 'function esc(s){return String(s).replace(/[&<>"]/g,',
+    replace: 'function esc(s){return String(s).replace(/&(?!#3[89];)|[<>"]/g,',
+    count: 2,
+  },
 ];

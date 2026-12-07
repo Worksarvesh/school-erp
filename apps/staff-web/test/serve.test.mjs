@@ -61,3 +61,36 @@ test('X-Forwarded-For is set even when the client sends none', async () => {
     await s.close();
   }
 });
+
+test('static files carry the security headers; the page also its CSP (M5)', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'staff-web-'));
+  writeFileSync(join(root, 'index.html'), '<!DOCTYPE html>');
+  writeFileSync(join(root, 'app.js'), '');
+  writeFileSync(join(root, 'csp.txt'), "default-src 'self'; frame-ancestors 'none'\n");
+  const staff = createStaffServer({ root, api: new URL('http://127.0.0.1:9') }).listen(
+    0,
+    '127.0.0.1',
+  );
+  await once(staff, 'listening');
+  const { port } = staff.address();
+  try {
+    const page = await get(port, '/');
+    const js = await get(port, '/app.js');
+    for (const res of [page, js]) {
+      assert.equal(res.headers['x-content-type-options'], 'nosniff');
+      assert.equal(res.headers['referrer-policy'], 'no-referrer');
+      assert.equal(res.headers['x-frame-options'], 'DENY');
+      assert.equal(res.headers['strict-transport-security'], undefined); // plain http
+    }
+    assert.equal(
+      page.headers['content-security-policy'],
+      "default-src 'self'; frame-ancestors 'none'",
+    );
+    assert.equal(js.headers['content-security-policy'], undefined);
+  } finally {
+    await new Promise((r) => staff.close(r));
+  }
+});

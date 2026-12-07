@@ -310,18 +310,31 @@
     e.retryAfterSeconds = er.retryAfterSeconds;
     return e;
   }
-  /* Every string the API returns is HTML-escaped (<, > and ") here, once: the design writes many of
+  /* Every string the API returns is HTML-escaped (& < > " ') here, once: the design writes many of
      them into HTML without esc() (names, school, titles), so a name like <img onerror=...> must
-     never become markup. The design's own esc() is left exactly as it is (it also escapes whole
-     embedded pages), so where it is used a name that really contains <, > or " shows them as
-     entities; ordinary text is unchanged. Sign-in secrets are kept exactly as sent: they are shown
-     once and downloaded as text. */
+     never become markup, nor break out of a quoted attribute. "&" and "'" become &#38; and &#39;,
+     which the design's esc() (patched) leaves alone, so "D'Souza" shows as written there too; a
+     name that really contains <, > or " shows them as entities where esc() is used. Sign-in secrets
+     are kept exactly as sent: they are shown once and downloaded as text. */
   var RAW_KEYS = { accessToken: 1, refreshToken: 1, temporaryPassword: 1 };
   function htmlSafe(k, v) {
-    return typeof v === 'string' && !RAW_KEYS[k] ? v.replace(/[<>"]/g, escChar) : v;
+    return typeof v === 'string' && !RAW_KEYS[k] ? v.replace(/[&<>"']/g, escChar) : v;
   }
   function escChar(c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    return { '&': '&#38;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  }
+  /* API text back to what was typed: for toasts (text, not HTML) and for request bodies, so a
+     name read from the screen and saved again is never stored with entities in it. */
+  var ENTITY = { '&#38;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+  function plainText(v) {
+    return String(v).replace(/&(?:#38|lt|gt|quot|#39);/g, function (e) {
+      return ENTITY[e];
+    });
+  }
+  /* Passwords, codes and tokens are sent exactly as typed. */
+  var SECRET_KEY = /password|token|code/i;
+  function plainBody(k, v) {
+    return typeof v === 'string' && !SECRET_KEY.test(k) ? plainText(v) : v;
   }
   function http(method, path, body, opt) {
     opt = opt || {};
@@ -331,7 +344,7 @@
     return fetch('/v1' + path, {
       method: method,
       headers: h,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body, plainBody),
     }).then(
       function (r) {
         if (r.status === 401 && !opt.anon && !opt.retried && sess && sess.rt) {
@@ -461,9 +474,7 @@
   }
   function say(m) {
     /* The toast writes text, not HTML: undo the API escaping (htmlSafe). */
-    m = String(m).replace(/&(lt|gt|quot);/g, function (_, e) {
-      return { lt: '<', gt: '>', quot: '"' }[e];
-    });
+    m = plainText(m);
     if (typeof toast === 'function' && S.role && S.role !== 'principal' && S.role !== 'vp')
       toast(m);
     else if (window.__P2) __P2.toast(m);
@@ -3154,7 +3165,7 @@
   };
   /* For API text only (already escaped by htmlSafe): its entities stay, anything else is escaped. */
   function escH(v) {
-    return String(v).replace(/&(?!(?:lt|gt|quot);)|[<>"]/g, escChar);
+    return String(v).replace(/&(?!(?:lt|gt|quot|#38|#39);)|[<>"']/g, escChar);
   }
   /* Sheet rows for the school switcher (Principal with Admin workspaces). */
   function schoolRows() {

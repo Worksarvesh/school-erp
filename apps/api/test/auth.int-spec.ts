@@ -514,6 +514,15 @@ describe('error shape and request ids', () => {
     const res = await http().get('/v1').expect(200);
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
+
+  it('sends the security headers on success and on errors (M5)', async () => {
+    for (const res of [await http().get('/v1').expect(200), await http().get('/v1/nope')]) {
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+      expect(res.headers['referrer-policy']).toBe('no-referrer');
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+      expect(res.headers['x-powered-by']).toBeUndefined();
+    }
+  });
 });
 
 describe('secrets never leak', () => {

@@ -1,6 +1,6 @@
 {
   "title": "अभ्यासक्रम",
-  "searchSubjects": "विषय किंवा शिक्षक शोधा",
+  "searchSubjects": "विषय शोधा",
   "searchChapters": "धडे शोधा",
   "searchTopics": "घटक शोधा",
   "banner": {
@@ -14,29 +14,22 @@
   "noChapters": "धडे सापडले नाहीत",
   "noTopics": "घटक सापडले नाहीत",
   "tryAnother": "दुसरे काही शोधून पाहा.",
-  "subjectA11y": "{{name}}, {{total}} पैकी {{done}} धडे, {{percent}} टक्के",
-  "teacher": "शिक्षक: {{name}}",
-  "chapters": "{{done}} / {{total}} धडे",
-  "topicCount": "{{n}} घटक",
-  "topicsCompleted": "{{done}} / {{total}} घटक पूर्ण",
-  "status": {
-    "completed": "पूर्ण",
-    "in_progress": "सुरू आहे",
-    "upcoming": "आगामी"
-  },
-  "topicNote": {
-    "completed": "पूर्ण",
-    "in_progress": "सध्या शिकवले जात आहे",
-    "upcoming": "पुढे येणार"
+  "subjectA11y_one": "{{name}}, {{count}} धडा",
+  "subjectA11y_other": "{{name}}, {{count}} धडे",
+  "chapterCount_one": "{{count}} धडा",
+  "chapterCount_other": "{{count}} धडे",
+  "topicCount_one": "{{count}} घटक",
+  "topicCount_other": "{{count}} घटक",
+  "chapterA11y": "धडा {{no}}, {{title}}",
+  "chapterNo": "धडा {{no}}",
+  "topics": "घटक",
+  "noTopicsListed": "या धड्यासाठी घटक दिलेले नाहीत",
+  "empty": {
+    "title": "अजून अभ्यासक्रम नाही",
+    "student": "तुमच्या शाळेने तुमच्या वर्गाचा अभ्यासक्रम अजून प्रसिद्ध केलेला नाही. नंतर पुन्हा पाहा.",
+    "parent": "शाळेने तुमच्या पाल्याच्या वर्गाचा अभ्यासक्रम अजून प्रसिद्ध केलेला नाही. नंतर पुन्हा पाहा."
   },
   "subjectNotFound": "विषय सापडला नाही",
   "chapterNotFound": "धडा सापडला नाही",
-  "chapter": "धडा",
-  "locked": "लॉक",
-  "keepGoing": "असेच पुढे चला!",
-  "doingGreat": "तुम्ही छान करत आहात! 💜",
-  "keepGoingA11y": "असेच पुढे चला! तुम्ही छान करत आहात!",
-  "studyTips": "अभ्यासाच्या टिप्स",
-  "completedTopics": "पूर्ण घटक",
-  "remainingTopics": "उरलेले घटक"
+  "chapter": "धडा"
 }

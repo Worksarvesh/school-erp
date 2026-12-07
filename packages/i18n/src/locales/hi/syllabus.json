@@ -1,6 +1,6 @@
 {
   "title": "पाठ्यक्रम",
-  "searchSubjects": "विषय या शिक्षक खोजें",
+  "searchSubjects": "विषय खोजें",
   "searchChapters": "अध्याय खोजें",
   "searchTopics": "टॉपिक खोजें",
   "banner": {
@@ -14,29 +14,22 @@
   "noChapters": "कोई अध्याय नहीं मिला",
   "noTopics": "कोई टॉपिक नहीं मिला",
   "tryAnother": "कुछ और खोजकर देखें।",
-  "subjectA11y": "{{name}}, {{total}} में से {{done}} अध्याय, {{percent}} प्रतिशत",
-  "teacher": "शिक्षक: {{name}}",
-  "chapters": "{{done}} / {{total}} अध्याय",
-  "topicCount": "{{n}} टॉपिक",
-  "topicsCompleted": "{{done}} / {{total}} टॉपिक पूरे",
-  "status": {
-    "completed": "पूर्ण",
-    "in_progress": "जारी",
-    "upcoming": "आगामी"
-  },
-  "topicNote": {
-    "completed": "पूर्ण",
-    "in_progress": "अभी पढ़ाया जा रहा है",
-    "upcoming": "आगे आने वाला"
+  "subjectA11y_one": "{{name}}, {{count}} अध्याय",
+  "subjectA11y_other": "{{name}}, {{count}} अध्याय",
+  "chapterCount_one": "{{count}} अध्याय",
+  "chapterCount_other": "{{count}} अध्याय",
+  "topicCount_one": "{{count}} टॉपिक",
+  "topicCount_other": "{{count}} टॉपिक",
+  "chapterA11y": "अध्याय {{no}}, {{title}}",
+  "chapterNo": "अध्याय {{no}}",
+  "topics": "टॉपिक",
+  "noTopicsListed": "इस अध्याय के लिए कोई टॉपिक नहीं दिए गए हैं",
+  "empty": {
+    "title": "अभी कोई पाठ्यक्रम नहीं",
+    "student": "आपके स्कूल ने अभी आपकी कक्षा का पाठ्यक्रम प्रकाशित नहीं किया है। बाद में फिर देखें।",
+    "parent": "स्कूल ने अभी आपके बच्चे की कक्षा का पाठ्यक्रम प्रकाशित नहीं किया है। बाद में फिर देखें।"
   },
   "subjectNotFound": "विषय नहीं मिला",
   "chapterNotFound": "अध्याय नहीं मिला",
-  "chapter": "अध्याय",
-  "locked": "लॉक",
-  "keepGoing": "लगे रहो!",
-  "doingGreat": "आप बहुत अच्छा कर रहे हैं! 💜",
-  "keepGoingA11y": "लगे रहो! आप बहुत अच्छा कर रहे हैं!",
-  "studyTips": "पढ़ाई के सुझाव",
-  "completedTopics": "पूरे टॉपिक",
-  "remainingTopics": "बाकी टॉपिक"
+  "chapter": "अध्याय"
 }

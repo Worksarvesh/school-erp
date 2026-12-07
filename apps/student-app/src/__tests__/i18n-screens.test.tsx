@@ -6,10 +6,12 @@ import { ThemeProvider, TextStyleAdjustContext } from '@school-erp/ui';
 import { LANGUAGE_NAMES, resources, type Language } from '@school-erp/i18n';
 import { i18n, useLanguage } from '@/i18n';
 import { devanagariTextStyle } from '@/i18n/devanagari';
+import { mockMySyllabi } from '@/mock/syllabus';
 import { useSession } from '@/state/session';
 import { RoleAwareLoginScreen } from '@/features/auth/screens/RoleAwareLoginScreen';
 import { HomeScreen } from '@/features/dashboard/screens/HomeScreen';
 import { ProfileScreen } from '@/features/profile/screens/ProfileScreen';
+import { SyllabusScreen } from '@/features/syllabus/screens/SyllabusScreen';
 
 type Tree = { [k: string]: string | Tree };
 function flatten(tree: Tree, prefix: string, out: Map<string, string>) {
@@ -58,6 +60,8 @@ const SCREENS: [string, () => ReactElement, 'student' | 'parent'][] = [
   ['home (student)', () => <HomeScreen />, 'student'],
   ['home (parent)', () => <HomeScreen />, 'parent'],
   ['profile', () => <ProfileScreen />, 'student'],
+  ['syllabus (student)', () => <SyllabusScreen />, 'student'],
+  ['syllabus (parent)', () => <SyllabusScreen />, 'parent'],
 ];
 
 describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
@@ -71,6 +75,8 @@ describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
       .map(([, v]) => v),
   );
   const keyPaths = new Set([...en.keys()].flatMap((k) => [k, k.slice(k.indexOf(':') + 1)]));
+  // School data stays as the school typed it (subject names such as "Mathematics").
+  const data = new Set(mockMySyllabi.items.map((s) => s.subjectName));
 
   beforeAll(async () => {
     await act(() => useLanguage.getState().setLanguage(lang));
@@ -82,7 +88,7 @@ describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
     const shown = texts(screen.toJSON() as Node | Node[]);
     expect(shown.length).toBeGreaterThan(3);
     expect(shown.filter((s) => keyPaths.has(s))).toEqual([]);
-    expect(shown.filter((s) => english.has(s))).toEqual([]);
+    expect(shown.filter((s) => english.has(s) && !data.has(s))).toEqual([]);
     expect(shown.some((s) => /[ऀ-ॿ]/.test(s))).toBe(true);
   });
 

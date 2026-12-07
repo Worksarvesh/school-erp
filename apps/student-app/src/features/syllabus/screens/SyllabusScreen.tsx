@@ -4,29 +4,31 @@ import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { mockSyllabusSubjects, syllabusProgress, type MockSyllabusSubject } from '@/mock/syllabus';
+import { mockMySyllabi, type MySyllabus } from '@/mock/syllabus';
+import { useSession } from '@/state/session';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
-import { ProgressBar, ProgressRing, SyllabusHeader, subjectStyle } from '../components/SyllabusKit';
+import { SyllabusHeader, subjectStyle } from '../components/SyllabusKit';
 
-/** Matches subject name or teacher, ignoring case. */
-export function matchesSubject(subject: MockSyllabusSubject, query: string): boolean {
+/** Matches subject name, ignoring case. */
+export function matchesSubject(syllabus: MySyllabus, query: string): boolean {
   const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return [subject.name, subject.teacher].some((s) => s.toLowerCase().includes(q));
+  return !q || syllabus.subjectName.toLowerCase().includes(q);
 }
 
 /**
  * Syllabus home, built to the approved design: "Learn, Grow, Achieve" banner and one card per
- * subject with teacher, chapter progress bar and percentage ring. Cards open the chapter list.
- * MOCK data only.
+ * subject the school has published a syllabus for, with its chapter count. Cards open the chapter
+ * list. No teaching progress in V1. MOCK data only (shaped like GET /my-syllabi).
  */
 export function SyllabusScreen() {
   const router = useRouter();
   const { t } = useTranslation('syllabus');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const subjects = mockSyllabusSubjects.filter((s) => matchesSubject(s, query));
+  const role = useSession((s) => s.role);
+  const data = mockMySyllabi;
+  const subjects = data.items.filter((s) => matchesSubject(s, query));
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
@@ -54,45 +56,53 @@ export function SyllabusScreen() {
         </View>
       </View>
 
-      <View style={styles.sectionRow}>
-        <Text style={styles.sectionTitle}>{t('subjects')}</Text>
-        <Text style={styles.sectionCount}>{t('subjectCount', { n: subjects.length })}</Text>
-      </View>
-
-      {subjects.length === 0 ? (
-        <StateView state="empty" title={t('noSubjects')} description={t('tryAnother')} />
+      {data.items.length === 0 ? (
+        <StateView
+          state="empty"
+          testID="syllabus-empty"
+          title={t('empty.title')}
+          description={t(role === 'parent' ? 'empty.parent' : 'empty.student')}
+        />
       ) : (
-        <View style={styles.list}>
-          {subjects.map((s) => {
-            const { done, total, percent } = syllabusProgress(s);
-            const look = subjectStyle(s.name);
-            const Icon = look.icon;
-            return (
-              <Pressable
-                key={s.id}
-                testID={`syllabus-subject-${s.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={t('subjectA11y', { name: s.name, done, total, percent })}
-                onPress={() => router.push({ pathname: '/syllabus/[id]', params: { id: s.id } })}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-              >
-                <View style={[styles.tile, { backgroundColor: look.tile }]}>
-                  <Icon size={scaled(20)} color="#FFFFFF" />
-                </View>
-                <View style={styles.cardBody}>
-                  <Text style={styles.subject}>{s.name}</Text>
-                  <Text style={styles.teacher}>{t('teacher', { name: s.teacher })}</Text>
-                  <View style={styles.bar}>
-                    <ProgressBar percent={percent} color={look.accent} />
-                  </View>
-                  <Text style={styles.chapters}>{t('chapters', { done, total })}</Text>
-                </View>
-                <ProgressRing percent={percent} color={look.accent} />
-                <ChevronRight size={scaled(18)} color="#6B7280" />
-              </Pressable>
-            );
-          })}
-        </View>
+        <>
+          <View style={styles.sectionRow}>
+            <Text style={styles.sectionTitle}>{t('subjects')}</Text>
+            <Text style={styles.sectionCount}>{t('subjectCount', { n: subjects.length })}</Text>
+          </View>
+
+          {subjects.length === 0 ? (
+            <StateView state="empty" title={t('noSubjects')} description={t('tryAnother')} />
+          ) : (
+            <View style={styles.list}>
+              {subjects.map((s) => {
+                const look = subjectStyle(s.subjectName);
+                const n = s.chapters.length;
+                const Icon = look.icon;
+                return (
+                  <Pressable
+                    key={s.id}
+                    testID={`syllabus-subject-${s.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('subjectA11y', { name: s.subjectName, n })}
+                    onPress={() =>
+                      router.push({ pathname: '/syllabus/[id]', params: { id: s.id } })
+                    }
+                    style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                  >
+                    <View style={[styles.tile, { backgroundColor: look.tile }]}>
+                      <Icon size={scaled(20)} color="#FFFFFF" />
+                    </View>
+                    <View style={styles.cardBody}>
+                      <Text style={styles.subject}>{s.subjectName}</Text>
+                      <Text style={styles.chapters}>{t('chapterCount', { count: n })}</Text>
+                    </View>
+                    <ChevronRight size={scaled(18)} color="#6B7280" />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </>
       )}
     </Screen>
   );
@@ -158,7 +168,5 @@ const styles = StyleSheet.create({
   },
   cardBody: { flex: 1 },
   subject: { color: '#111827', fontSize: 14, fontFamily: fonts.bold },
-  teacher: { color: '#6B7280', fontSize: 10.5, fontFamily: fonts.regular, marginTop: 1 },
-  bar: { marginTop: 6 },
-  chapters: { color: '#6B7280', fontSize: 9.5, fontFamily: fonts.regular, marginTop: 4 },
+  chapters: { color: '#6B7280', fontSize: 11, fontFamily: fonts.regular, marginTop: 2 },
 });

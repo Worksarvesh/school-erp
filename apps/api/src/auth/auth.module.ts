@@ -39,7 +39,7 @@ import { TemporaryPasswordGuard } from './temporary-password.guard.js';
     OtpRequestLimiter,
     OtpService,
     { provide: AuthProvider, useClass: LocalAuthProvider },
-    // Only "fixed" exists; loadAppConfig() rejects anything else and refuses it in production.
+    // Only "fixed" exists; loadAppConfig() allows it only in development/test, set explicitly.
     { provide: OtpProvider, useClass: FixedOtpProvider },
     { provide: StepUpProvider, useClass: DisabledStepUpProvider },
     // Every route: an account on a temporary password must set its own first.

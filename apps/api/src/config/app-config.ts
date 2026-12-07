@@ -11,7 +11,8 @@ export interface AppConfig {
   loginFailuresPerWindow: number;
   /**
    * Who delivers OTP codes. `fixed`: every code is `otpFixedCode` and nothing is sent (interim, until
-   * real SMS exists; never allowed in production). `sms`: reserved, not built yet.
+   * real SMS exists; only in development and test, and only when chosen explicitly). `sms`: reserved,
+   * not built yet.
    */
   otpProvider: 'fixed';
   otpFixedCode: string;
@@ -27,14 +28,16 @@ export const JWT_AUDIENCE = 'school-erp';
 const MIN_SECRET_BYTES = 32;
 const APP_ENVS = ['development', 'test', 'staging', 'production'] as const;
 const DEFAULT_FIXED_OTP = '999999';
+const FIXED_OTP_ENVS: readonly AppConfig['appEnv'][] = ['development', 'test'];
 
 /** Reads and checks configuration. Throws, so the app refuses to start on bad config. */
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const secret = requireSecret(env, 'JWT_ACCESS_SECRET');
 
-  const appEnv = (env.APP_ENV ?? 'development') as AppConfig['appEnv'];
+  // No default: a deploy that forgets APP_ENV must not quietly run as development.
+  const appEnv = env.APP_ENV as AppConfig['appEnv'];
   if (!APP_ENVS.includes(appEnv)) {
-    throw new Error(`APP_ENV must be one of ${APP_ENVS.join(', ')}`);
+    throw new Error(`APP_ENV must be set to one of ${APP_ENVS.join(', ')}`);
   }
 
   return {
@@ -53,9 +56,8 @@ function loadOtpConfig(
   env: NodeJS.ProcessEnv,
   appEnv: AppConfig['appEnv'],
 ): Pick<AppConfig, 'otpProvider' | 'otpFixedCode'> {
-  // Local and test default to the fixed code; every other environment must choose explicitly.
-  const provider =
-    env.OTP_PROVIDER || (appEnv === 'development' || appEnv === 'test' ? 'fixed' : '');
+  // Always explicit, in every environment: a missing value never turns the fixed code on.
+  const provider = env.OTP_PROVIDER ?? '';
   if (provider === 'sms') {
     throw new Error('OTP_PROVIDER=sms is not built yet');
   }
@@ -63,14 +65,24 @@ function loadOtpConfig(
     throw new Error('OTP_PROVIDER must be set (only "fixed" exists for now)');
   }
   // Hard guard: a well-known code must never protect real accounts.
-  if (appEnv === 'production' || env.NODE_ENV === 'production') {
-    throw new Error('OTP_PROVIDER=fixed is not allowed in production');
+  if (!FIXED_OTP_ENVS.includes(appEnv) || env.NODE_ENV === 'production') {
+    throw new Error('OTP_PROVIDER=fixed is allowed only when APP_ENV is development or test');
   }
   const code = env.OTP_FIXED_CODE || DEFAULT_FIXED_OTP;
   if (!/^\d{6}$/.test(code)) {
     throw new Error('OTP_FIXED_CODE must be 6 digits');
   }
   return { otpProvider: provider, otpFixedCode: code };
+}
+
+/** Swagger UI and JSON are served in development only (never test, staging or production). */
+export const swaggerEnabled = (config: AppConfig): boolean => config.appEnv === 'development';
+
+/** One startup line: environment, OTP provider and Swagger. Never secrets or the OTP code. */
+export function startupSummary(config: AppConfig): string {
+  return `APP_ENV=${config.appEnv} OTP_PROVIDER=${config.otpProvider} swagger=${
+    swaggerEnabled(config) ? 'on' : 'off'
+  } trustProxy=${String(config.trustProxy)}`;
 }
 
 function requireSecret(env: NodeJS.ProcessEnv, name: string): string {

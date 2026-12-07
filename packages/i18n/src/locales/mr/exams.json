@@ -32,7 +32,10 @@
     "noneThisMonth": "या महिन्यात परीक्षा नाही",
     "noneThisDay": "या दिवशी परीक्षा नाही",
     "marks": "{{marks}} गुण",
-    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}"
+    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}",
+    "noneFound": "वेळापत्रक सापडले नाही",
+    "noneFor": "\"{{name}}\" चे वेळापत्रक अजून नाही.",
+    "typeToFind": "वेळापत्रक पाहण्यासाठी परीक्षेचे नाव लिहा."
   },
   "unitTests": {
     "title": "घटक चाचणी",
@@ -98,6 +101,12 @@
       "subject": "विषय",
       "maxMarks": "एकूण गुण",
       "obtained": "मिळालेले गुण"
-    }
+    },
+    "other": "इतर",
+    "examName": "परीक्षेचे नाव",
+    "typeExam": "परीक्षेचे नाव लिहा",
+    "noneFound": "निकाल सापडला नाही",
+    "noneFor": "\"{{name}}\" चा निकाल अजून नाही.",
+    "typeToFind": "निकाल पाहण्यासाठी परीक्षेचे नाव लिहा."
   }
 }

@@ -1,7 +1,17 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Check, ChevronRight, IdCard, Info, Languages, User } from 'lucide-react-native';
+import {
+  Check,
+  ChevronRight,
+  GraduationCap,
+  IdCard,
+  Languages,
+  MapPin,
+  ShieldCheck,
+  User,
+  Users,
+} from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +25,15 @@ import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
 
 const BLUE = '#1D4ED8';
+
+/** One icon per Profile section. */
+const SECTION_ICON: Record<SectionId, typeof User> = {
+  personal: User,
+  parent: Users,
+  contact: MapPin,
+  academic: GraduationCap,
+  safety: ShieldCheck,
+};
 
 /**
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
@@ -73,12 +92,11 @@ export function ProfileScreen() {
               onPress={() => open(section.id)}
               style={[styles.row, styles.rowDivider]}
             >
-              <View style={[styles.iconCircle, section.id === 'parent' && styles.iconCircleGrey]}>
-                {section.id === 'parent' ? (
-                  <Info size={scaled(24)} color="#374151" />
-                ) : (
-                  <User size={scaled(24)} color={BLUE} />
-                )}
+              <View style={styles.iconCircle}>
+                {(() => {
+                  const Icon = SECTION_ICON[section.id];
+                  return <Icon size={scaled(24)} color={BLUE} />;
+                })()}
               </View>
               <Text style={styles.rowLabel}>{section.title}</Text>
               <ChevronRight size={scaled(22)} color="#374151" />
@@ -233,7 +251,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircleGrey: { backgroundColor: '#ECECF3' },
   rowLabel: { flex: 1, color: '#111827', fontSize: 18 },
   rowValue: { color: '#6B7280', fontSize: 15 },
   backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)' },

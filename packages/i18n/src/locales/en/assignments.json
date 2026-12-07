@@ -82,5 +82,6 @@
     "daysLeft_other": "{{count}} days left",
     "overdue_one": "Overdue by {{count}} day",
     "overdue_other": "Overdue by {{count}} days"
-  }
+  },
+  "allChapters": "All chapters"
 }

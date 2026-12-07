@@ -23,9 +23,9 @@
     "addressTooLong": "पत्ता खूप मोठा आहे",
     "nameTooLong": "नाव खूप मोठे आहे",
     "hobbiesTooLong": "छंदांचा मजकूर खूप मोठा आहे",
-    "parentNameRequired": "तुमच्या पालकांचे नाव लिहा",
+    "parentNameRequired": "तुमच्या वडिलांचे नाव लिहा",
     "nameLetters": "फक्त अक्षरे वापरा (2-60 अक्षरे)",
-    "parentMobileRequired": "तुमच्या पालकांचा मोबाइल नंबर लिहा",
+    "parentMobileRequired": "तुमच्या वडिलांचा मोबाइल नंबर लिहा",
     "mobileDigits": "मोबाइल नंबर बरोबर 10 अंकी असावा",
     "mobileStart": "मोबाइल नंबर 6, 7, 8 किंवा 9 ने सुरू व्हावा",
     "genderRequired": "लिंग निवडा",
@@ -41,6 +41,6 @@
       "mother": "आईचे नाव लिहा",
       "guardian": "संरक्षकाचे नाव लिहा"
     },
-    "atLeastOnePair": "किमान एक नाव त्याच्या मोबाइल नंबरसह जोडा"
+    "atLeastOnePair": "किमान एक मोबाइल नंबर जोडा"
   }
 }

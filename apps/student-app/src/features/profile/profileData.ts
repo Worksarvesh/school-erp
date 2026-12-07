@@ -65,7 +65,6 @@ export function profileSections(
       note: t('sections.personal.note'),
       fields: [
         { label: t('fields.fullName'), value: record.fullName },
-        { label: t('fields.admissionNumber'), value: record.admissionNumber },
         {
           label: t('fields.dateOfBirth'),
           value: formatDisplayDate(saved.dateOfBirth ?? mockStudent.dateOfBirth, months),

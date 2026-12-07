@@ -1,11 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { BookMarked, ChevronRight, Lock } from 'lucide-react-native';
+import { Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { comingSoon } from '@/features/dashboard/quickActions';
 import { mockSyllabusSubjects, syllabusProgress, type MockChapter } from '@/mock/syllabus';
 import { fonts } from '@/theme/fonts';
 import {
@@ -125,7 +124,10 @@ export function SyllabusSubjectScreen() {
                     </Text>
                     <Text style={styles.chapterSub}>{chapterSubtitle(c, t)}</Text>
                   </View>
-                  <StatusPill status={c.status} />
+                  {/* No lock icon: let the status sit over the empty lock slot, nearer the edge. */}
+                  <View style={locked ? undefined : styles.pillNoLock}>
+                    <StatusPill status={c.status} />
+                  </View>
                 </Pressable>
                 <View style={styles.lockSlot}>
                   {locked ? (
@@ -142,23 +144,6 @@ export function SyllabusSubjectScreen() {
           })}
         </View>
       )}
-
-      <Pressable
-        testID="syllabus-keep-going"
-        accessibilityRole="button"
-        accessibilityLabel={t('keepGoingA11y')}
-        onPress={() => router.push(comingSoon(t('studyTips')))}
-        style={({ pressed }) => [styles.keepGoing, pressed && styles.keepGoingPressed]}
-      >
-        <View style={styles.keepIcon}>
-          <BookMarked size={scaled(18)} color="#FFFFFF" />
-        </View>
-        <View style={styles.keepText}>
-          <Text style={styles.keepTitle}>{t('keepGoing')}</Text>
-          <Text style={styles.keepSub}>{t('doingGreat')}</Text>
-        </View>
-        <ChevronRight size={scaled(18)} color="#5B21B6" />
-      </Pressable>
     </Screen>
   );
 }
@@ -215,29 +200,6 @@ const styles = StyleSheet.create({
   chapterText: { flex: 1 },
   chapterTitle: { color: '#111827', fontSize: 12, fontFamily: fonts.semibold },
   chapterSub: { color: '#6B7280', fontSize: 10, fontFamily: fonts.regular, marginTop: 2 },
+  pillNoLock: { marginRight: -20 },
   lockSlot: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  keepGoing: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 16,
-    marginTop: 22,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: '#EFE7FC',
-    borderWidth: 1,
-    borderColor: '#E1D3FA',
-  },
-  keepGoingPressed: { opacity: 0.85 },
-  keepIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    backgroundColor: '#6D28D9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keepText: { flex: 1 },
-  keepTitle: { color: '#3B0F8C', fontSize: 13, fontFamily: fonts.bold },
-  keepSub: { color: '#5B21B6', fontSize: 11, fontFamily: fonts.regular, marginTop: 1 },
 });

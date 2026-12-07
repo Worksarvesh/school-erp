@@ -1,5 +1,5 @@
 import type { HomeworkDto } from '@school-erp/api-client';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
   ArrowLeft,
   BookOpen,
@@ -9,11 +9,12 @@ import {
   FlaskConical,
   Globe,
   Laptop,
+  Lightbulb,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { BackHandler, Platform, Pressable, View } from 'react-native';
 import {
   Screen,
   StateView,
@@ -28,24 +29,17 @@ import { fonts } from '@/theme/fonts';
 
 type HomeworkView = 'all' | 'subject';
 
-const VIEWS: readonly HomeworkView[] = ['all', 'subject'];
+const VIEWS: readonly HomeworkView[] = ['subject', 'all'];
 
-/** Left-bar colour per subject, as in the approved design; other subjects use a fallback. */
-const SUBJECT_COLORS: Record<string, string> = {
-  English: '#12A6D9',
-  Chemistry: '#F5A623',
-  Geometry: '#45C27D',
-  Health: '#A855F7',
-  Mathematics: '#6366F1',
-  Science: '#F5A623',
-};
-const FALLBACK_COLORS = ['#EC4899', '#14B8A6', '#8B5CF6', '#F97316', '#0EA5E9'];
+/** One calm accent for every subject (the app's violet) instead of a colour per subject. */
+const ACCENT = '#4B18AA';
+const ACCENT_BORDER = '#E4DBFB';
 
 interface SubjectCard {
   /** Card title: a key of common:subjects. */
   name: 'mathematics' | 'science' | 'english' | 'socialScience' | 'computer' | 'generalKnowledge';
   icon: LucideIcon;
-  /** Icon square colour, card border tint and chevron colour (from the approved design). */
+  /** Icon square colour and chevron colour. */
   color: string;
   border: string;
   /** Subject names in the homework data that belong to this card. */
@@ -57,48 +51,46 @@ const SUBJECT_CARDS: readonly SubjectCard[] = [
   {
     name: 'mathematics',
     icon: Calculator,
-    color: '#2F80ED',
-    border: '#D6E4FA',
+    color: ACCENT,
+    border: ACCENT_BORDER,
     matches: ['Mathematics', 'Geometry'],
   },
   {
     name: 'science',
     icon: FlaskConical,
-    color: '#2DB36B',
-    border: '#D2F1E1',
+    color: ACCENT,
+    border: ACCENT_BORDER,
     matches: ['Science', 'Chemistry'],
   },
-  { name: 'english', icon: BookOpen, color: '#F43F5E', border: '#FADADF', matches: ['English'] },
+  {
+    name: 'english',
+    icon: BookOpen,
+    color: ACCENT,
+    border: ACCENT_BORDER,
+    matches: ['English'],
+  },
   {
     name: 'socialScience',
     icon: Globe,
-    color: '#FB923C',
-    border: '#FBE3CC',
+    color: ACCENT,
+    border: ACCENT_BORDER,
     matches: ['Social Science', 'Social Studies'],
   },
   {
     name: 'computer',
     icon: Laptop,
-    color: '#8B5CF6',
-    border: '#E4DBFB',
+    color: ACCENT,
+    border: ACCENT_BORDER,
     matches: ['Computer', 'Computer Science'],
   },
   {
     name: 'generalKnowledge',
-    icon: Calculator,
-    color: '#2F80ED',
-    border: '#D6E4FA',
+    icon: Lightbulb,
+    color: ACCENT,
+    border: ACCENT_BORDER,
     matches: ['General Knowledge'],
   },
 ];
-
-export function subjectColor(subject: string): string {
-  const known = SUBJECT_COLORS[subject];
-  if (known) return known;
-  let hash = 0;
-  for (const ch of subject) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? '#8B5CF6';
-}
 
 const STATUS_COLOR = { completed: '#16A34A', pending: '#E11D2E' } as const;
 
@@ -126,16 +118,37 @@ export function HomeworkListScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
 
-  const [view, setView] = useState<HomeworkView>('all');
+  const [view, setView] = useState<HomeworkView>('subject');
   const [subject, setSubject] = useState<SubjectCard | null>(null);
   const [homework, setHomework] = useState<HomeworkDto[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    MockStudentServices.getHomeworkList()
-      .then(setHomework)
-      .finally(() => setLoading(false));
-  }, []);
+  // On focus, not just on mount: homework marked Done on the detail screen must show here.
+  useFocusEffect(
+    useCallback(() => {
+      MockStudentServices.getHomeworkList()
+        .then(setHomework)
+        .finally(() => setLoading(false));
+    }, []),
+  );
+
+  // Android back button: inside a subject it returns to the subject list, not the dashboard.
+  useFocusEffect(
+    useCallback(() => {
+      if (!subject || Platform.OS !== 'android') return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSubject(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [subject]),
+  );
+
+  const back = () => {
+    if (subject) setSubject(null);
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const renderRow = (hw: HomeworkDto) => {
     const status = { label: t(`status.${hw.status}`), color: STATUS_COLOR[hw.status] };
@@ -152,7 +165,7 @@ export function HomeworkListScreen() {
         onPress={() => router.push({ pathname: '/homework/[id]', params: { id: hw.id } })}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
       >
-        <View style={[styles.bar, { backgroundColor: subjectColor(hw.subjectName) }]} />
+        <View style={[styles.bar, { backgroundColor: ACCENT }]} />
         <View style={styles.rowText}>
           <Text
             style={styles.rowTitle}
@@ -178,7 +191,7 @@ export function HomeworkListScreen() {
           testID="homework-back"
           accessibilityRole="button"
           accessibilityLabel={t('common:actions.goBack')}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          onPress={back}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(24)} color={colors.text} />
@@ -248,6 +261,9 @@ export function HomeworkListScreen() {
         <View style={styles.cards}>
           {SUBJECT_CARDS.map((c) => {
             const Icon = c.icon;
+            const incomplete = homework.filter(
+              (hw) => hw.status === 'pending' && c.matches.includes(hw.subjectName),
+            ).length;
             return (
               <Pressable
                 key={c.name}
@@ -265,6 +281,15 @@ export function HomeworkListScreen() {
                   <Icon size={scaled(24)} color="#FFFFFF" />
                 </View>
                 <Text style={styles.cardTitle}>{tc(`subjects.${c.name}`)}</Text>
+                {incomplete > 0 ? (
+                  <View
+                    style={styles.incompleteBadge}
+                    testID={`incomplete-${c.name}`}
+                    accessibilityLabel={t('incompleteA11y', { count: incomplete })}
+                  >
+                    <Text style={styles.incompleteText}>{incomplete}</Text>
+                  </View>
+                ) : null}
                 <ChevronRight size={scaled(22)} color={c.color} />
               </Pressable>
             );
@@ -343,6 +368,17 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       justifyContent: 'center',
     },
     cardTitle: { flex: 1, color: '#111827', fontSize: 16, fontFamily: fonts.medium },
+    incompleteBadge: {
+      minWidth: 26,
+      height: 26,
+      borderRadius: radii.full,
+      backgroundColor: STATUS_COLOR.pending,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 7,
+      marginRight: -10,
+    },
+    incompleteText: { color: '#FFFFFF', fontSize: 13, fontFamily: fonts.bold },
     subjectHead: {
       marginTop: spacing.base,
       paddingHorizontal: spacing.sm,

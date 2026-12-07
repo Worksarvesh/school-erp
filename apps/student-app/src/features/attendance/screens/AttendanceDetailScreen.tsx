@@ -161,6 +161,7 @@ export function AttendanceDetailScreen() {
             const status = inMonth ? mockDayStatus(d, today) : null;
             const isSelected = inMonth && d.getTime() === selected.getTime();
             const isToday = inMonth && d.getTime() === today.getTime();
+            const isHoliday = status === 'holiday' || (inMonth && d.getDay() === 0);
             return (
               <Pressable
                 key={d.getTime()}
@@ -184,12 +185,14 @@ export function AttendanceDetailScreen() {
                     styles.dayCircle,
                     isToday && styles.dayCircleToday,
                     isSelected && styles.dayCircleSelected,
+                    isSelected && isHoliday && styles.dayCircleHoliday,
                   ]}
                 >
                   <Text
                     allowFontScaling={false}
                     style={[
                       styles.dayText,
+                      isHoliday && styles.dayTextHoliday,
                       !inMonth && styles.dayTextMuted,
                       isSelected && styles.dayTextSelected,
                     ]}
@@ -400,6 +403,8 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       includeFontPadding: false,
       fontFamily: fonts.medium,
     },
+    dayTextHoliday: { color: '#2F80ED' },
+    dayCircleHoliday: { backgroundColor: '#2F80ED', borderColor: '#2F80ED' },
     dayTextMuted: { color: '#C4C4CC' },
     dayTextSelected: { color: colors.primaryForeground, fontFamily: fonts.semibold },
     statusCard: {

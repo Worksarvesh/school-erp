@@ -179,14 +179,7 @@ export function HomeScreen() {
           onPress={() => router.push('/notices')}
           wide
         />
-        <View style={styles.cardRow}>
-          <FeatureCard
-            testID="career-guidance"
-            title={t('cards.career')}
-            image={require('../../../../assets/images/home/career.png')}
-          />
-          <FeatureCard testID="events" title={t('cards.events')} />
-        </View>
+        <FeatureCard testID="events" title={t('cards.events')} wide />
       </ScrollView>
     </SafeAreaView>
   );

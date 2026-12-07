@@ -13,21 +13,18 @@ export interface QuickDialContact {
   avatar?: SafetyAvatar;
 }
 
+/** Shown inside the Emergency dropdown. */
+export const EMERGENCY_NUMBERS: readonly {
+  id: 'police' | 'fire' | 'ambulance';
+  title: string;
+  dial: string;
+}[] = [
+  { id: 'police', title: 'Police', dial: '112' },
+  { id: 'fire', title: 'Fire', dial: '101' },
+  { id: 'ambulance', title: 'Ambulance', dial: '108' },
+];
+
 export const QUICK_DIAL: readonly QuickDialContact[] = [
-  {
-    id: 'emergency',
-    title: 'Emergency Services',
-    subtitle: 'Police, Fire, Ambulance',
-    dial: '112',
-    emergency: true,
-  },
-  {
-    id: 'ambulance',
-    title: 'Ambulance',
-    subtitle: 'Police, Fire, Ambulance',
-    dial: '108',
-    emergency: true,
-  },
   {
     id: 'sarah',
     title: 'Sarah Miller',

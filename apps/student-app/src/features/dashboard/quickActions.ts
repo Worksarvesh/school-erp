@@ -48,11 +48,6 @@ const ALL_QUICK_ACTIONS: readonly QuickAction[] = [
     href: '/assignments',
   },
   {
-    key: 'sports',
-    image: require('../../../assets/images/home/sports.png'),
-    href: '/sports',
-  },
-  {
     key: 'syllabus',
     image: require('../../../assets/images/home/syllabus.png'),
     href: '/syllabus',

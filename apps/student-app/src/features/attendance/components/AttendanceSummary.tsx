@@ -11,7 +11,7 @@ import { fonts } from '@/theme/fonts';
 export const ATTENDANCE_COLORS = {
   present: '#16A34A',
   presentBg: '#E7F6EE',
-  absent: '#B91C1C',
+  absent: '#E11D2E',
   holiday: '#2F80ED',
 } as const;
 

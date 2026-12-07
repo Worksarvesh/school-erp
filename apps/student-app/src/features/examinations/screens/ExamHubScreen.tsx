@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { CalendarCheck, ChartColumn, ClipboardList, type LucideIcon } from 'lucide-react-native';
+import { CalendarCheck, ChartColumn, type LucideIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -24,13 +24,6 @@ const ENTRIES: readonly ExamEntry[] = [
     tint: { bg: '#FFF1F2', border: '#FFE0E4', box: '#FFE4E8', icon: '#E11D48' },
   },
   {
-    key: 'unit-tests',
-    label: 'hub.unitTests',
-    href: '/examinations/unit-tests',
-    icon: ClipboardList,
-    tint: { bg: '#F0FDF4', border: '#DCFCE7', box: '#D1FAE5', icon: '#16A34A' },
-  },
-  {
     key: 'results',
     label: 'hub.results',
     href: '/examinations/results',
@@ -39,7 +32,7 @@ const ENTRIES: readonly ExamEntry[] = [
   },
 ];
 
-/** Exam home, built to the approved design: three tinted cards that open each exam page. */
+/** Exam home, built to the approved design: two tinted cards that open each exam page. */
 export function ExamHubScreen() {
   const router = useRouter();
   const { t } = useTranslation('exams');

@@ -128,7 +128,9 @@ export function AssignmentSubmitScreen() {
             value={fullDate(assignment.assignedOn)}
           />
           <Fact icon={CalendarDays} label={t('card.dueDate')} value={fullDate(assignment.dueOn)} />
-          <Fact icon={Star} label={t('card.totalMarks')} value={String(assignment.totalMarks)} />
+          {assignment.totalMarks != null ? (
+            <Fact icon={Star} label={t('card.totalMarks')} value={String(assignment.totalMarks)} />
+          ) : null}
         </View>
         {!submission ? (
           <Text style={[styles.dueNote, overdue && styles.dueNoteLate]}>{dueNote(days, t)}</Text>

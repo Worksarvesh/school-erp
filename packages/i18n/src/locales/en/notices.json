@@ -14,5 +14,14 @@
     "goBack": "Go Back",
     "publishedBy": "Published By:",
     "date": "Date:"
-  }
+  },
+  "newCount": "{{count}} new",
+  "caughtUp": "All caught up",
+  "bellA11y": "Notices",
+  "tabNew": "New ({{count}})",
+  "tabRead": "Read ({{count}})",
+  "noNew": "No new notices.",
+  "noRead": "Nothing read yet.",
+  "newLabel": "New",
+  "markAll": "Mark all as read"
 }

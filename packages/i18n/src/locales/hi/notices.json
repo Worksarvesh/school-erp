@@ -14,5 +14,14 @@
     "goBack": "वापस जाएँ",
     "publishedBy": "प्रकाशक:",
     "date": "दिनांक:"
-  }
+  },
+  "newCount": "{{count}} नए",
+  "caughtUp": "सब देख लिया",
+  "bellA11y": "सूचनाएँ",
+  "tabNew": "नए ({{count}})",
+  "tabRead": "पढ़े हुए ({{count}})",
+  "noNew": "कोई नई सूचना नहीं।",
+  "noRead": "अभी कुछ नहीं पढ़ा।",
+  "newLabel": "नया",
+  "markAll": "सभी को पढ़ा हुआ करें"
 }

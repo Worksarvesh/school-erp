@@ -30,5 +30,7 @@
   "pages": {
     "itemA11y": "{{title}}, पेज {{page}} / {{pages}}",
     "position": "पेज {{page}} / {{pages}}"
-  }
+  },
+  "incompleteA11y_one": "{{count}} अधूरा",
+  "incompleteA11y_other": "{{count}} अधूरे"
 }

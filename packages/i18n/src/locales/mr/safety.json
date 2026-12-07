@@ -1,5 +1,13 @@
 {
   "title": "सुरक्षा",
   "quickDial": "झटपट कॉल",
-  "callA11y": "{{name}} यांना कॉल करा"
+  "callA11y": "{{name}} यांना कॉल करा",
+  "emergency": "आपत्कालीन",
+  "emergencyList": "पोलीस, अग्निशमन, रुग्णवाहिका",
+  "emergencyA11y": "आपत्कालीन क्रमांक",
+  "numbers": {
+    "police": "पोलीस",
+    "fire": "अग्निशमन",
+    "ambulance": "रुग्णवाहिका"
+  }
 }

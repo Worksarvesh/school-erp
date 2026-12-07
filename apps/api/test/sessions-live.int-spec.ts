@@ -153,3 +153,94 @@ describe('access tokens follow their session', () => {
     }
   });
 });
+
+describe('password resets and changes end other sessions (M2)', () => {
+  const principalAuth = async () => `Bearer ${(await signIn('principal')).accessToken}`;
+  const a = (path: string) => `/v1/schools/${SCHOOL}${path}`;
+  async function loginAs(identifier: string, password: string, device: string) {
+    const res = await http()
+      .post('/v1/auth/login')
+      .send({ identifier, password, deviceName: device })
+      .expect(200);
+    return res.body as { accessToken: string; refreshToken: string };
+  }
+  const refreshStatus = async (refreshToken: string) =>
+    (await http().post('/v1/auth/refresh').send({ refreshToken })).status;
+
+  it("changing one's own temporary password ends every other session, keeps the current one", async () => {
+    const principal = await principalAuth();
+    const created = await http()
+      .post(a('/staff'))
+      .set('Authorization', principal)
+      .send({ fullName: 'Meena Patil', staffType: 'teaching' })
+      .expect(201);
+    const { username, temporaryPassword } = created.body.credentials;
+    const here = await loginAs(username, temporaryPassword, 'here');
+    const other = await loginAs(username, temporaryPassword, 'other');
+
+    await http()
+      .post('/v1/me/password')
+      .set('Authorization', `Bearer ${here.accessToken}`)
+      .send({ currentPassword: temporaryPassword, newPassword: 'meena-own-password-1' })
+      .expect(204);
+
+    await me(here.accessToken).expect(200);
+    await me(other.accessToken).expect(401);
+    expect(await refreshStatus(other.refreshToken)).toBe(401);
+    expect(await refreshStatus(here.refreshToken)).toBe(200);
+  });
+
+  it('a staff password reset by the Principal ends every session of that account', async () => {
+    const principal = await principalAuth();
+    const created = await http()
+      .post(a('/staff'))
+      .set('Authorization', principal)
+      .send({ fullName: 'Kiran Joshi', staffType: 'teaching' })
+      .expect(201);
+    const staffId = created.body.staff.id as string;
+    const { username, temporaryPassword } = created.body.credentials;
+    const first = await loginAs(username, temporaryPassword, 'first');
+    await http()
+      .post('/v1/me/password')
+      .set('Authorization', `Bearer ${first.accessToken}`)
+      .send({ currentPassword: temporaryPassword, newPassword: 'kiran-own-password-1' })
+      .expect(204);
+    const second = await loginAs(username, 'kiran-own-password-1', 'second');
+    await me(first.accessToken).expect(200);
+    await me(second.accessToken).expect(200);
+
+    await http()
+      .post(a(`/staff/${staffId}/reset-password`))
+      .set('Authorization', principal)
+      .send({ reason: 'Phone stolen' })
+      .expect(201);
+
+    for (const s of [first, second]) {
+      await me(s.accessToken).expect(401);
+      expect(await refreshStatus(s.refreshToken)).toBe(401);
+    }
+    // The person who reset it stays signed in.
+    await http().get('/v1/me').set('Authorization', principal).expect(200);
+  });
+
+  it('a student password reset ends every session of that student', async () => {
+    const principal = await principalAuth();
+    const created = await http()
+      .post(a('/students'))
+      .set('Authorization', principal)
+      .send({ fullName: 'Aarav Kulkarni', admissionNumber: 'ADM-M2-1' })
+      .expect(201);
+    const { username, temporaryPassword } = created.body.credentials;
+    const device = await loginAs(username, temporaryPassword, 'tablet');
+    await me(device.accessToken).expect(200);
+
+    await http()
+      .post(a(`/students/${created.body.student.id as string}/reset-password`))
+      .set('Authorization', principal)
+      .send({})
+      .expect(201);
+
+    await me(device.accessToken).expect(401);
+    expect(await refreshStatus(device.refreshToken)).toBe(401);
+  });
+});

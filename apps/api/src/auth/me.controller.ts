@@ -108,6 +108,7 @@ export class MeController {
       identity.userId,
       body.currentPassword,
       body.newPassword,
+      identity.sessionId,
     );
     if (result === 'not_temporary') {
       await this.stepUp.require(identity.userId, 'password_change');

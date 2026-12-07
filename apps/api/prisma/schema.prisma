@@ -423,6 +423,63 @@ model SchoolDirectory {
 }
 
 // -------------------------------------------------------------------------------------------------
+// Curriculum catalogue (Maharashtra State Board textbooks, eBalbharati). Global read-only reference
+// data like school_directory: no school_id, loaded out of band with \copy as the owner role, app role
+// SELECT only. Source: C:\data\syllabus\clean\textbooks.csv and chapters.csv.
+// -------------------------------------------------------------------------------------------------
+
+/// One eBalbharati textbook (one PDF). book_id is eBalbharati's own id.
+model CurriculumTextbook {
+  bookId              String   @id @map("book_id")
+  boardCode           String   @map("board_code") // MSBSHSE
+  academicYear        String   @map("academic_year") // 2026-27
+  curriculumFramework String   @map("curriculum_framework")
+  stage               String // Foundational | Preparatory | Middle | Secondary
+  grade               Int      @db.SmallInt // 1..12
+  /// General (1-10); Common, Science, Commerce, Arts (11-12). Empty = not known yet.
+  streams             String[]
+  medium              String // English, Marathi, Hindi, Urdu, Gujarati, Kannada, Sindhi, Telugu, Tamil, Bengali
+  subjectCode         String?  @map("subject_code") // board code, e.g. "54"; classes 9-12 only
+  subjectName         String   @map("subject_name") // standard English name
+  subjectNameOriginal String   @map("subject_name_original")
+  subjectCategory     String   @map("subject_category")
+  title               String
+  theoryMarks         Int?     @map("theory_marks") @db.SmallInt
+  marksWithOptions    Int?     @map("marks_with_options") @db.SmallInt
+  hasPractical        Boolean? @map("has_practical")
+  learningOutcomes    String?  @map("learning_outcomes")
+  sourceUrl           String   @map("source_url")
+  hasChapters         Boolean  @map("has_chapters")
+
+  chapters CurriculumChapter[]
+
+  @@index([boardCode, academicYear, grade, medium])
+  @@index([subjectName])
+  @@map("curriculum_textbooks")
+}
+
+/// One chapter, lesson or poem of a textbook, in table-of-contents order.
+/// id is a deterministic UUIDv5 of "book_id:sort_order" (made by clean_syllabus.py), so a re-load keeps ids.
+/// Rows with needs_review = true have unreadable or doubtful titles: the API must not show them.
+model CurriculumChapter {
+  id           String  @id @db.Uuid
+  bookId       String  @map("book_id")
+  sortOrder    Int     @map("sort_order") @db.SmallInt
+  section      String? // Part_or_Section, e.g. "History of Medieval India", "भाग - 1"
+  chapterNo    String? @map("chapter_no") // as printed: "1", "2.4"
+  title        String
+  subtopics    String?
+  needsReview  Boolean @default(false) @map("needs_review")
+  reviewReason String? @map("review_reason") // garbled_text | book_has_garbled_text | merged_text | too_long
+
+  textbook CurriculumTextbook @relation(fields: [bookId], references: [bookId], onDelete: Cascade)
+
+  @@unique([bookId, sortOrder])
+  @@index([bookId], where: raw("needs_review = false"))
+  @@map("curriculum_chapters")
+}
+
+// -------------------------------------------------------------------------------------------------
 // Slice 3 (part): school-issued accounts, school setup, staff, students.
 // Every tenant table has school_id; children point at parents through composite (school_id, id)
 // foreign keys, so a row can never reference another school's row. RLS is in the SQL migration.

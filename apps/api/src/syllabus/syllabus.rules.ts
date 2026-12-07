@@ -1,4 +1,4 @@
-import { MEDIUM_LANGUAGES } from '@school-erp/shared-types';
+import { MEDIUM_LANGUAGES } from '../common/mediums.js';
 
 /**
  * School subject name → catalogue subject names it also matches (besides its own name). Keys and

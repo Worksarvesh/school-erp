@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { canBeSemiEnglish } from '@school-erp/shared-types';
+import { canBeSemiEnglish } from '../common/mediums.js';
 import { AuditService } from '../audit/audit.service.js';
 import { dbCall, mapDbError } from '../common/db-errors.js';
 import { fromDbDate, fromDbTime, toDbDate, toDbTime } from '../common/dates.js';

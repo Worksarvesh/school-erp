@@ -1,4 +1,4 @@
-import { MEDIUM_LANGUAGE_CODES, type MediumLanguageCode } from '@school-erp/shared-types';
+import { MEDIUM_LANGUAGE_CODES, type MediumLanguageCode } from '../common/mediums.js';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,

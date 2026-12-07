@@ -6,7 +6,7 @@ import {
   type MinorityStatus,
   SCHOOL_BOARDS,
   type SchoolBoard,
-} from '@school-erp/shared-types';
+} from '../common/mediums.js';
 import { IsIn, IsOptional, IsString, Length, ValidateIf } from 'class-validator';
 import { ApiException } from '../common/errors.js';
 

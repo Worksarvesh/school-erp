@@ -7,6 +7,7 @@ import { Screen, Header, Card, Badge, StateView, useTheme, StyleSheet, Text } fr
 import type { NotificationDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 import { useFormat } from '@/i18n';
+import { isRouteEnabled } from '@/config/features';
 
 const TIME = { hour: '2-digit', minute: '2-digit' } as const;
 
@@ -23,7 +24,8 @@ export function NotificationCenterScreen() {
     try {
       setLoading(true);
       const data = await MockStudentServices.getNotifications();
-      setNotifications(data);
+      // Notifications of a switched-off module (e.g. fee reminders) are not shown.
+      setNotifications(data.filter((n) => !n.targetRoute || isRouteEnabled(n.targetRoute)));
     } finally {
       setLoading(false);
     }

@@ -29,6 +29,6 @@
   },
   "pages": {
     "itemA11y": "{{title}}, page {{page}} of {{pages}}",
-    "dotsA11y": "Page {{page}} of {{pages}}"
+    "position": "Page {{page}} of {{pages}}"
   }
 }

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import type { Href } from 'expo-router';
 import type { ImageSourcePropType } from 'react-native';
+import { FEATURES } from '@/config/features';
 
 export interface QuickAction {
   /** Also its label: dashboard:quick.<key>. */
@@ -24,13 +25,8 @@ export function comingSoon(title: string): Href {
   return { pathname: '/coming-soon', params: { title } };
 }
 
-/**
- * Home quick actions, in the approved design order (4 per row). Sports has no screen yet, so
- * its tile does nothing for now.
- * Home quick actions, in the approved design order (4 per row). Puzzle has no screen yet, so its
- * tile does nothing for now.
- */
-export const QUICK_ACTIONS: readonly QuickAction[] = [
+/** Home quick actions, in the approved design order (4 per row). */
+const ALL_QUICK_ACTIONS: readonly QuickAction[] = [
   {
     key: 'timetable',
     image: require('../../../assets/images/home/timetable.png'),
@@ -72,6 +68,11 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
     href: '/examinations',
   },
 ];
+
+/** The tiles shown: Sports and Puzzle only when their feature is on (out of V1). */
+export const QUICK_ACTIONS = ALL_QUICK_ACTIONS.filter(
+  (a) => (a.key !== 'sports' || FEATURES.sports) && (a.key !== 'puzzle' || FEATURES.puzzle),
+);
 
 /** Greeting key (dashboard namespace) by local time of day. */
 export function greetingFor(

@@ -29,6 +29,6 @@
   },
   "pages": {
     "itemA11y": "{{title}}, पान {{page}} / {{pages}}",
-    "dotsA11y": "पान {{page}} / {{pages}}"
+    "position": "पान {{page}} / {{pages}}"
   }
 }

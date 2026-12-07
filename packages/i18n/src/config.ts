@@ -38,3 +38,18 @@ export function createI18n(lng: Language = DEFAULT_LANGUAGE, ...plugins: Module[
   });
   return instance;
 }
+
+/**
+ * The language to use right after sign-in. A pick made while signed out (the sign-in screen) beats
+ * the account's saved language and must be saved to the account: the School App lost such picks
+ * because the server's default 'en' overwrote them. Without such a pick the account's value wins.
+ */
+export function languageAfterSignIn(input: {
+  local: Language;
+  pickedWhileSignedOut: boolean;
+  server: Language | null;
+}): { language: Language; saveToServer: boolean } {
+  const { local, pickedWhileSignedOut, server } = input;
+  if (pickedWhileSignedOut) return { language: local, saveToServer: local !== server };
+  return { language: server ?? local, saveToServer: false };
+}

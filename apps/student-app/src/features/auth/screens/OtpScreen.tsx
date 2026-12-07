@@ -6,6 +6,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { Button, Screen, useTheme, Text, MAX_FONT_SCALE } from '@school-erp/ui';
 import { useAuthStore } from '@school-erp/mobile-core';
 import { mockSignInResponse } from '@/mock/auth';
+import { useLanguage } from '@/i18n';
 import { useSession } from '@/state/session';
 import { formatMobile, isCompleteOtp, OTP_LENGTH, OTP_RESEND_SECONDS } from '../validation';
 
@@ -86,6 +87,7 @@ export function OtpScreen() {
       const session = useSession.getState();
       await session.hydrate();
       await session.selectRole('parent');
+      await useLanguage.getState().afterSignIn();
       await setSession(mockSignInResponse('parent'));
     } finally {
       setLoading(false);

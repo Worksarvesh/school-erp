@@ -405,7 +405,7 @@ MARKS","पूर्णांक","एकूण
 "homework:detail.done","Done","हो गया","झाले",""
 "homework:detail.doneChecked","Done ✓","हो गया ✓","झाले ✓",""
 "homework:pages.itemA11y","{{title}}, page {{page}} of {{pages}}","{{title}}, पेज {{page}} / {{pages}}","{{title}}, पान {{page}} / {{pages}}",""
-"homework:pages.dotsA11y","Page {{page}} of {{pages}}","पेज {{page}} / {{pages}}","पान {{page}} / {{pages}}",""
+"homework:pages.position","Page {{page}} of {{pages}}","पेज {{page}} / {{pages}}","पान {{page}} / {{pages}}",""
 "notices:title","School Notices","स्कूल सूचनाएँ","शाळेच्या सूचना",""
 "notices:intro","Official school circulars, academic notifications, and event announcements.","स्कूल के आधिकारिक परिपत्र, शैक्षणिक सूचनाएँ और कार्यक्रमों की घोषणाएँ।","शाळेची अधिकृत परिपत्रके, शैक्षणिक सूचना आणि कार्यक्रमांच्या घोषणा.",""
 "notices:loading","Loading notices...","सूचनाएँ लोड हो रही हैं...","सूचना लोड होत आहेत...",""

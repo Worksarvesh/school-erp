@@ -48,7 +48,7 @@ export function PagesCarousel({ title, pages = 3 }: { title: string; pages?: num
                 ]}
               >
                 <Text style={{ color: colors.textSecondary, fontSize: typography.fontSizes.xs }}>
-                  Page {item} of {pages}
+                  {t('pages.position', { page: item, pages })}
                 </Text>
                 {[100, 88, 94, 70].map((w, i) => (
                   <View
@@ -63,7 +63,7 @@ export function PagesCarousel({ title, pages = 3 }: { title: string; pages?: num
       ) : null}
       <View
         style={styles.dots}
-        accessibilityLabel={t('pages.dotsA11y', { page: index + 1, pages })}
+        accessibilityLabel={t('pages.position', { page: index + 1, pages })}
       >
         {data.map((n, i) => (
           <View

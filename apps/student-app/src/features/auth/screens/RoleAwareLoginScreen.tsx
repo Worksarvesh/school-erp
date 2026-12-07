@@ -9,7 +9,7 @@ import { mockSignInResponse } from '@/mock/auth';
 import { MOCK_UNREGISTERED_PARENT_MOBILE } from '@/mock/student';
 import type { AppRole } from '@/state/session';
 import { useSession } from '@/state/session';
-import { useValidationText } from '@/i18n';
+import { useValidationText, useLanguage } from '@/i18n';
 import { AUTH, AuthButton, AuthField, AuthLink, AuthShell } from '../components/AuthKit';
 import {
   fieldErrors,
@@ -80,6 +80,7 @@ function StudentLogin() {
       const session = useSession.getState();
       await session.hydrate();
       await session.selectRole('student');
+      await useLanguage.getState().afterSignIn();
       await setSession(mockSignInResponse('student'));
     } finally {
       setLoading(false);

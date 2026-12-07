@@ -48,16 +48,18 @@ export default tseslint.config(
   {
     // Every UI text in the student app goes through t() (packages/i18n); data stays as stored.
     files: ['apps/student-app/**/*.tsx'],
-    // shortcut: dead screens no route imports are left untranslated; delete them (or translate
-    // them) before any route uses them again.
-    ignores: [
-      'apps/student-app/src/features/auth/screens/LoginScreen.tsx',
-      'apps/student-app/src/features/dashboard/screens/DashboardScreen.tsx',
-      'apps/student-app/src/features/onboarding/screens/MandatoryOnboardingScreen.tsx',
-      'apps/student-app/src/features/communication/screens/MessagesScreen.tsx',
-    ],
     plugins: { i18next },
     rules: {
+      // no-literal-string skips everything inside a JSX attribute not listed below, render props
+      // included (renderItem={() => <Text>Page 1</Text>}); this catches such text anywhere.
+      // All-caps words (PDF) read the same in every language.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXText[value=/[a-z]{2,}/]',
+          message: 'UI text in JSX must go through t() (packages/i18n).',
+        },
+      ],
       'i18next/no-literal-string': [
         'error',
         {

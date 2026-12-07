@@ -307,6 +307,7 @@
     );
     e.status = status;
     e.code = j && j.error && j.error.code;
+    e.retryAfterSeconds = er.retryAfterSeconds;
     return e;
   }
   /* Every string the API returns is HTML-escaped (<, > and ") here, once: the design writes many of
@@ -689,10 +690,16 @@
         throw msg(e);
       });
   };
+  /* Resolves with where the resend timer starts: null when a new code was sent (the app's
+     cooldown applies), or the server's seconds left when it is too soon (otp_resend_too_soon: the
+     code sent earlier is still valid). */
   BR.otpRequest = function (phone) {
     return http('POST', '/auth/otp/request', { phone: '+91' + phone }, { anon: true }).then(
-      function () {},
+      function () {
+        return null;
+      },
       function (e) {
+        if (e.code === 'otp_resend_too_soon' && e.retryAfterSeconds > 0) return e.retryAfterSeconds;
         throw msg(e);
       },
     );

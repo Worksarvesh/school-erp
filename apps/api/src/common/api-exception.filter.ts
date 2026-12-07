@@ -59,7 +59,10 @@ function describe(exception: unknown, status: number): Omit<ApiError, 'requestId
     typeof payload.code === 'string' &&
     typeof payload.message === 'string'
   ) {
-    return { code: payload.code, message: payload.message };
+    const { retryAfterSeconds } = payload;
+    return typeof retryAfterSeconds === 'number'
+      ? { code: payload.code, message: payload.message, retryAfterSeconds }
+      : { code: payload.code, message: payload.message };
   }
 
   // ValidationPipe: field messages name the property, never its value.

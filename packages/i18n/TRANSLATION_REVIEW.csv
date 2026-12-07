@@ -268,6 +268,7 @@ We will send you a one-time code.","बच्चे के स्कूल म�
 "errors:not_enabled","This feature is not enabled yet","यह सुविधा अभी शुरू नहीं हुई है","ही सुविधा अजून सुरू झालेली नाही",""
 "errors:not_found","Not found","नहीं मिला","सापडले नाही",""
 "errors:not_grantable","This permission cannot be given to individual members","यह अनुमति किसी एक सदस्य को नहीं दी जा सकती","ही परवानगी एखाद्या सदस्याला स्वतंत्रपणे देता येत नाही",""
+"errors:otp_resend_too_soon","Wait before asking for a new code","नया कोड माँगने से पहले थोड़ा रुकें","नवीन कोड मागण्यापूर्वी थोडे थांबा",""
 "errors:password_change_required","Set a new password to continue","आगे बढ़ने के लिए नया पासवर्ड सेट करें","पुढे जाण्यासाठी नवीन पासवर्ड सेट करा",""
 "errors:payload_too_large","The request is too large","अनुरोध बहुत बड़ा है","विनंती खूप मोठी आहे",""
 "errors:periods_do_not_fit","The periods do not fit between the start and end of the day","पीरियड दिन के शुरू और खत्म होने के समय के बीच नहीं आ रहे","तासिका दिवसाच्या सुरुवात आणि शेवटच्या वेळेत बसत नाहीत",""

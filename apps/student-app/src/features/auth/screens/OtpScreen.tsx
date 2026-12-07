@@ -5,15 +5,16 @@ import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native';
 import { Pressable, TextInput, View } from 'react-native';
 import { Button, Screen, useTheme, Text, MAX_FONT_SCALE } from '@school-erp/ui';
 import { useAuthStore } from '@school-erp/mobile-core';
+import { OTP_RESEND_COOLDOWN_SECONDS } from '@school-erp/shared-types';
 import { mockSignInResponse } from '@/mock/auth';
 import { useLanguage } from '@/i18n';
 import { useSession } from '@/state/session';
-import { formatMobile, isCompleteOtp, OTP_LENGTH, OTP_RESEND_SECONDS } from '../validation';
+import { formatMobile, isCompleteOtp, OTP_LENGTH } from '../validation';
 
 const emptyDigits = () => Array.from({ length: OTP_LENGTH }, () => '');
 
 /**
- * Parent one-time code: 6 boxes with auto-advance, a 30 s resend timer, and Verify enabled once
+ * Parent one-time code: 6 boxes with auto-advance, a 40 s resend timer, and Verify enabled once
  * all 6 digits are entered. MOCK: no code is sent and any 6 digits sign in.
  * After sign-in the root layout guard moves the parent to Home (parents never see profile completion).
  */
@@ -24,7 +25,7 @@ export function OtpScreen() {
   const { mobile = '' } = useLocalSearchParams<{ mobile?: string }>();
   const setSession = useAuthStore((s) => s.setSession);
   const [digits, setDigits] = useState<string[]>(emptyDigits);
-  const [secondsLeft, setSecondsLeft] = useState(OTP_RESEND_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(OTP_RESEND_COOLDOWN_SECONDS);
   const [focused, setFocused] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputs = useRef<(TextInputInstance | null)[]>([]);
@@ -76,7 +77,9 @@ export function OtpScreen() {
   const onResend = () => {
     if (secondsLeft > 0) return;
     setDigits(emptyDigits());
-    setSecondsLeft(OTP_RESEND_SECONDS);
+    // TODO(otp api): parent OTP is mock today. When it calls POST /v1/auth/otp/request, start the
+    // timer at error.retryAfterSeconds on 429 otp_resend_too_soon (the earlier code stays valid).
+    setSecondsLeft(OTP_RESEND_COOLDOWN_SECONDS);
     focusBox(0);
   };
 

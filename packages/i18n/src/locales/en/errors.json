@@ -27,6 +27,7 @@
   "not_enabled": "This feature is not enabled yet",
   "not_found": "Not found",
   "not_grantable": "This permission cannot be given to individual members",
+  "otp_resend_too_soon": "Wait before asking for a new code",
   "password_change_required": "Set a new password to continue",
   "payload_too_large": "The request is too large",
   "periods_do_not_fit": "The periods do not fit between the start and end of the day",

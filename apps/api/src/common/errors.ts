@@ -6,12 +6,19 @@ export interface ApiError {
   message: string;
   requestId: string;
   details?: string[];
+  /** When the client may try again (429 otp_resend_too_soon). */
+  retryAfterSeconds?: number;
 }
 
 /** An error whose code and message are safe to show to the client. */
 export class ApiException extends HttpException {
-  constructor(status: HttpStatus, code: string, message: string) {
-    super({ code, message }, status);
+  constructor(
+    status: HttpStatus,
+    code: string,
+    message: string,
+    extra?: Pick<ApiError, 'retryAfterSeconds'>,
+  ) {
+    super({ code, message, ...extra }, status);
   }
 }
 

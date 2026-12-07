@@ -61,7 +61,6 @@ export const parentLoginSchema = z.object({
 export type ParentLoginValues = z.input<typeof parentLoginSchema>;
 
 export const OTP_LENGTH = 6;
-export const OTP_RESEND_SECONDS = 30;
 export const isCompleteOtp = (code: string) => new RegExp(`^\\d{${OTP_LENGTH}}$`).test(code);
 
 /** Formats a 10-digit mobile as "98765 43210" for display. */

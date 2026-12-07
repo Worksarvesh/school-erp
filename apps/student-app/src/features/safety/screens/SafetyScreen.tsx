@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ChevronDown, ChevronUp, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileTopBar } from '@/features/profile/components/ProfileTopBar';
@@ -16,15 +17,16 @@ const RED_SOFT = '#FDECEF';
 /** Safety, built to the approved design: a Quick Dial list that opens the phone dialler. */
 export function SafetyScreen() {
   const router = useRouter();
+  const { t } = useTranslation('safety');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
 
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
-      <ProfileTopBar title="Safety" onBack={back} />
+      <ProfileTopBar title={t('title')} onBack={back} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.heading}>
-          Quick Dial
+          {t('quickDial')}
         </Text>
         <EmergencyDropdown />
         {QUICK_DIAL.map((c) => (
@@ -37,6 +39,7 @@ export function SafetyScreen() {
 
 /** Emergency card that opens to Police, Fire and Ambulance, each with its own call button. */
 function EmergencyDropdown() {
+  const { t } = useTranslation('safety');
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
@@ -44,7 +47,7 @@ function EmergencyDropdown() {
       <Pressable
         testID="emergency-toggle"
         accessibilityRole="button"
-        accessibilityLabel="Emergency numbers"
+        accessibilityLabel={t('emergencyA11y')}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((v) => !v)}
         style={styles.dropdownHead}
@@ -54,10 +57,10 @@ function EmergencyDropdown() {
         </View>
         <View style={styles.text}>
           <Text style={styles.title} numberOfLines={1}>
-            Emergency
+            {t('emergency')}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            Police, Fire, Ambulance
+            {t('emergencyList')}
           </Text>
         </View>
         <Chevron size={scaled(24)} color="#374151" />
@@ -66,9 +69,9 @@ function EmergencyDropdown() {
         ? EMERGENCY_NUMBERS.map((n) => (
             <View key={n.id} style={styles.dropdownRow} testID={`quick-dial-${n.id}`}>
               <Text style={styles.dropdownTitle}>
-                {n.title} <Text style={styles.subtitle}>• {n.dial}</Text>
+                {t(`numbers.${n.id}`)} <Text style={styles.subtitle}>• {n.dial}</Text>
               </Text>
-              <CallButton label={n.title} dial={n.dial} id={n.id} />
+              <CallButton label={t(`numbers.${n.id}`)} dial={n.dial} id={n.id} />
             </View>
           ))
         : null}
@@ -78,12 +81,13 @@ function EmergencyDropdown() {
 
 /** Small round call button with an outline phone icon, used for every number on this screen. */
 function CallButton({ label, dial, id }: { label: string; dial: string; id: string }) {
+  const { t } = useTranslation('safety');
   const call = () => void Linking.openURL(`tel:${dial}`).catch(() => undefined);
   return (
     <Pressable
       testID={`call-${id}`}
       accessibilityRole="button"
-      accessibilityLabel={`Call ${label}`}
+      accessibilityLabel={t('callA11y', { name: label })}
       onPress={call}
       style={({ pressed }) => [styles.call, pressed && { opacity: 0.7 }]}
     >

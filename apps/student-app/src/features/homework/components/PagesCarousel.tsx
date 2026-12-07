@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   FlatList,
   type LayoutChangeEvent,
@@ -13,6 +14,7 @@ import { useTheme, StyleSheet, Text } from '@school-erp/ui';
  * a placeholder sheet. Swipe sideways to move between pages; the dots show where you are.
  */
 export function PagesCarousel({ title, pages = 3 }: { title: string; pages?: number }) {
+  const { t } = useTranslation('homework');
   const { colors, typography } = useTheme();
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -39,14 +41,14 @@ export function PagesCarousel({ title, pages = 3 }: { title: string; pages?: num
             <View style={{ width }}>
               <View
                 accessible
-                accessibilityLabel={`${title}, page ${item} of ${pages}`}
+                accessibilityLabel={t('pages.itemA11y', { title, page: item, pages })}
                 style={[
                   styles.page,
                   { backgroundColor: colors.surfaceSubtle, borderColor: colors.border },
                 ]}
               >
                 <Text style={{ color: colors.textSecondary, fontSize: typography.fontSizes.xs }}>
-                  Page {item} of {pages}
+                  {t('pages.position', { page: item, pages })}
                 </Text>
                 {[100, 88, 94, 70].map((w, i) => (
                   <View
@@ -59,7 +61,10 @@ export function PagesCarousel({ title, pages = 3 }: { title: string; pages?: num
           )}
         />
       ) : null}
-      <View style={styles.dots} accessibilityLabel={`Page ${index + 1} of ${pages}`}>
+      <View
+        style={styles.dots}
+        accessibilityLabel={t('pages.position', { page: index + 1, pages })}
+      >
         {data.map((n, i) => (
           <View
             key={n}

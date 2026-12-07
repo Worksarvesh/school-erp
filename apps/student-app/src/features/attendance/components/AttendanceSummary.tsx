@@ -1,6 +1,7 @@
 import { CircleCheck } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockAttendanceStats, type AttendancePeriod } from '@/mock/academic';
@@ -14,17 +15,13 @@ export const ATTENDANCE_COLORS = {
   holiday: '#2F80ED',
 } as const;
 
-const PERIODS: readonly { key: AttendancePeriod; label: string }[] = [
-  { key: 'daily', label: 'Daily' },
-  { key: 'weekly', label: 'Weekly' },
-  { key: 'monthly', label: 'Monthly' },
-];
+const PERIODS: readonly AttendancePeriod[] = ['daily', 'weekly', 'monthly'];
 
-/** Message under the attendance ring. */
-export function attendanceRemark(percentage: number): string {
-  if (percentage >= 90) return 'Good, Keep it up!';
-  if (percentage >= 75) return 'Fair, keep going!';
-  return 'Low attendance, please improve';
+/** Message under the attendance ring (key in attendance.json). */
+export function attendanceRemark(percentage: number) {
+  if (percentage >= 90) return 'remark.good' as const;
+  if (percentage >= 75) return 'remark.fair' as const;
+  return 'remark.low' as const;
 }
 
 interface AttendanceSummaryProps {
@@ -34,6 +31,7 @@ interface AttendanceSummaryProps {
 
 /** Daily / Weekly / Monthly tabs, the attendance ring and the Present / Absent / Holiday counts. */
 export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps) {
+  const { t } = useTranslation('attendance');
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
@@ -45,18 +43,18 @@ export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps
     <View>
       <View style={styles.segment} accessibilityRole="tablist">
         {PERIODS.map((p) => {
-          const active = p.key === period;
+          const active = p === period;
           return (
             <Pressable
-              key={p.key}
-              testID={`period-${p.key}`}
+              key={p}
+              testID={`period-${p}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setPeriod(p.key)}
+              onPress={() => setPeriod(p)}
               style={[styles.segmentItem, active && styles.segmentItemActive]}
             >
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {p.label}
+                {t(`period.${p}`)}
               </Text>
             </Pressable>
           );
@@ -66,24 +64,24 @@ export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps
       <View style={styles.attendanceRow}>
         <AttendanceRing percentage={stats.percentage} trackColor={colors.surfaceSubtle} />
         <View style={styles.attendanceInfo}>
-          <Text style={styles.overallTitle}>Overall Attendance</Text>
+          <Text style={styles.overallTitle}>{t('insights.overall')}</Text>
           <View style={styles.legendRow}>
             <Legend
               color={ATTENDANCE_COLORS.present}
               value={stats.present}
-              label="Present"
+              label={t('status.present')}
               styles={styles}
             />
             <Legend
               color={ATTENDANCE_COLORS.absent}
               value={stats.absent}
-              label="Absent"
+              label={t('status.absent')}
               styles={styles}
             />
             <Legend
               color={ATTENDANCE_COLORS.holiday}
               value={stats.holiday}
-              label="Holiday"
+              label={t('status.holiday')}
               styles={styles}
             />
           </View>
@@ -97,7 +95,7 @@ export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps
             color={good ? ATTENDANCE_COLORS.present : colors.warning}
           />
           <Text style={[styles.remarkText, !good && { color: colors.warning }]}>
-            {attendanceRemark(stats.percentage)}
+            {t(attendanceRemark(stats.percentage))}
           </Text>
         </View>
       ) : null}
@@ -114,6 +112,7 @@ export function AttendanceRing({
   trackColor: string;
   size?: number;
 }) {
+  const { t } = useTranslation('attendance');
   const stroke = 13;
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
@@ -168,7 +167,7 @@ export function AttendanceRing({
         <Text style={{ fontSize: scaled(18) }}>%</Text>
       </Text>
       <Text style={{ color: '#1F2937', fontSize: scaled(12), fontFamily: fonts.semibold }}>
-        Present
+        {t('status.present')}
       </Text>
     </View>
   );

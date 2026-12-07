@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -17,13 +18,16 @@ import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NotificationDto } from '@school-erp/api-client';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
+import { isRouteEnabled } from '@/config/features';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 
 const ACCENT = '#4B18AA';
 const RED = '#E11D2E';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WHEN = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } as const;
 
-type Tab = 'new' | 'read';
+const TAB_KEYS = ['new', 'read'] as const;
+type Tab = (typeof TAB_KEYS)[number];
 
 const ICONS: Record<NotificationDto['type'], LucideIcon> = {
   homework: PenLine,
@@ -33,14 +37,6 @@ const ICONS: Record<NotificationDto['type'], LucideIcon> = {
   general: Megaphone,
 };
 
-/** "17 Nov, 3:00 pm" with fixed English month names (no locale dependence). */
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  const h = d.getHours();
-  const m = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ''}, ${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
-}
-
 /**
  * Notifications, laid out like the staff app: a header with a back button, "N new" and a bell, New
  * and Read pills, one card of rows (icon, title, time, dot while unread) and an outlined "Mark all
@@ -48,11 +44,16 @@ function formatWhen(iso: string): string {
  */
 export function NotificationCenterScreen() {
   const router = useRouter();
+  const { t } = useTranslation(['notifications', 'common']);
+  const f = useFormat();
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [tab, setTab] = useState<Tab>('new');
 
   useEffect(() => {
-    void MockStudentServices.getNotifications().then((list) => setNotifications([...list]));
+    // Notifications of a switched-off module (e.g. fee reminders) are not shown.
+    void MockStudentServices.getNotifications().then((list) =>
+      setNotifications(list.filter((n) => !n.targetRoute || isRouteEnabled(n.targetRoute))),
+    );
   }, []);
 
   const unread = notifications.filter((n) => !n.readAt);
@@ -81,7 +82,7 @@ export function NotificationCenterScreen() {
         <Pressable
           testID="notifications-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={back}
           style={styles.headerButton}
         >
@@ -89,11 +90,13 @@ export function NotificationCenterScreen() {
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
-            Notifications
+            {t('title')}
           </Text>
-          <Text style={styles.sub}>{unread.length ? `${unread.length} new` : 'All caught up'}</Text>
+          <Text style={styles.sub}>
+            {unread.length ? t('newCount', { count: unread.length }) : t('caughtUp')}
+          </Text>
         </View>
-        <View style={styles.headerButton} accessibilityLabel="Notifications">
+        <View style={styles.headerButton} accessibilityLabel={t('title')}>
           <Bell size={scaled(20)} color="#111827" />
           {unread.length > 0 ? <View style={styles.bellDot} /> : null}
         </View>
@@ -101,13 +104,12 @@ export function NotificationCenterScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.tabs} accessibilityRole="tablist">
-          {(
-            [
-              ['new', `New (${unread.length})`],
-              ['read', `Read (${read.length})`],
-            ] as const
-          ).map(([key, label]) => {
+          {TAB_KEYS.map((key) => {
             const active = tab === key;
+            const label =
+              key === 'new'
+                ? t('tabNew', { count: unread.length })
+                : t('tabRead', { count: read.length });
             return (
               <Pressable
                 key={key}
@@ -125,9 +127,7 @@ export function NotificationCenterScreen() {
 
         {shown.length === 0 ? (
           <View style={styles.card}>
-            <Text style={styles.empty}>
-              {tab === 'new' ? 'No new notifications.' : 'Nothing read yet.'}
-            </Text>
+            <Text style={styles.empty}>{tab === 'new' ? t('noNew') : t('noRead')}</Text>
           </View>
         ) : (
           <View style={styles.card}>
@@ -139,7 +139,7 @@ export function NotificationCenterScreen() {
                   key={n.id}
                   testID={`notification-${n.id}`}
                   accessibilityRole={isNew ? 'button' : 'text'}
-                  accessibilityLabel={`${n.title}${isNew ? ', new' : ''}`}
+                  accessibilityLabel={isNew ? `${n.title}, ${t('new')}` : n.title}
                   disabled={!isNew}
                   onPress={() => void markRead(n.id)}
                   style={[styles.row, i < shown.length - 1 && styles.rowDivider]}
@@ -149,9 +149,9 @@ export function NotificationCenterScreen() {
                   </View>
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle}>{n.title}</Text>
-                    <Text style={styles.rowTime}>{formatWhen(n.createdAt)}</Text>
+                    <Text style={styles.rowTime}>{f.date(n.createdAt, WHEN)}</Text>
                   </View>
-                  {isNew ? <View style={styles.dot} accessibilityLabel="New" /> : null}
+                  {isNew ? <View style={styles.dot} accessibilityLabel={t('new')} /> : null}
                 </Pressable>
               );
             })}
@@ -166,7 +166,7 @@ export function NotificationCenterScreen() {
             style={styles.markAll}
           >
             <CheckSquare size={scaled(18)} color="#111827" />
-            <Text style={styles.markAllText}>Mark all as read</Text>
+            <Text style={styles.markAllText}>{t('markAll')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

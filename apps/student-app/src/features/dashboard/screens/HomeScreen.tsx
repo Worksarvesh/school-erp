@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, Bell, School } from 'lucide-react-native';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Image, type ImageSourcePropType, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { findChild, mockParent, mockStudent } from '@/mock/student';
 import { useSession } from '@/state/session';
-import { formatLongDate, greetingFor, QUICK_ACTIONS } from '../quickActions';
+import { greetingFor, QUICK_ACTIONS } from '../quickActions';
+import { useFormat } from '@/i18n';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -35,6 +37,8 @@ const SOFT_SHADOW = {
  * room for it.
  */
 export function HomeScreen() {
+  const f = useFormat();
+  const { t } = useTranslation('dashboard');
   const router = useRouter();
   const role = useSession((s) => s.role);
   const selectedChildId = useSession((s) => s.selectedChildId);
@@ -48,7 +52,7 @@ export function HomeScreen() {
   const isParent = role === 'parent';
   const s = isParent ? findChild(selectedChildId) : mockStudent;
   const name = isParent ? mockParent.firstName : s.firstName;
-  const classLabel = `Class ${s.className}-${s.section}`;
+  const classLabel = t('classLabel', { className: s.className, section: s.section });
   const now = new Date();
 
   return (
@@ -67,7 +71,7 @@ export function HomeScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             accessibilityRole="tablist"
-            accessibilityLabel="Choose child"
+            accessibilityLabel={t('chooseChild')}
             contentContainerStyle={styles.switcher}
           >
             {mockParent.children.map((child) => {
@@ -113,17 +117,19 @@ export function HomeScreen() {
               adjustsFontSizeToFit
               minimumFontScale={0.75}
             >
-              {greetingFor(now)}, {name}!
+              {t('greetingLine', { greeting: t(greetingFor(now)), name })}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
-              {formatLongDate(now)} • {classLabel}
+              {f.longDate(now)} • {classLabel}
             </Text>
           </View>
           <Pressable
             testID="notifications"
             accessibilityRole="button"
             accessibilityLabel={
-              s.unreadNotices > 0 ? `Notifications, ${s.unreadNotices} unread` : 'Notifications'
+              s.unreadNotices > 0
+                ? t('notificationsUnread', { count: s.unreadNotices })
+                : t('notifications')
             }
             onPress={() => router.push('/notifications')}
             style={styles.bell}
@@ -135,10 +141,8 @@ export function HomeScreen() {
 
         <View style={[styles.hero, SOFT_SHADOW]}>
           <View style={styles.flex}>
-            <Text style={styles.heroTitle}>Ready to Learn? ⭐</Text>
-            <Text style={styles.heroSubtitle}>
-              Assignments, and upcoming events with your personalized dashboard.
-            </Text>
+            <Text style={styles.heroTitle}>{t('hero.title')}</Text>
+            <Text style={styles.heroSubtitle}>{t('hero.subtitle')}</Text>
           </View>
           <Image
             source={require('../../../../assets/images/home/hero.png')}
@@ -154,7 +158,7 @@ export function HomeScreen() {
               key={a.key}
               testID={`quick-${a.key}`}
               accessibilityRole="button"
-              accessibilityLabel={a.label}
+              accessibilityLabel={t(`quick.${a.key}`)}
               onPress={() => a.href && router.push(a.href)}
               style={styles.tile}
             >
@@ -162,7 +166,7 @@ export function HomeScreen() {
                 <Image source={a.image} resizeMode="contain" style={styles.iconImage} />
               </View>
               <Text style={styles.tileLabel} numberOfLines={1}>
-                {a.label}
+                {t(`quick.${a.key}`)}
               </Text>
             </Pressable>
           ))}
@@ -170,12 +174,12 @@ export function HomeScreen() {
 
         <FeatureCard
           testID="school-notices"
-          title="School Notices"
+          title={t('cards.notices')}
           image={require('../../../../assets/images/home/notices.png')}
           onPress={() => router.push('/notices')}
           wide
         />
-        <FeatureCard testID="events" title="Events" wide />
+        <FeatureCard testID="events" title={t('cards.events')} wide />
       </ScrollView>
     </SafeAreaView>
   );

@@ -1,15 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { ChevronLeft } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, Card, Badge, StateView, useTheme, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { fonts } from '@/theme/fonts';
 import type { NoticeDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { useFormat } from '@/i18n';
+
+const DATE_TIME = { dateStyle: 'medium', timeStyle: 'short' } as const;
 
 export function NoticeDetailScreen() {
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
+  const { t } = useTranslation('notices');
+  const f = useFormat();
   const params = useLocalSearchParams<{ id: string }>();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/notices'));
 
@@ -26,19 +32,19 @@ export function NoticeDetailScreen() {
 
   if (loading) {
     return (
-      <Screen header={<NoticeBar title="School Notice" onBack={back} />}>
-        <StateView state="loading" title="Loading notice..." />
+      <Screen header={<NoticeBar title={t('detail.title')} onBack={back} />}>
+        <StateView state="loading" title={t('detail.loading')} />
       </Screen>
     );
   }
 
   if (!notice) {
     return (
-      <Screen header={<NoticeBar title="School Notice" onBack={back} />}>
+      <Screen header={<NoticeBar title={t('detail.title')} onBack={back} />}>
         <StateView
           state="error"
-          title="Notice not found"
-          actionLabel="Go Back"
+          title={t('detail.notFound')}
+          actionLabel={t('detail.goBack')}
           onAction={() => router.back()}
         />
       </Screen>
@@ -47,14 +53,14 @@ export function NoticeDetailScreen() {
 
   return (
     <Screen
-      header={<NoticeBar title="Notice Details" onBack={back} />}
+      header={<NoticeBar title={t('detail.details')} onBack={back} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
     >
       <Card variant="elevated" style={styles.card}>
         <View style={styles.cardTop}>
           <Badge label={notice.category.toUpperCase()} variant="info" size="sm" />
-          {notice.isImportant ? <Badge label="IMPORTANT" variant="error" size="sm" /> : null}
+          {notice.isImportant ? <Badge label={t('important')} variant="error" size="sm" /> : null}
         </View>
 
         <Text
@@ -99,13 +105,13 @@ export function NoticeDetailScreen() {
               marginBottom: 4,
             }}
           >
-            Published By:{' '}
+            {t('detail.publishedBy')}{' '}
             <Text style={{ color: colors.text, fontWeight: '600' }}>{notice.authorName}</Text>
           </Text>
           <Text style={{ color: colors.textSecondary, fontSize: typography.fontSizes.xs }}>
-            Date:{' '}
+            {t('detail.date')}{' '}
             <Text style={{ color: colors.text, fontWeight: '600' }}>
-              {new Date(notice.publishedAt).toLocaleString()}
+              {f.date(notice.publishedAt, DATE_TIME)}
             </Text>
           </Text>
         </View>
@@ -128,12 +134,13 @@ const styles = StyleSheet.create({
 
 /** Same top bar as the Notices list: boxed back button and the title. */
 function NoticeBar({ title, onBack }: { title: string; onBack: () => void }) {
+  const { t } = useTranslation('common');
   return (
     <View style={bar.bar}>
       <Pressable
         testID="notice-back"
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('actions.goBack')}
         onPress={onBack}
         style={bar.button}
       >

@@ -1,0 +1,107 @@
+{
+  "title": "Profile",
+  "photo": "Profile photo",
+  "logout": "Log Out",
+  "logoutA11y": "Log out",
+  "notRecorded": "Not recorded",
+  "summary": {
+    "class": "Class : {{className}} {{section}}",
+    "roll": "Roll: {{roll}}"
+  },
+  "gender": {
+    "Male": "Male",
+    "Female": "Female",
+    "Other": "Other"
+  },
+  "fields": {
+    "fullName": "Full name",
+    "admissionNumber": "Admission number",
+    "dateOfBirth": "Date of birth",
+    "gender": "Gender",
+    "heightCm": "Height (cm)",
+    "weightKg": "Weight (kg)",
+    "hobbies": "Hobbies",
+    "fatherName": "Father name",
+    "fatherPhone": "Father phone no.",
+    "motherName": "Mother name",
+    "motherPhone": "Mother phone no.",
+    "studentMobile": "Student mobile",
+    "email": "Email",
+    "address": "Address",
+    "school": "School",
+    "academicYear": "Academic year",
+    "class": "Class",
+    "section": "Section",
+    "rollNumber": "Roll number",
+    "emergencyName": "Emergency contact name",
+    "emergencyMobile": "Emergency contact mobile",
+    "bloodGroup": "Blood group"
+  },
+  "sections": {
+    "personal": {
+      "title": "Personal Information",
+      "note": "Name, date of birth and gender are set by your school."
+    },
+    "parent": {
+      "title": "Parent & Guardian Information",
+      "note": "Registered with your school. Contact the school office to change these."
+    },
+    "contact": {
+      "title": "Contact & Address",
+      "note": "Optional. Student mobile can be the same as your parent's number."
+    },
+    "academic": {
+      "title": "Academic Information",
+      "note": "Derived from your active enrollment. Read only."
+    },
+    "safety": {
+      "title": "Safety",
+      "note": "Used by your school in an emergency."
+    }
+  },
+  "sectionNotFound": "Section not found.",
+  "saveChanges": "Save changes",
+  "saved": "Saved",
+  "optional": "Optional",
+  "pg": {
+    "note": "Add at least one mobile number (father, mother or guardian). Names are optional.",
+    "parentName": "Father's name",
+    "parentMobile": "Father's mobile number",
+    "motherName": "Mother's name",
+    "motherMobile": "Mother's mobile number",
+    "guardianName": "Guardian's name",
+    "guardianMobile": "Guardian's mobile number",
+    "enterName": "Enter name",
+    "mobilePlaceholder": "10-digit mobile number"
+  },
+  "date": {
+    "notSet": "not set",
+    "select": "Select date",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "prevYear": "Previous year",
+    "nextYear": "Next year",
+    "cancel": "Cancel"
+  },
+  "complete": {
+    "title": "Complete your profile",
+    "progress": "Profile {{percent}}% complete",
+    "progressA11y": "Profile {{percent}} percent complete",
+    "required": "Required",
+    "mandatory": "* Mandatory for school records",
+    "parentName": "Father's name",
+    "parentNamePlaceholder": "Enter father's name",
+    "parentMobile": "Father's mobile number",
+    "locked": "School details (locked)",
+    "verified": "Verified by School",
+    "lockedA11y": "School details, verified by school, read only. Class {{className}}, Section {{section}}, Roll {{roll}}. {{school}}. Academic year {{year}}.",
+    "classLine": "Class {{className}}, Section {{section}}, Roll {{roll}}",
+    "yearLine": "• Academic Year {{year}}",
+    "optionalTitle": "Optional (you can skip)",
+    "canFillLater": "Can fill later",
+    "height": "Height",
+    "heightPlaceholder": "Optional (e.g. 145 cm)",
+    "save": "Save and continue"
+  },
+  "studentMobilePlaceholder": "Can be same as parent's number"
+}

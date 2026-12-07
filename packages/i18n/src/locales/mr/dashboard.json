@@ -1,0 +1,32 @@
+{
+  "classLabel": "इयत्ता {{className}}-{{section}}",
+  "chooseChild": "मूल निवडा",
+  "greetingLine": "{{greeting}}, {{name}}!",
+  "greeting": {
+    "morning": "सुप्रभात",
+    "afternoon": "नमस्कार",
+    "evening": "शुभ संध्या"
+  },
+  "notifications": "सूचना",
+  "notificationsUnread_one": "सूचना, {{count}} न वाचलेली",
+  "notificationsUnread_other": "सूचना, {{count}} न वाचलेल्या",
+  "hero": {
+    "title": "शिकायला तयार? ⭐",
+    "subtitle": "तुमच्या वैयक्तिक डॅशबोर्डवर असाइनमेंट आणि आगामी कार्यक्रम."
+  },
+  "quick": {
+    "timetable": "वेळापत्रक",
+    "homework": "गृहपाठ",
+    "attendance": "उपस्थिती",
+    "assignments": "असाइनमेंट",
+    "sports": "खेळ",
+    "syllabus": "अभ्यासक्रम",
+    "puzzle": "कोडे",
+    "exam": "परीक्षा"
+  },
+  "cards": {
+    "notices": "शाळेच्या सूचना",
+    "career": "करिअर मार्गदर्शन",
+    "events": "कार्यक्रम"
+  }
+}

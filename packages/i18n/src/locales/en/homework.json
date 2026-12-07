@@ -1,0 +1,36 @@
+{
+  "title": "Home Work",
+  "view": {
+    "all": "All",
+    "subject": "Subject"
+  },
+  "status": {
+    "completed": "Complete",
+    "pending": "Incomplete"
+  },
+  "rowA11y": "{{title}}, {{subject}}, {{status}}",
+  "loading": "Loading homework...",
+  "empty": "No homework",
+  "emptyBody": "You're all caught up.",
+  "backToSubjects": "Back to subjects",
+  "emptySubject": "There is no {{subject}} homework right now.",
+  "detail": {
+    "title": "Homework",
+    "loading": "Loading assignment...",
+    "notFound": "Assignment not found",
+    "goBack": "Go Back",
+    "completed": "Completed",
+    "pending": "Pending",
+    "assignedBy": "Assigned by -",
+    "assignedDate": "Assigned Date:",
+    "due": "Submission Due:",
+    "done": "Done",
+    "doneChecked": "Done ✓"
+  },
+  "pages": {
+    "itemA11y": "{{title}}, page {{page}} of {{pages}}",
+    "position": "Page {{page}} of {{pages}}"
+  },
+  "incompleteA11y_one": "{{count}} incomplete",
+  "incompleteA11y_other": "{{count}} incomplete"
+}

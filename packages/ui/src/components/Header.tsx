@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet } from '../theme/responsive.js';
 import { Text } from './Text.js';
 import { useTheme } from '../theme/theme.context.js';
@@ -21,6 +22,7 @@ export function Header({
   rightAction,
   testID,
 }: HeaderProps) {
+  const { t } = useTranslation();
   const { colors, spacing, typography } = useTheme();
 
   return (
@@ -45,7 +47,7 @@ export function Header({
             style={[styles.backButton, { marginRight: spacing.sm }]}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('actions.goBack')}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
             <Text style={[styles.backText, { color: colors.primary }]}>←</Text>

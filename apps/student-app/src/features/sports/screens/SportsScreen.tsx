@@ -9,6 +9,7 @@ import {
   MapPin,
 } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SPORT_CATEGORIES, SPORTS_EVENTS } from '@/mock/sports';
@@ -41,6 +42,8 @@ function SportIcon({
  */
 export function SportsScreen() {
   const router = useRouter();
+  const { t } = useTranslation('sports');
+  const { t: tc } = useTranslation('common');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
   return (
@@ -50,7 +53,7 @@ export function SportsScreen() {
         <Pressable
           testID="sports-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tc('actions.goBack')}
           hitSlop={12}
           onPress={back}
           style={styles.topSide}
@@ -58,25 +61,29 @@ export function SportsScreen() {
           <ArrowLeft size={scaled(26)} color="#111827" />
         </Pressable>
         <Text accessibilityRole="header" style={styles.topTitle}>
-          Sports
+          {t('title')}
         </Text>
         <View style={[styles.topSide, styles.topRight]}>
-          <Image source={sportsImages.avatar} accessibilityLabel="Profile" style={styles.avatar} />
+          <Image
+            source={sportsImages.avatar}
+            accessibilityLabel={tc('tabs.profile')}
+            style={styles.avatar}
+          />
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.banner}>
           <View style={styles.bannerText}>
-            <Text style={styles.bannerTitle}>Join the{'\n'}School Sports Team</Text>
-            <Text style={styles.bannerSub}>Discover your talent, build your confidence!</Text>
+            <Text style={styles.bannerTitle}>{t('banner.title')}</Text>
+            <Text style={styles.bannerSub}>{t('banner.subtitle')}</Text>
             <Pressable
               testID="sports-view-details"
               accessibilityRole="button"
-              accessibilityLabel="View details"
+              accessibilityLabel={t('banner.detailsA11y')}
               style={styles.bannerButton}
             >
-              <Text style={styles.bannerButtonText}>View Details</Text>
+              <Text style={styles.bannerButtonText}>{t('banner.details')}</Text>
               <ArrowRight size={scaled(16)} color="#FFFFFF" />
             </Pressable>
           </View>
@@ -89,9 +96,9 @@ export function SportsScreen() {
         </View>
 
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>Sports Categories</Text>
+          <Text style={styles.sectionTitle}>{t('categoriesTitle')}</Text>
           <Pressable testID="sports-see-all" accessibilityRole="link" style={styles.link}>
-            <Text style={styles.linkText}>See All</Text>
+            <Text style={styles.linkText}>{t('seeAll')}</Text>
             <ChevronRight size={scaled(16)} color={BLUE} />
           </Pressable>
         </View>
@@ -101,14 +108,14 @@ export function SportsScreen() {
               key={c.key}
               testID={`sport-${c.key}`}
               accessibilityRole="button"
-              accessibilityLabel={c.label}
+              accessibilityLabel={t(`categories.${c.key}`)}
               style={styles.cat}
             >
               <View style={[styles.catTile, { backgroundColor: c.tint }]}>
                 <SportIcon name={c.key} size={c.size} />
               </View>
               <Text style={styles.catLabel} numberOfLines={1}>
-                {c.label}
+                {t(`categories.${c.key}`)}
               </Text>
             </Pressable>
           ))}
@@ -118,10 +125,10 @@ export function SportsScreen() {
           <View style={styles.sectionRow}>
             <View style={styles.eventsTitleRow}>
               <CalendarDays size={scaled(22)} color={BLUE} />
-              <Text style={styles.eventsTitle}>Upcoming Sports Events</Text>
+              <Text style={styles.eventsTitle}>{t('eventsTitle')}</Text>
             </View>
             <Pressable testID="sports-view-all" accessibilityRole="link" style={styles.link}>
-              <Text style={styles.linkText}>View All</Text>
+              <Text style={styles.linkText}>{t('viewAll')}</Text>
               <ChevronRight size={scaled(16)} color={BLUE} />
             </Pressable>
           </View>

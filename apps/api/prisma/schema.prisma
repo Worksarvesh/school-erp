@@ -175,16 +175,18 @@ model School {
 /// username: school-issued login (staff, students), stored lower case, e.g. sch0001ts0001
 /// (school code + role code s/a/vp/ts/nts + 4-digit number). Shown in capitals by the apps.
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  fullName        String     @map("full_name")
-  username        String?    @unique
-  phone           String?    @unique
-  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz
-  email           String?    @unique
-  status          UserStatus @default(active)
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  id                String     @id @default(uuid(7)) @db.Uuid
+  fullName          String     @map("full_name")
+  username          String?    @unique
+  phone             String?    @unique
+  phoneVerifiedAt   DateTime?  @map("phone_verified_at") @db.Timestamptz
+  email             String?    @unique
+  status            UserStatus @default(active)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz
+  /// UI language of the apps: 'en' | 'hi' | 'mr' (CHECK in the migration).
+  preferredLanguage String     @default("en") @map("preferred_language") @db.VarChar(2)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   memberships   SchoolMembership[]
   credential    Credential?
@@ -418,6 +420,63 @@ model SchoolDirectory {
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([nameNorm(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("school_directory")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Curriculum catalogue (Maharashtra State Board textbooks, eBalbharati). Global read-only reference
+// data like school_directory: no school_id, loaded out of band with \copy as the owner role, app role
+// SELECT only. Source: C:\data\syllabus\clean\textbooks.csv and chapters.csv.
+// -------------------------------------------------------------------------------------------------
+
+/// One eBalbharati textbook (one PDF). book_id is eBalbharati's own id.
+model CurriculumTextbook {
+  bookId              String   @id @map("book_id")
+  boardCode           String   @map("board_code") // MSBSHSE
+  academicYear        String   @map("academic_year") // 2026-27
+  curriculumFramework String   @map("curriculum_framework")
+  stage               String // Foundational | Preparatory | Middle | Secondary
+  grade               Int      @db.SmallInt // 1..12
+  /// General (1-10); Common, Science, Commerce, Arts (11-12). Empty = not known yet.
+  streams             String[]
+  medium              String // English, Marathi, Hindi, Urdu, Gujarati, Kannada, Sindhi, Telugu, Tamil, Bengali
+  subjectCode         String?  @map("subject_code") // board code, e.g. "54"; classes 9-12 only
+  subjectName         String   @map("subject_name") // standard English name
+  subjectNameOriginal String   @map("subject_name_original")
+  subjectCategory     String   @map("subject_category")
+  title               String
+  theoryMarks         Int?     @map("theory_marks") @db.SmallInt
+  marksWithOptions    Int?     @map("marks_with_options") @db.SmallInt
+  hasPractical        Boolean? @map("has_practical")
+  learningOutcomes    String?  @map("learning_outcomes")
+  sourceUrl           String   @map("source_url")
+  hasChapters         Boolean  @map("has_chapters")
+
+  chapters CurriculumChapter[]
+
+  @@index([boardCode, academicYear, grade, medium])
+  @@index([subjectName])
+  @@map("curriculum_textbooks")
+}
+
+/// One chapter, lesson or poem of a textbook, in table-of-contents order.
+/// id is a deterministic UUIDv5 of "book_id:sort_order" (made by clean_syllabus.py), so a re-load keeps ids.
+/// Rows with needs_review = true have unreadable or doubtful titles: the API must not show them.
+model CurriculumChapter {
+  id           String  @id @db.Uuid
+  bookId       String  @map("book_id")
+  sortOrder    Int     @map("sort_order") @db.SmallInt
+  section      String? // Part_or_Section, e.g. "History of Medieval India", "भाग - 1"
+  chapterNo    String? @map("chapter_no") // as printed: "1", "2.4"
+  title        String
+  subtopics    String?
+  needsReview  Boolean @default(false) @map("needs_review")
+  reviewReason String? @map("review_reason") // garbled_text | book_has_garbled_text | merged_text | too_long
+
+  textbook CurriculumTextbook @relation(fields: [bookId], references: [bookId], onDelete: Cascade)
+
+  @@unique([bookId, sortOrder])
+  @@index([bookId], where: raw("needs_review = false"))
+  @@map("curriculum_chapters")
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -875,8 +934,9 @@ enum TeacherAssignmentType {
 /// module. Never overwritten (trigger): a change closes the open row (valid_to) and inserts a new
 /// one. New rows come from a teacher addition or an approved teacher_assignment_change request.
 /// The academic year is the section's. CHECK (type = 'class_teacher') = (subject_id IS NULL).
-/// Partial uniques (SQL): one open class teacher per section and per teacher; one open subject
-/// teacher per (section, subject).
+/// Partial uniques (declared below): one open class teacher per section and per teacher; one open
+/// subject teacher per (section, subject). Unique among open rows only: never use them as
+/// findUnique / upsert keys (closed rows share the same values).
 model TeacherAssignment {
   id                String                @id @default(uuid(7)) @db.Uuid
   schoolId          String                @map("school_id") @db.Uuid
@@ -899,6 +959,9 @@ model TeacherAssignment {
   subject         Subject?         @relation(fields: [schoolId, subjectId], references: [schoolId, id])
   approvalRequest ApprovalRequest? @relation(fields: [schoolId, approvalRequestId], references: [schoolId, id])
 
+  @@unique([schoolId, sectionId], map: "teacher_assignments_one_class_teacher_per_section", where: raw("type = 'class_teacher' AND valid_to IS NULL"))
+  @@unique([schoolId, staffId], map: "teacher_assignments_one_class_per_teacher", where: raw("type = 'class_teacher' AND valid_to IS NULL"))
+  @@unique([schoolId, sectionId, subjectId], map: "teacher_assignments_one_subject_teacher", where: raw("type = 'subject_teacher' AND valid_to IS NULL"))
   @@index([schoolId, staffId, validTo])
   @@index([schoolId, sectionId, validTo])
   @@map("teacher_assignments")
@@ -909,7 +972,8 @@ model TeacherAssignment {
 /// the member's roles grant the key OR an open grant exists, read on every request, so a revoke
 /// stops access at once. Granted and revoked with permissions.grant, audited. A trigger refuses
 /// keys that are not grantable and users without an active staff record. Never deleted: revoked.
-/// Partial unique (SQL): one open grant per (school, user, permission).
+/// Partial unique (declared below): one open grant per (school, user, permission). Unique among
+/// open rows only: never use it as a findUnique / upsert key (revoked rows share the same values).
 model UserPermissionGrant {
   id           String    @id @default(uuid(7)) @db.Uuid
   schoolId     String    @map("school_id") @db.Uuid
@@ -926,6 +990,7 @@ model UserPermissionGrant {
   user       User       @relation(fields: [userId], references: [id])
   permission Permission @relation(fields: [permissionId], references: [id])
 
+  @@unique([schoolId, userId, permissionId], map: "user_permission_grants_one_open", where: raw("revoked_at IS NULL"))
   @@index([schoolId, userId, revokedAt])
   @@map("user_permission_grants")
 }

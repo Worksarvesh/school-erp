@@ -1,0 +1,69 @@
+{
+  "actions": {
+    "save": "सेव करें",
+    "cancel": "रद्द करें",
+    "close": "बंद करें",
+    "back": "वापस",
+    "continue": "आगे बढ़ें",
+    "retry": "फिर से कोशिश करें",
+    "done": "हो गया",
+    "goBack": "वापस जाएँ",
+    "show": "दिखाएँ",
+    "hide": "छिपाएँ",
+    "showPassword": "पासवर्ड दिखाएँ",
+    "hidePassword": "पासवर्ड छिपाएँ"
+  },
+  "language": {
+    "title": "भाषा",
+    "choose": "भाषा चुनें"
+  },
+  "app": {
+    "starting": "स्कूल पोर्टल शुरू हो रहा है...",
+    "name": "स्कूल पोर्टल"
+  },
+  "status": {
+    "pleaseWait": "कृपया रुकें...",
+    "loading": "लोड हो रहा है...",
+    "today": "आज"
+  },
+  "tabs": {
+    "home": "होम",
+    "academic": "पढ़ाई",
+    "community": "कम्युनिटी",
+    "fees": "फ़ीस",
+    "profile": "प्रोफ़ाइल"
+  },
+  "state": {
+    "errorTitle": "कुछ गड़बड़ हो गई",
+    "emptyTitle": "कोई जानकारी नहीं है",
+    "successTitle": "काम पूरा हो गया",
+    "errorBody": "जानकारी लाते समय गड़बड़ हुई। कृपया फिर से कोशिश करें।",
+    "emptyBody": "अभी दिखाने के लिए कुछ नहीं है।"
+  },
+  "select": {
+    "placeholder": "चुनें",
+    "opensList": "विकल्पों की सूची खोलता है",
+    "closeList": "सूची बंद करें",
+    "clear": "चुनाव हटाएँ"
+  },
+  "comingSoon": {
+    "title": "जल्द आ रहा है",
+    "thisFeature": "यह सुविधा",
+    "body": "{{name}} अगले अपडेट में उपलब्ध होगा।"
+  },
+  "date": {
+    "long": "{{weekday}}, {{day}} {{month}}"
+  },
+  "subjects": {
+    "mathematics": "गणित",
+    "science": "विज्ञान",
+    "english": "अंग्रेज़ी",
+    "socialScience": "सामाजिक विज्ञान",
+    "computer": "कंप्यूटर",
+    "generalKnowledge": "सामान्य ज्ञान"
+  },
+  "search": {
+    "open": "खोजें",
+    "close": "खोज बंद करें"
+  }
+}

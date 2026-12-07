@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ChevronLeft, CornerUpLeft, Download, Search, Users, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COMMUNITY_CHATS, COMMUNITY_THREADS, type ThreadMessage } from '@/mock/community';
@@ -21,6 +22,8 @@ const SOFT = '#EDE9FD';
  */
 export function CommunityChatScreen() {
   const router = useRouter();
+  const { t } = useTranslation('community');
+  const { t: tc } = useTranslation('common');
   const { id } = useLocalSearchParams<{ id?: string }>();
   const thread = id ? COMMUNITY_THREADS[id] : undefined;
   const chat = COMMUNITY_CHATS.find((c) => c.id === id);
@@ -45,7 +48,7 @@ export function CommunityChatScreen() {
         <Pressable
           testID="chat-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={tc('actions.goBack')}
           onPress={back}
           style={styles.round}
         >
@@ -59,7 +62,7 @@ export function CommunityChatScreen() {
         ) : null}
         <View style={styles.headText}>
           <Text accessibilityRole="header" style={styles.headTitle} numberOfLines={1}>
-            {thread?.title ?? chat?.title ?? 'Community'}
+            {thread?.title ?? chat?.title ?? t('title')}
           </Text>
           <Text style={styles.headSub} numberOfLines={1}>
             {thread?.subtitle ?? chat?.preview ?? ''}
@@ -68,7 +71,7 @@ export function CommunityChatScreen() {
         <Pressable
           testID="chat-search-toggle"
           accessibilityRole="button"
-          accessibilityLabel={searching ? 'Close search' : 'Search messages'}
+          accessibilityLabel={searching ? tc('search.close') : t('searchMessages')}
           onPress={toggleSearch}
           style={styles.round}
         >
@@ -84,7 +87,7 @@ export function CommunityChatScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search in this chat..."
+            placeholder={t('searchChat')}
             placeholderTextColor="#6B7280"
             style={[styles.searchInput, NO_OUTLINE]}
           />
@@ -95,7 +98,7 @@ export function CommunityChatScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.members}>
             <Users size={scaled(20)} color={NAME} fill={NAME} />
-            <Text style={styles.membersText}>{thread.members} Members</Text>
+            <Text style={styles.membersText}>{t('members', { n: thread.members })}</Text>
           </View>
           <View style={styles.dateChip}>
             <Text style={styles.dateText}>{thread.dateLabel}</Text>
@@ -103,16 +106,17 @@ export function CommunityChatScreen() {
           {messages.map((m) => (
             <Message key={m.id} message={m} />
           ))}
-          {messages.length === 0 ? <Text style={styles.empty}>No messages found.</Text> : null}
+          {messages.length === 0 ? <Text style={styles.empty}>{t('noMessagesFound')}</Text> : null}
         </ScrollView>
       ) : (
-        <Text style={styles.empty}>No messages yet.</Text>
+        <Text style={styles.empty}>{t('noMessages')}</Text>
       )}
     </SafeAreaView>
   );
 }
 
 function Message({ message: m }: { message: ThreadMessage }) {
+  const { t } = useTranslation('community');
   const [liked, setLiked] = useState(false);
   return (
     <View style={styles.row} testID={`message-${m.id}`}>
@@ -137,7 +141,7 @@ function Message({ message: m }: { message: ThreadMessage }) {
             <Pressable
               testID={`attachment-${m.id}`}
               accessibilityRole="button"
-              accessibilityLabel={`Download ${m.attachment.name}`}
+              accessibilityLabel={t('downloadA11y', { name: m.attachment.name })}
               onPress={() => void Linking.openURL(m.attachment?.url ?? '').catch(() => undefined)}
               style={styles.file}
             >
@@ -158,7 +162,7 @@ function Message({ message: m }: { message: ThreadMessage }) {
           <Pressable
             testID={`like-${m.id}`}
             accessibilityRole="button"
-            accessibilityLabel={liked ? 'Remove like' : 'Like'}
+            accessibilityLabel={liked ? t('unlike') : t('like')}
             accessibilityState={{ selected: liked }}
             onPress={() => setLiked((v) => !v)}
             style={[styles.like, liked && styles.likeActive]}

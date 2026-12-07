@@ -1,0 +1,42 @@
+{
+  "title": "अभ्यासक्रम",
+  "searchSubjects": "विषय किंवा शिक्षक शोधा",
+  "searchChapters": "धडे शोधा",
+  "searchTopics": "घटक शोधा",
+  "banner": {
+    "learn": "शिका",
+    "grow": "वाढा",
+    "achieve": "यश मिळवा 💜"
+  },
+  "subjects": "विषय",
+  "subjectCount": "{{n}} विषय",
+  "noSubjects": "विषय सापडले नाहीत",
+  "noChapters": "धडे सापडले नाहीत",
+  "noTopics": "घटक सापडले नाहीत",
+  "tryAnother": "दुसरे काही शोधून पाहा.",
+  "subjectA11y": "{{name}}, {{total}} पैकी {{done}} धडे, {{percent}} टक्के",
+  "teacher": "शिक्षक: {{name}}",
+  "chapters": "{{done}} / {{total}} धडे",
+  "topicCount": "{{n}} घटक",
+  "topicsCompleted": "{{done}} / {{total}} घटक पूर्ण",
+  "status": {
+    "completed": "पूर्ण",
+    "in_progress": "सुरू आहे",
+    "upcoming": "आगामी"
+  },
+  "topicNote": {
+    "completed": "पूर्ण",
+    "in_progress": "सध्या शिकवले जात आहे",
+    "upcoming": "पुढे येणार"
+  },
+  "subjectNotFound": "विषय सापडला नाही",
+  "chapterNotFound": "धडा सापडला नाही",
+  "chapter": "धडा",
+  "locked": "लॉक",
+  "keepGoing": "असेच पुढे चला!",
+  "doingGreat": "तुम्ही छान करत आहात! 💜",
+  "keepGoingA11y": "असेच पुढे चला! तुम्ही छान करत आहात!",
+  "studyTips": "अभ्यासाच्या टिप्स",
+  "completedTopics": "पूर्ण घटक",
+  "remainingTopics": "उरलेले घटक"
+}

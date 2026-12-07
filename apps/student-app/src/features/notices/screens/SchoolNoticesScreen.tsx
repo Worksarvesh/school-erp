@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Bell, BellRing, CheckSquare, ChevronLeft, Megaphone } from 'lucide-react-native';
@@ -7,19 +8,15 @@ import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NoticeDto } from '@school-erp/api-client';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 
 const ACCENT = '#4B18AA';
 const RED = '#E11D2E';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MONTH = { day: 'numeric', month: 'short' } as const;
 
-type Tab = 'new' | 'read';
-
-/** "17 Nov" with fixed English month names (no locale dependence). */
-function formatDay(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ''}`;
-}
+const TAB_KEYS = ['new', 'read'] as const;
+type Tab = (typeof TAB_KEYS)[number];
 
 const titleCase = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s);
 
@@ -30,6 +27,8 @@ const titleCase = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toL
  */
 export function SchoolNoticesScreen() {
   const router = useRouter();
+  const { t } = useTranslation(['notices', 'common']);
+  const f = useFormat();
   const [notices, setNotices] = useState<NoticeDto[]>([]);
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
@@ -61,7 +60,7 @@ export function SchoolNoticesScreen() {
         <Pressable
           testID="notices-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={back}
           style={styles.headerButton}
         >
@@ -69,11 +68,13 @@ export function SchoolNoticesScreen() {
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
-            School Notices
+            {t('title')}
           </Text>
-          <Text style={styles.sub}>{unread.length ? `${unread.length} new` : 'All caught up'}</Text>
+          <Text style={styles.sub}>
+            {unread.length ? t('newCount', { count: unread.length }) : t('caughtUp')}
+          </Text>
         </View>
-        <View style={styles.headerButton} accessibilityLabel="Notices">
+        <View style={styles.headerButton} accessibilityLabel={t('bellA11y')}>
           <Bell size={scaled(20)} color="#111827" />
           {unread.length > 0 ? <View style={styles.bellDot} /> : null}
         </View>
@@ -81,23 +82,18 @@ export function SchoolNoticesScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? (
-          <StateView state="loading" title="Loading notices..." />
+          <StateView state="loading" title={t('loading')} />
         ) : notices.length === 0 ? (
-          <StateView
-            state="empty"
-            title="No notices"
-            description="There are no active notices at this time."
-          />
+          <StateView state="empty" title={t('empty')} description={t('emptyBody')} />
         ) : (
           <>
             <View style={styles.tabs} accessibilityRole="tablist">
-              {(
-                [
-                  ['new', `New (${unread.length})`],
-                  ['read', `Read (${read.length})`],
-                ] as const
-              ).map(([key, label]) => {
+              {TAB_KEYS.map((key) => {
                 const active = tab === key;
+                const label =
+                  key === 'new'
+                    ? t('tabNew', { count: unread.length })
+                    : t('tabRead', { count: read.length });
                 return (
                   <Pressable
                     key={key}
@@ -115,9 +111,7 @@ export function SchoolNoticesScreen() {
 
             {shown.length === 0 ? (
               <View style={styles.card}>
-                <Text style={styles.empty}>
-                  {tab === 'new' ? 'No new notices.' : 'Nothing read yet.'}
-                </Text>
+                <Text style={styles.empty}>{tab === 'new' ? t('noNew') : t('noRead')}</Text>
               </View>
             ) : (
               <View style={styles.card}>
@@ -129,7 +123,13 @@ export function SchoolNoticesScreen() {
                       key={n.id}
                       testID={`notice-${n.id}`}
                       accessibilityRole="button"
-                      accessibilityLabel={`${n.title}${n.isImportant ? ', important' : ''}${isNew ? ', new' : ''}`}
+                      accessibilityLabel={[
+                        n.title,
+                        n.isImportant ? t('important') : '',
+                        isNew ? t('newLabel') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                       onPress={() => open(n.id)}
                       style={[styles.row, i < shown.length - 1 && styles.rowDivider]}
                     >
@@ -141,10 +141,12 @@ export function SchoolNoticesScreen() {
                           {n.title}
                         </Text>
                         <Text style={styles.rowMeta}>
-                          {titleCase(n.category)} · {formatDay(n.publishedAt)}
+                          {titleCase(n.category)} · {f.date(n.publishedAt, DAY_MONTH)}
                         </Text>
                       </View>
-                      {isNew ? <View style={styles.dot} accessibilityLabel="New" /> : null}
+                      {isNew ? (
+                        <View style={styles.dot} accessibilityLabel={t('newLabel')} />
+                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -159,7 +161,7 @@ export function SchoolNoticesScreen() {
                 style={styles.markAll}
               >
                 <CheckSquare size={scaled(18)} color="#111827" />
-                <Text style={styles.markAllText}>Mark all as read</Text>
+                <Text style={styles.markAllText}>{t('markAll')}</Text>
               </Pressable>
             ) : null}
           </>

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HelpDeskIllustration } from '@/components';
@@ -13,14 +14,12 @@ import { AUTH } from '../components/AuthKit';
  * (reason=no-account). Always white, whatever the device theme (approved design).
  */
 export function ContactAdminScreen() {
+  const { t } = useTranslation('auth');
   const router = useRouter();
   const { reason } = useLocalSearchParams<{ reason?: string }>();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login'));
 
-  const body =
-    reason === 'no-account'
-      ? 'We could not find a parent account for this mobile number. Please contact your school office to register or update your number.'
-      : 'For student safety and privacy, password resets for student and parent accounts are handled directly by your school administration desk.';
+  const body = reason === 'no-account' ? t('contact.noAccountBody') : t('contact.resetBody');
 
   return (
     <SafeAreaView style={styles.root}>
@@ -34,18 +33,18 @@ export function ContactAdminScreen() {
           <HelpDeskIllustration />
         </View>
         <Text accessibilityRole="header" style={styles.title}>
-          Contact Your School Admin
+          {t('contact.title')}
         </Text>
         <Text style={styles.body}>{body}</Text>
         <Pressable
           testID="back-to-login"
           accessibilityRole="button"
-          accessibilityLabel="Back to Login"
+          accessibilityLabel={t('contact.backToLogin')}
           onPress={back}
           style={styles.button}
         >
           <ArrowLeft size={scaled(20)} color="#FFFFFF" />
-          <Text style={styles.buttonLabel}>Back to Login</Text>
+          <Text style={styles.buttonLabel}>{t('contact.backToLogin')}</Text>
         </Pressable>
       </View>
     </SafeAreaView>

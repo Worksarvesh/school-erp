@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './password.service.js';
 
 export class LoginDto {
@@ -61,4 +61,12 @@ export class ChangePasswordDto {
   @IsString()
   @Length(PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH)
   newPassword!: string;
+}
+
+/** UI languages of the apps; the database CHECK on users.preferred_language allows the same. */
+export const PREFERRED_LANGUAGES = ['en', 'hi', 'mr'] as const;
+
+export class UpdatePreferencesDto {
+  @IsIn(PREFERRED_LANGUAGES)
+  preferredLanguage!: (typeof PREFERRED_LANGUAGES)[number];
 }

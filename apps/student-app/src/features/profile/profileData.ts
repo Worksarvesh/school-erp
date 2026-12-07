@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { mockStudentRecord } from '../../core/mocks/fixtures';
 import type { OptionalProfile } from '@/state/session';
 import { MOCK_MOTHER_MOBILE, mockStudent } from '@/mock/student';
@@ -34,80 +35,87 @@ export interface SectionDef {
 }
 
 const record = mockStudentRecord;
-const dash = (v: string | null | undefined) => (v && v.trim() !== '' ? v : 'Not recorded');
 
 /** Values for the Profile header card, with anything saved on the device taking priority. */
-export function profileSummary(saved: OptionalProfile) {
+export function profileSummary(saved: OptionalProfile, t: TFunction<'profile'>) {
   return {
     fullName: mockStudent.fullName,
     academicYear: mockStudent.academicYear,
-    classLabel: `Class : ${mockStudent.className} ${mockStudent.section}`,
-    rollLabel: `Roll: ${mockStudent.rollNumber}`,
+    classLabel: t('summary.class', {
+      className: mockStudent.className,
+      section: mockStudent.section,
+    }),
+    rollLabel: t('summary.roll', { roll: mockStudent.rollNumber }),
     gender: saved.gender ?? mockStudent.gender,
   };
 }
 
 /** The five Profile sections, in menu order. School-controlled fields are read-only. */
-export function profileSections(saved: OptionalProfile): SectionDef[] {
+export function profileSections(
+  saved: OptionalProfile,
+  t: TFunction<'profile'>,
+  months: readonly string[],
+): SectionDef[] {
+  const dash = (v: string | null | undefined) => (v && v.trim() !== '' ? v : t('notRecorded'));
   const mobile = saved.parentMobile ?? mockStudent.parent.mobile;
   return [
     {
       id: 'personal',
-      title: 'Personal Information',
-      note: 'Name, date of birth and gender are set by your school.',
+      title: t('sections.personal.title'),
+      note: t('sections.personal.note'),
       fields: [
-        { label: 'Full name', value: record.fullName },
+        { label: t('fields.fullName'), value: record.fullName },
         {
-          label: 'Date of birth',
-          value: formatDisplayDate(saved.dateOfBirth ?? mockStudent.dateOfBirth),
+          label: t('fields.dateOfBirth'),
+          value: formatDisplayDate(saved.dateOfBirth ?? mockStudent.dateOfBirth, months),
         },
-        { label: 'Gender', value: saved.gender ?? mockStudent.gender },
-        { label: 'Height (cm)', edit: 'heightCm' },
-        { label: 'Weight (kg)', edit: 'weightKg' },
-        { label: 'Hobbies', edit: 'hobbies' },
+        { label: t('fields.gender'), value: t(`gender.${saved.gender ?? mockStudent.gender}`) },
+        { label: t('fields.heightCm'), edit: 'heightCm' },
+        { label: t('fields.weightKg'), edit: 'weightKg' },
+        { label: t('fields.hobbies'), edit: 'hobbies' },
       ],
     },
     {
       id: 'parent',
-      title: 'Parent & Guardian Information',
-      note: 'Registered with your school. Contact the school office to change these.',
+      title: t('sections.parent.title'),
+      note: t('sections.parent.note'),
       fields: [
-        { label: 'Father name', value: dash(saved.parentName ?? record.fatherName) },
-        { label: 'Father phone no.', value: mobile ? `+91 ${mobile}` : 'Not recorded' },
-        { label: 'Mother name', value: dash(record.motherName) },
-        { label: 'Mother phone no.', value: `+91 ${MOCK_MOTHER_MOBILE}` },
+        { label: t('fields.fatherName'), value: dash(saved.parentName ?? record.fatherName) },
+        { label: t('fields.fatherPhone'), value: mobile ? `+91 ${mobile}` : t('notRecorded') },
+        { label: t('fields.motherName'), value: dash(record.motherName) },
+        { label: t('fields.motherPhone'), value: `+91 ${MOCK_MOTHER_MOBILE}` },
       ],
     },
     {
       id: 'contact',
-      title: 'Contact & Address',
-      note: "Optional. Student mobile can be the same as your parent's number.",
+      title: t('sections.contact.title'),
+      note: t('sections.contact.note'),
       fields: [
-        { label: 'Student mobile', edit: 'studentMobile' },
-        { label: 'Email', edit: 'email' },
-        { label: 'Address', edit: 'address' },
+        { label: t('fields.studentMobile'), edit: 'studentMobile' },
+        { label: t('fields.email'), edit: 'email' },
+        { label: t('fields.address'), edit: 'address' },
       ],
     },
     {
       id: 'academic',
-      title: 'Academic Information',
-      note: 'Derived from your active enrollment. Read only.',
+      title: t('sections.academic.title'),
+      note: t('sections.academic.note'),
       fields: [
-        { label: 'School', value: mockStudent.schoolName },
-        { label: 'Academic year', value: mockStudent.academicYear },
-        { label: 'Class', value: mockStudent.className },
-        { label: 'Section', value: mockStudent.section },
-        { label: 'Roll number', value: String(mockStudent.rollNumber) },
+        { label: t('fields.school'), value: mockStudent.schoolName },
+        { label: t('fields.academicYear'), value: mockStudent.academicYear },
+        { label: t('fields.class'), value: mockStudent.className },
+        { label: t('fields.section'), value: mockStudent.section },
+        { label: t('fields.rollNumber'), value: String(mockStudent.rollNumber) },
       ],
     },
     {
       id: 'safety',
-      title: 'Safety',
-      note: 'Used by your school in an emergency.',
+      title: t('sections.safety.title'),
+      note: t('sections.safety.note'),
       fields: [
-        { label: 'Emergency contact name', edit: 'emergencyContactName' },
-        { label: 'Emergency contact mobile', edit: 'emergencyContactPhone' },
-        { label: 'Blood group', edit: 'bloodGroup' },
+        { label: t('fields.emergencyName'), edit: 'emergencyContactName' },
+        { label: t('fields.emergencyMobile'), edit: 'emergencyContactPhone' },
+        { label: t('fields.bloodGroup'), edit: 'bloodGroup' },
       ],
     },
   ];

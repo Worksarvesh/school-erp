@@ -14,34 +14,34 @@ export const studentLoginSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(1, 'Enter your username')
+    .min(1, 'username.required')
     .superRefine((v, ctx) => {
       if (v === '') return;
       if (!USERNAME_PATTERN.test(v)) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Use small letters, numbers, _ or - only (4 to 30 characters)',
+          message: 'username.format',
         });
       }
     }),
   password: z
     .string()
-    .min(1, 'Enter your password')
+    .min(1, 'password.required')
     .superRefine((v, ctx) => {
       if (v === '') return;
       if (/\s/.test(v)) {
-        ctx.addIssue({ code: 'custom', message: 'Password cannot contain spaces' });
+        ctx.addIssue({ code: 'custom', message: 'password.noSpaces' });
       } else if (v.length < PASSWORD_MIN_LENGTH) {
         ctx.addIssue({
           code: 'custom',
-          message: `Password must be at least ${PASSWORD_MIN_LENGTH} characters`,
+          message: 'password.minLength',
         });
       } else if (!/\d/.test(v)) {
-        ctx.addIssue({ code: 'custom', message: 'Password must contain a number' });
+        ctx.addIssue({ code: 'custom', message: 'password.number' });
       } else if (!SPECIAL_CHARACTER.test(v)) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Password must contain a special character (e.g. @ # $ !)',
+          message: 'password.special',
         });
       }
     }),
@@ -56,24 +56,18 @@ export const parentLoginSchema = z.object({
   mobile: z
     .string()
     .transform(normalizeMobile)
-    .pipe(
-      z
-        .string()
-        .min(1, 'Enter your mobile number')
-        .regex(INDIAN_MOBILE, 'Enter a valid 10-digit mobile number'),
-    ),
+    .pipe(z.string().min(1, 'mobile.required').regex(INDIAN_MOBILE, 'mobile.invalid')),
 });
 export type ParentLoginValues = z.input<typeof parentLoginSchema>;
 
 export const OTP_LENGTH = 6;
-export const OTP_RESEND_SECONDS = 30;
 export const isCompleteOtp = (code: string) => new RegExp(`^\\d{${OTP_LENGTH}}$`).test(code);
 
 /** Formats a 10-digit mobile as "98765 43210" for display. */
 export const formatMobile = (digits: string) =>
   digits.length === 10 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
 
-/** First error message per top-level field, for showing under inputs. */
+/** First error per top-level field (a validation.json key; show it with useValidationText). */
 export function fieldErrors(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const issue of error.issues) {

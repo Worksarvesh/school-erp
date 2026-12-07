@@ -14,7 +14,11 @@ export interface QuickDialContact {
 }
 
 /** Shown inside the Emergency dropdown. */
-export const EMERGENCY_NUMBERS: readonly { id: string; title: string; dial: string }[] = [
+export const EMERGENCY_NUMBERS: readonly {
+  id: 'police' | 'fire' | 'ambulance';
+  title: string;
+  dial: string;
+}[] = [
   { id: 'police', title: 'Police', dial: '112' },
   { id: 'fire', title: 'Fire', dial: '101' },
   { id: 'ambulance', title: 'Ambulance', dial: '108' },

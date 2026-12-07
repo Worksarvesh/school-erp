@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { Screen, Card, Button, StateView, useTheme, StyleSheet, Text } from '@school-erp/ui';
 import type { HomeworkDto } from '@school-erp/api-client';
 import { ProfileTopBar } from '../../profile/components/ProfileTopBar';
@@ -22,6 +23,7 @@ function Pill({ label, bg, color }: { label: string; bg: string; color: string }
  * only for now). MOCK data only.
  */
 export function HomeworkDetailScreen() {
+  const { t } = useTranslation('homework');
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
@@ -43,12 +45,12 @@ export function HomeworkDetailScreen() {
     setDetail({ ...detail, status: 'completed' });
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace('/homework'));
-  const header = <ProfileTopBar title="Homework" onBack={back} />;
+  const header = <ProfileTopBar title={t('detail.title')} onBack={back} />;
 
   if (loading) {
     return (
       <Screen header={header}>
-        <StateView state="loading" title="Loading assignment..." />
+        <StateView state="loading" title={t('detail.loading')} />
       </Screen>
     );
   }
@@ -58,8 +60,8 @@ export function HomeworkDetailScreen() {
       <Screen header={header}>
         <StateView
           state="error"
-          title="Assignment not found"
-          actionLabel="Go Back"
+          title={t('detail.notFound')}
+          actionLabel={t('detail.goBack')}
           onAction={() => router.back()}
         />
       </Screen>
@@ -80,7 +82,7 @@ export function HomeworkDetailScreen() {
         <View style={styles.badges}>
           <Pill label={detail.subjectName} bg={colors.infoBg} color={colors.info} />
           <Pill
-            label={done ? 'Completed' : 'Pending'}
+            label={done ? t('detail.completed') : t('detail.pending')}
             bg={done ? colors.successBg : colors.errorBg}
             color={done ? colors.success : colors.error}
           />
@@ -119,13 +121,13 @@ export function HomeworkDetailScreen() {
           }}
         >
           <Text style={label}>
-            Assigned by - <Text style={value}>{detail.teacherName}</Text>
+            {t('detail.assignedBy')} <Text style={value}>{detail.teacherName}</Text>
           </Text>
           <Text style={label}>
-            Assigned Date: <Text style={value}>{detail.assignedDate}</Text>
+            {t('detail.assignedDate')} <Text style={value}>{detail.assignedDate}</Text>
           </Text>
           <Text style={label}>
-            Submission Due: <Text style={[value, { color: colors.error }]}>{detail.dueDate}</Text>
+            {t('detail.due')} <Text style={[value, { color: colors.error }]}>{detail.dueDate}</Text>
           </Text>
         </View>
       </Card>
@@ -133,7 +135,7 @@ export function HomeworkDetailScreen() {
       <View style={{ marginTop: spacing.lg }}>
         <Button
           testID="done-homework"
-          label={done ? 'Done ✓' : 'Done'}
+          label={done ? t('detail.doneChecked') : t('detail.done')}
           size="lg"
           disabled={done}
           onPress={markDone}

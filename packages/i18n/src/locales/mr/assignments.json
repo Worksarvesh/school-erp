@@ -1,0 +1,87 @@
+{
+  "title": "असाइनमेंट",
+  "tabs": {
+    "upcoming": "येणारे",
+    "past": "मागील",
+    "submitted": "जमा केलेले"
+  },
+  "filterMenuA11y": "फिल्टर मेन्यू",
+  "searchPlaceholder": "विषय, नोंदी शोधा",
+  "searchA11y": "असाइनमेंट शोधा",
+  "openCalendar": "कॅलेंडर उघडा",
+  "filter": {
+    "due": "अंतिम तारीख {{date}}",
+    "subject": "विषय: {{value}}",
+    "chapter": "धडा: {{value}}",
+    "removeA11y": "{{filter}}, फिल्टर काढा"
+  },
+  "empty": {
+    "submitted": "अजून काहीही जमा केलेले नाही",
+    "none": "कोणतेही असाइनमेंट नाही",
+    "tryAnother": "दुसरा शोध किंवा फिल्टर वापरून पहा."
+  },
+  "card": {
+    "a11y": "{{subject}}, {{title}}, अंतिम तारीख {{date}}",
+    "dueDate": "अंतिम तारीख",
+    "totalMarks": "एकूण गुण",
+    "submittedOn": "{{date}} रोजी जमा केले",
+    "overdue": "मुदत संपली",
+    "viewLessA11y": "कमी पहा",
+    "viewMoreA11y": "{{subject}} बद्दल अधिक पहा",
+    "viewLess": "कमी पहा",
+    "viewMore": "अधिक पहा"
+  },
+  "chooseSubject": "विषय निवडा",
+  "chooseChapter": "धडा निवडा",
+  "sheet": {
+    "closeA11y": "{{title}} बंद करा",
+    "filterBy": "यानुसार फिल्टर करा",
+    "filterByA11y": "{{label}} नुसार फिल्टर करा",
+    "calendar": "कॅलेंडर",
+    "calendarHint": "एखाद्या तारखेला जमा करायचे असाइनमेंट",
+    "subject": "विषय",
+    "subjectHint": "एका विषयाचे असाइनमेंट",
+    "chapter": "धडा",
+    "chapterHint": "एका धड्याचे असाइनमेंट",
+    "selectDueDate": "अंतिम तारीख निवडा",
+    "dayDueA11y": "{{date}}, असाइनमेंट जमा करायचे आहे",
+    "legend": "असाइनमेंट जमा करायचे",
+    "showAll": "सर्व तारखा दाखवा"
+  },
+  "submit": {
+    "submission": "सबमिशन",
+    "title": "असाइनमेंट जमा करा",
+    "notFound": "असाइनमेंट सापडले नाही",
+    "submitted": "जमा केले",
+    "overdue": "मुदत संपली",
+    "pending": "बाकी",
+    "assigned": "दिले",
+    "description": "वर्णन",
+    "doneTitle": "असाइनमेंट जमा झाले",
+    "doneOn": "{{date}} रोजी",
+    "yourAnswer": "तुमचे उत्तर",
+    "yourAnswerA11y": "तुमचे उत्तर",
+    "drive": "Google Drive",
+    "openDriveA11y": "Google Drive लिंक उघडा",
+    "late": "अंतिम तारीख उलटून गेली आहे. हे उशिरा जमा केलेले मानले जाईल.",
+    "answerPlaceholder": "तुमचे उत्तर किंवा शिक्षकांसाठी टीप लिहा...",
+    "driveLink": "Google Drive लिंक",
+    "driveHint": "तुमचे काम Google Drive वर अपलोड करा, शिक्षकांसोबत शेअर करा आणि लिंक इथे पेस्ट करा.",
+    "drivePlaceholder": "https://drive.google.com/...",
+    "clearLink": "लिंक काढा",
+    "linkError": "Google Drive ची लिंक टाका (drive.google.com किंवा docs.google.com).",
+    "submitLateA11y": "उशिरा जमा करा",
+    "submitA11y": "असाइनमेंट जमा करा",
+    "submitLate": "उशिरा जमा करा",
+    "hint": "जमा करण्यासाठी उत्तर लिहा किंवा Drive लिंक जोडा."
+  },
+  "due": {
+    "today": "आज जमा करायचे आहे",
+    "tomorrow": "उद्या जमा करायचे आहे",
+    "daysLeft_one": "{{count}} दिवस बाकी",
+    "daysLeft_other": "{{count}} दिवस बाकी",
+    "overdue_one": "{{count}} दिवस उशीर",
+    "overdue_other": "{{count}} दिवस उशीर"
+  },
+  "allChapters": "सर्व धडे"
+}

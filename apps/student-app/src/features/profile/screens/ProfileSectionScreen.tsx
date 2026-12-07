@@ -1,9 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFormat, useValidationText } from '@/i18n';
 import { BLOOD_GROUPS, type BloodGroup } from '@/mock/student';
 import { fonts } from '@/theme/fonts';
 import { useSession, type OptionalProfile } from '@/state/session';
@@ -16,7 +18,7 @@ import {
   type SectionField,
   type SectionId,
 } from '../profileData';
-import { optionalProfileSchema } from '../progress';
+import { PROFILE_LIMITS, optionalProfileSchema } from '../progress';
 
 const KEYBOARD: Partial<Record<EditKey, 'number-pad' | 'email-address'>> = {
   heightCm: 'number-pad',
@@ -61,7 +63,9 @@ export function ProfileSectionScreen() {
   const router = useRouter();
   const { section } = useLocalSearchParams<{ section?: string }>();
   const saved = useSession((s) => s.optionalProfile);
-  const def = profileSections(saved).find((s) => s.id === (section as SectionId));
+  const { t } = useTranslation('profile');
+  const f = useFormat();
+  const def = profileSections(saved, t, f.monthsShort).find((s) => s.id === (section as SectionId));
 
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(ALL_EDIT_KEYS.map((k) => [k, editValue(saved, k)])),
@@ -74,8 +78,8 @@ export function ProfileSectionScreen() {
   if (!def) {
     return (
       <SafeAreaView edges={['top']} style={styles.root}>
-        <ProfileTopBar title="Profile" onBack={back} />
-        <Text style={styles.empty}>Section not found.</Text>
+        <ProfileTopBar title={t('title')} onBack={back} />
+        <Text style={styles.empty}>{t('sectionNotFound')}</Text>
       </SafeAreaView>
     );
   }
@@ -139,15 +143,15 @@ export function ProfileSectionScreen() {
               <Pressable
                 testID="save-section"
                 accessibilityRole="button"
-                accessibilityLabel="Save changes"
+                accessibilityLabel={t('saveChanges')}
                 onPress={onSave}
                 style={styles.save}
               >
-                <Text style={styles.saveText}>Save changes</Text>
+                <Text style={styles.saveText}>{t('saveChanges')}</Text>
               </Pressable>
               {done ? (
                 <Text accessibilityLiveRegion="polite" style={styles.saved}>
-                  Saved
+                  {t('saved')}
                 </Text>
               ) : null}
             </>
@@ -169,6 +173,8 @@ function FieldRow({
   errors: Record<string, string | undefined>;
   onChange: (key: EditKey, text: string) => void;
 }) {
+  const { t } = useTranslation('profile');
+  const vt = useValidationText();
   const key = field.edit;
   if (!key) {
     return (
@@ -187,7 +193,7 @@ function FieldRow({
         options={BLOOD_GROUPS}
         value={BLOOD_GROUPS.find((g) => g === values.bloodGroup)}
         onChange={(v) => onChange('bloodGroup', v ?? '')}
-        placeholder="Optional"
+        placeholder={t('optional')}
         clearable
       />
     );
@@ -195,13 +201,13 @@ function FieldRow({
   return (
     <TextField
       label={field.label}
-      placeholder={key === 'studentMobile' ? "Can be same as parent's number" : 'Optional'}
+      placeholder={key === 'studentMobile' ? t('studentMobilePlaceholder') : t('optional')}
       keyboardType={KEYBOARD[key]}
       maxLength={MAX_LENGTH[key]}
       autoCapitalize={key === 'email' ? 'none' : 'sentences'}
       value={values[key] ?? ''}
       onChangeText={(t) => onChange(key, t)}
-      error={errors[key]}
+      error={vt(errors[key], PROFILE_LIMITS)}
     />
   );
 }

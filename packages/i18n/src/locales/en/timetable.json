@@ -1,0 +1,22 @@
+{
+  "title": "Time Table",
+  "week": "• Week {{n}}",
+  "head": {
+    "time": "TIME",
+    "subject": "SUBJECT",
+    "teacher": "TEACHER"
+  },
+  "now": "NOW",
+  "teacher": "T: {{name}}",
+  "room": "Rm:",
+  "classes_one": "{{count}} Class",
+  "classes_other": "{{count}} Classes",
+  "breaks_one": "{{count}} Break",
+  "breaks_other": "{{count}} Breaks",
+  "duration": {
+    "minutes": "{{n}} MIN",
+    "oneHour": "1 HR",
+    "hours": "{{n}} HRS",
+    "hoursMinutes": "{{h}}h {{m}}m"
+  }
+}

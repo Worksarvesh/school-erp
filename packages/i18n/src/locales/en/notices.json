@@ -1,0 +1,27 @@
+{
+  "title": "School Notices",
+  "intro": "Official school circulars, academic notifications, and event announcements.",
+  "loading": "Loading notices...",
+  "empty": "No notices",
+  "emptyBody": "There are no active notices at this time.",
+  "important": "IMPORTANT",
+  "by": "By: {{name}}",
+  "detail": {
+    "title": "School Notice",
+    "details": "Notice Details",
+    "loading": "Loading notice...",
+    "notFound": "Notice not found",
+    "goBack": "Go Back",
+    "publishedBy": "Published By:",
+    "date": "Date:"
+  },
+  "newCount": "{{count}} new",
+  "caughtUp": "All caught up",
+  "bellA11y": "Notices",
+  "tabNew": "New ({{count}})",
+  "tabRead": "Read ({{count}})",
+  "noNew": "No new notices.",
+  "noRead": "Nothing read yet.",
+  "newLabel": "New",
+  "markAll": "Mark all as read"
+}

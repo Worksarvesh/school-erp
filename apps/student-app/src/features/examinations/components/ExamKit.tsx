@@ -2,38 +2,10 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useTheme, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
-
-export const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-export const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-export const LONG_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /** Pill colours used in turn on exam cards, as in the approved design. */
 export const PILL_PALETTE: readonly { bg: string; fg: string }[] = [
@@ -55,14 +27,30 @@ function clock(minutes: number): string {
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** "10:00 AM - 12:00 PM (2 hrs)". */
-export function formatTimeRange(start: number, end: number): string {
-  const mins = end - start;
-  const hours = mins / 60;
-  const length = Number.isInteger(hours)
-    ? `${hours} ${hours === 1 ? 'hr' : 'hrs'}`
-    : `${mins} mins`;
-  return `${clock(start)} - ${clock(end)} (${length})`;
+/**
+ * Date and time labels in the app language: dayLabel "Wed, 25 Nov", timeRange
+ * "10:00 AM - 12:00 PM (2 hrs)" (AM/PM stays Latin in every language).
+ */
+export function useExamDates() {
+  const f = useFormat();
+  const { t } = useTranslation('exams');
+  return {
+    f,
+    dayLabel: (d: Date) =>
+      t('dayLabel', {
+        weekday: f.weekdays[d.getDay()],
+        day: d.getDate(),
+        month: f.monthsShort[d.getMonth()],
+      }),
+    timeRange: (start: number, end: number) => {
+      const mins = end - start;
+      const hours = mins / 60;
+      const length = Number.isInteger(hours)
+        ? t('duration.hours', { count: hours })
+        : t('duration.minutes', { count: mins });
+      return `${clock(start)} - ${clock(end)} (${length})`;
+    },
+  };
 }
 
 export function startOfDay(d: Date): number {
@@ -81,12 +69,13 @@ export function ExamHeader({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation('common');
   return (
     <View style={styles.header}>
       <Pressable
         testID={`${testID}-back`}
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('actions.goBack')}
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         style={styles.headerButton}
       >

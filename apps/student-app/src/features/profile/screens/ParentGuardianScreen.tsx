@@ -1,40 +1,23 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { mockStudentRecord } from '../../../core/mocks/fixtures';
+import { useValidationText } from '@/i18n';
 import { mockStudent } from '@/mock/student';
 import { useSession, type OptionalProfile } from '@/state/session';
 import { PROFILE, TextField } from '../components/ProfileKit';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { validateParentGuardian, type ParentGuardianKey } from '../progress';
 
-const GROUPS: readonly {
-  name: ParentGuardianKey;
-  mobile: ParentGuardianKey;
-  nameLabel: string;
-  mobileLabel: string;
-}[] = [
-  {
-    name: 'parentName',
-    mobile: 'parentMobile',
-    nameLabel: "Father's name",
-    mobileLabel: "Father's mobile number",
-  },
-  {
-    name: 'motherName',
-    mobile: 'motherMobile',
-    nameLabel: "Mother's name",
-    mobileLabel: "Mother's mobile number",
-  },
-  {
-    name: 'guardianName',
-    mobile: 'guardianMobile',
-    nameLabel: "Guardian's name",
-    mobileLabel: "Guardian's mobile number",
-  },
+/** Each key is also its label: profile:pg.<key>. */
+const GROUPS: readonly { name: ParentGuardianKey; mobile: ParentGuardianKey }[] = [
+  { name: 'parentName', mobile: 'parentMobile' },
+  { name: 'motherName', mobile: 'motherMobile' },
+  { name: 'guardianName', mobile: 'guardianMobile' },
 ];
 const MOBILE_KEYS: ParentGuardianKey[] = ['parentMobile', 'motherMobile', 'guardianMobile'];
 
@@ -55,6 +38,8 @@ function initialValues(saved: OptionalProfile): Record<ParentGuardianKey, string
  */
 export function ParentGuardianScreen() {
   const router = useRouter();
+  const { t } = useTranslation('profile');
+  const vt = useValidationText();
   const saved = useSession((s) => s.optionalProfile);
   const [values, setValues] = useState(() => initialValues(saved));
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
@@ -83,46 +68,44 @@ export function ParentGuardianScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
-      <ProfileTopBar title="Parent & Guardian Information" onBack={back} />
+      <ProfileTopBar title={t('sections.parent.title')} onBack={back} />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.note}>
-            Add at least one mobile number (father, mother or guardian). Names are optional.
-          </Text>
+          <Text style={styles.note}>{t('pg.note')}</Text>
           {GROUPS.map((g) => (
             <View key={g.name}>
               <TextField
-                label={g.nameLabel}
-                placeholder="Enter name"
+                label={t(`pg.${g.name}`)}
+                placeholder={t('pg.enterName')}
                 value={values[g.name]}
                 onChangeText={(t) => setValue(g.name, t)}
-                error={errors[g.name]}
+                error={vt(errors[g.name])}
               />
               <TextField
-                label={g.mobileLabel}
-                placeholder="10-digit mobile number"
+                label={t(`pg.${g.mobile}`)}
+                placeholder={t('pg.mobilePlaceholder')}
                 prefix="+91"
                 keyboardType="number-pad"
                 maxLength={10}
                 value={values[g.mobile]}
                 onChangeText={(t) => setValue(g.mobile, t)}
-                error={errors[g.mobile]}
+                error={vt(errors[g.mobile])}
               />
             </View>
           ))}
-          {errors.form ? <Text style={styles.formError}>{errors.form}</Text> : null}
+          {errors.form ? <Text style={styles.formError}>{vt(errors.form)}</Text> : null}
           <Pressable
             testID="save-section"
             accessibilityRole="button"
-            accessibilityLabel="Save changes"
+            accessibilityLabel={t('saveChanges')}
             onPress={onSave}
             style={styles.save}
           >
-            <Text style={styles.saveText}>Save changes</Text>
+            <Text style={styles.saveText}>{t('saveChanges')}</Text>
           </Pressable>
           {done ? (
             <Text accessibilityLiveRegion="polite" style={styles.saved}>
-              Saved
+              {t('saved')}
             </Text>
           ) : null}
         </ScrollView>

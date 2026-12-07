@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, ActivityIndicator } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet } from '../theme/responsive.js';
 import { Text } from './Text.js';
 import { useTheme } from '../theme/theme.context.js';
@@ -24,6 +25,7 @@ export function StateView({
   onAction,
   testID,
 }: StateViewProps) {
+  const { t } = useTranslation();
   const { colors, spacing, typography } = useTheme();
 
   if (state === 'loading') {
@@ -40,7 +42,7 @@ export function StateView({
             },
           ]}
         >
-          {title || 'Loading...'}
+          {title || t('status.loading')}
         </Text>
       </View>
     );
@@ -48,17 +50,13 @@ export function StateView({
 
   const defaultTitle =
     state === 'error'
-      ? 'Something went wrong'
+      ? t('state.errorTitle')
       : state === 'empty'
-        ? 'No data available'
-        : 'Action completed successfully';
+        ? t('state.emptyTitle')
+        : t('state.successTitle');
 
   const defaultDescription =
-    state === 'error'
-      ? 'An error occurred while fetching information. Please try again.'
-      : state === 'empty'
-        ? 'There are no items to display at this time.'
-        : '';
+    state === 'error' ? t('state.errorBody') : state === 'empty' ? t('state.emptyBody') : '';
 
   return (
     <View

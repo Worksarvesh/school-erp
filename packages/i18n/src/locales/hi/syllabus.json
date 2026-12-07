@@ -1,0 +1,42 @@
+{
+  "title": "पाठ्यक्रम",
+  "searchSubjects": "विषय या शिक्षक खोजें",
+  "searchChapters": "अध्याय खोजें",
+  "searchTopics": "टॉपिक खोजें",
+  "banner": {
+    "learn": "सीखें",
+    "grow": "बढ़ें",
+    "achieve": "पाएँ 💜"
+  },
+  "subjects": "विषय",
+  "subjectCount": "{{n}} विषय",
+  "noSubjects": "कोई विषय नहीं मिला",
+  "noChapters": "कोई अध्याय नहीं मिला",
+  "noTopics": "कोई टॉपिक नहीं मिला",
+  "tryAnother": "कुछ और खोजकर देखें।",
+  "subjectA11y": "{{name}}, {{total}} में से {{done}} अध्याय, {{percent}} प्रतिशत",
+  "teacher": "शिक्षक: {{name}}",
+  "chapters": "{{done}} / {{total}} अध्याय",
+  "topicCount": "{{n}} टॉपिक",
+  "topicsCompleted": "{{done}} / {{total}} टॉपिक पूरे",
+  "status": {
+    "completed": "पूर्ण",
+    "in_progress": "जारी",
+    "upcoming": "आगामी"
+  },
+  "topicNote": {
+    "completed": "पूर्ण",
+    "in_progress": "अभी पढ़ाया जा रहा है",
+    "upcoming": "आगे आने वाला"
+  },
+  "subjectNotFound": "विषय नहीं मिला",
+  "chapterNotFound": "अध्याय नहीं मिला",
+  "chapter": "अध्याय",
+  "locked": "लॉक",
+  "keepGoing": "लगे रहो!",
+  "doingGreat": "आप बहुत अच्छा कर रहे हैं! 💜",
+  "keepGoingA11y": "लगे रहो! आप बहुत अच्छा कर रहे हैं!",
+  "studyTips": "पढ़ाई के सुझाव",
+  "completedTopics": "पूरे टॉपिक",
+  "remainingTopics": "बाकी टॉपिक"
+}

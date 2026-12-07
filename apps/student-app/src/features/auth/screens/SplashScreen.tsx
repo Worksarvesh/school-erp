@@ -1,12 +1,14 @@
 import { useRouter } from 'expo-router';
 import LottieView from 'lottie-react-native';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Screen, useTheme, Text, Button } from '@school-erp/ui';
 import { useSession } from '@/state/session';
 
 /** Opening animation. Stays until the user presses Go, then opens the student login. */
 export function SplashScreen() {
+  const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const { colors, spacing, typography } = useTheme();
 
@@ -21,7 +23,7 @@ export function SplashScreen() {
       footer={
         <Button
           testID="splash-go"
-          label="Go"
+          label={t('splash.go')}
           size="lg"
           onPress={() => router.replace({ pathname: '/(auth)/login', params: { role: 'student' } })}
           style={{ marginHorizontal: spacing.xl, marginBottom: spacing.xl }}
@@ -31,7 +33,7 @@ export function SplashScreen() {
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel="School app logo"
+        accessibilityLabel={t('splash.logoA11y')}
         style={{ width: '100%', aspectRatio: 16 / 9 }}
       >
         <LottieView
@@ -52,7 +54,7 @@ export function SplashScreen() {
           fontWeight: typography.fontWeights.bold,
         }}
       >
-        School Portal
+        {t('common:app.name')}
       </Text>
     </Screen>
   );

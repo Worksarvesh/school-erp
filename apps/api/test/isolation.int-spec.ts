@@ -49,6 +49,7 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'GET /v1/me/sessions': 'authenticated',
   'DELETE /v1/me/sessions/:sessionId': 'authenticated',
   'POST /v1/me/password': 'authenticated',
+  'PATCH /v1/me/preferences': 'authenticated',
   'GET /v1/me/school-verification-requests': 'authenticated',
   'POST /v1/me/school-verification-requests': 'authenticated',
   'GET /v1/directory/schools': 'authenticated',
@@ -57,6 +58,9 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'GET /v1/school-directory/states/:stateCode/districts': 'authenticated',
   'GET /v1/school-directory/states/:stateCode/districts/:district/blocks': 'authenticated',
   'GET /v1/school-directory/:udiseCode': 'authenticated',
+  'GET /v1/curriculum/textbooks': 'authenticated',
+  'GET /v1/curriculum/textbooks/:bookId': 'authenticated',
+  'GET /v1/curriculum/subjects': 'authenticated',
   'GET /v1/platform/me': 'platform',
   'GET /v1/platform/school-verification-requests': 'platform',
   'GET /v1/platform/school-verification-requests/:requestId': 'platform',
@@ -71,7 +75,7 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
  * Checked below: RLS on, no school_id column, and the app role may SELECT and nothing else.
  * Adding one here is a security review decision.
  */
-const GLOBAL_REFERENCE_TABLES = ['school_directory'];
+const GLOBAL_REFERENCE_TABLES = ['school_directory', 'curriculum_textbooks', 'curriculum_chapters'];
 
 // Routes are discovered at collection time so each one gets its own named tests.
 const prisma: PrismaClient = appPrisma(2);
@@ -140,6 +144,15 @@ beforeAll(async () => {
       (gen_random_uuid(), '${SCHOOL_B}', '${ADMIN_B}', 'test.event'),
       (gen_random_uuid(), NULL, '${ADMIN_A}', 'test.global_event');
     INSERT INTO school_directory (udise_code, name) VALUES ('TEST0000001', 'Directory School')
+      ON CONFLICT DO NOTHING;
+    INSERT INTO curriculum_textbooks (book_id, board_code, academic_year, curriculum_framework,
+        stage, grade, streams, medium, subject_name, subject_name_original, subject_category,
+        title, source_url, has_chapters) VALUES
+      ('TEST0001', 'TEST', '2026-27', 'Test', 'Foundational', 1, '{General}', 'English', 'Test',
+       'Test', 'Others', 'Isolation Textbook', 'https://example.test/TEST0001.pdf', true)
+      ON CONFLICT DO NOTHING;
+    INSERT INTO curriculum_chapters (id, book_id, sort_order, title) VALUES
+      ('0192f0a4-0000-5000-8000-0000000000e1', 'TEST0001', 1, 'Isolation Chapter')
       ON CONFLICT DO NOTHING;
   `);
   // School setup, staff and students: one complete set of rows per school.

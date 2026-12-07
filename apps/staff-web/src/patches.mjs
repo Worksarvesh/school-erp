@@ -10,6 +10,8 @@
 // of the sign-in code, which is why some patches match twice.
 
 import { readFileSync } from 'node:fs';
+// The resend cooldown the API enforces (Node runs this type-free .ts file as is).
+import { OTP_RESEND_COOLDOWN_SECONDS } from '../../../packages/shared-types/src/otp.ts';
 
 // The Admin Timetable tab shows the user's School Timetable file (src/school-timetable.html,
 // supplied 2026-12-03) exactly as given, in place of the older copy embedded in the design.
@@ -184,7 +186,16 @@ export const JS_PATCHES = [
     name: 'principal OTP request goes to the API',
     find: "renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}break;",
     replace:
-      "if(!BR.live){renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(){A.busy=false;ago('p-otp');toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;",
+      // The timer starts at the API's cooldown, or at the seconds it says are left.
+      `if(!BR.live){renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(w){A.busy=false;ago('p-otp');A.rs=w||${OTP_RESEND_COOLDOWN_SECONDS};renderAuth();toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;`,
+    count: 2,
+  },
+  {
+    // The design only restarts its 30-second timer; the live app asks the API for a new code and
+    // restarts the timer at its cooldown (or the seconds it says are left).
+    name: 'principal OTP resend goes to the API',
+    find: "if(a==='resend'){A.rs=30;",
+    replace: `if(a==='resend'&&BR.live){A.rs=${OTP_RESEND_COOLDOWN_SECONDS};A.otp='';A.err={};renderAuth();BR.otpRequest(A.phone).then(function(w){A.rs=w||${OTP_RESEND_COOLDOWN_SECONDS};renderAuth();if(!w)toast('New OTP sent to '+aPhone(A.phone))},function(m){A.rs=0;A.err={otp:m};renderAuth()});return true}if(a==='resend'){A.rs=30;`,
     count: 2,
   },
   {

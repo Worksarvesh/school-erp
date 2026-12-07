@@ -1,6 +1,7 @@
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   FlatList,
   Modal,
@@ -13,6 +14,7 @@ import {
 import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import { formatDisplayDate } from '../progress';
 
 /** Fixed light palette for the profile-completion design (violet header, white sheet). */
@@ -101,6 +103,8 @@ interface SelectFieldProps<T extends string> {
   clearable?: boolean;
   error?: string;
   testID?: string;
+  /** Text shown for an option (default: the option itself). */
+  optionLabel?: (option: T) => string;
 }
 
 /** Pill that opens a bottom-sheet list of options (all options are shown). */
@@ -110,24 +114,27 @@ export function SelectField<T extends string>({
   options,
   value,
   onChange,
-  placeholder = 'Select',
+  placeholder,
   clearable,
   error,
   testID,
+  optionLabel = (o) => o,
 }: SelectFieldProps<T>) {
+  const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
+  const shown = value === undefined ? (placeholder ?? t('select.placeholder')) : optionLabel(value);
   return (
     <View style={styles.block}>
       <FieldLabel label={label} required={required} />
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ?? placeholder}`}
+        accessibilityLabel={`${label}: ${shown}`}
         onPress={() => setOpen(true)}
         style={[styles.pill, !!error && styles.pillError]}
       >
         <Text style={[styles.input, styles.valueText, !value && { color: PROFILE.placeholder }]}>
-          {value ?? placeholder}
+          {shown}
         </Text>
         <ChevronDown size={scaled(20)} color={PROFILE.muted} />
       </Pressable>
@@ -150,7 +157,7 @@ export function SelectField<T extends string>({
                     }}
                   >
                     <Text style={[styles.optionText, { color: PROFILE.muted }]}>
-                      Clear selection
+                      {t('select.clear')}
                     </Text>
                   </Pressable>
                 );
@@ -167,7 +174,7 @@ export function SelectField<T extends string>({
                   }}
                 >
                   <Text style={[styles.optionText, selected && { color: PROFILE.accent }]}>
-                    {item}
+                    {optionLabel(item as T)}
                   </Text>
                   {selected ? <Check size={scaled(18)} color={PROFILE.accent} /> : null}
                 </Pressable>
@@ -179,22 +186,6 @@ export function SelectField<T extends string>({
     </View>
   );
 }
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const toIso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
@@ -223,6 +214,8 @@ export function DateField({
   error,
   testID,
 }: DateFieldProps) {
+  const { t } = useTranslation('profile');
+  const f = useFormat();
   const [open, setOpen] = useState(false);
   const startIso = value || maxDate;
   const [year, setYear] = useState(Number(startIso.slice(0, 4)));
@@ -265,12 +258,12 @@ export function DateField({
       <Pressable
         testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value ? formatDisplayDate(value) : 'not set'}`}
+        accessibilityLabel={`${label}: ${value ? formatDisplayDate(value, f.monthsShort) : t('date.notSet')}`}
         onPress={openCalendar}
         style={[styles.pill, !!error && styles.pillError]}
       >
         <Text style={[styles.input, styles.valueText, !value && { color: PROFILE.placeholder }]}>
-          {value ? formatDisplayDate(value) : 'Select date'}
+          {value ? formatDisplayDate(value, f.monthsShort) : t('date.select')}
         </Text>
         <Calendar size={scaled(20)} color={PROFILE.muted} />
       </Pressable>
@@ -280,29 +273,33 @@ export function DateField({
           <Pressable style={styles.calendar} onPress={() => undefined}>
             <View style={styles.calHeader}>
               <Pressable
-                accessibilityLabel="Previous month"
+                accessibilityLabel={t('date.prevMonth')}
                 hitSlop={8}
                 onPress={() => shiftMonth(-1)}
               >
                 <ChevronLeft size={scaled(22)} color={PROFILE.text} />
               </Pressable>
               <Text style={styles.calTitle}>
-                {MONTHS[month]} {year}
+                {f.months[month]} {year}
               </Text>
-              <Pressable accessibilityLabel="Next month" hitSlop={8} onPress={() => shiftMonth(1)}>
+              <Pressable
+                accessibilityLabel={t('date.nextMonth')}
+                hitSlop={8}
+                onPress={() => shiftMonth(1)}
+              >
                 <ChevronRight size={scaled(22)} color={PROFILE.text} />
               </Pressable>
             </View>
             <View style={styles.yearRow}>
               <Pressable
-                accessibilityLabel="Previous year"
+                accessibilityLabel={t('date.prevYear')}
                 hitSlop={8}
                 onPress={() => year > minYear && setYear(year - 1)}
               >
                 <Text style={styles.yearBtn}>« {year - 1}</Text>
               </Pressable>
               <Pressable
-                accessibilityLabel="Next year"
+                accessibilityLabel={t('date.nextYear')}
                 hitSlop={8}
                 onPress={() => year < maxYear && setYear(year + 1)}
               >
@@ -310,7 +307,7 @@ export function DateField({
               </Pressable>
             </View>
             <View style={styles.weekRow}>
-              {WEEKDAYS.map((d, i) => (
+              {f.weekdaysNarrow.map((d, i) => (
                 <Text key={i} style={styles.weekday}>
                   {d}
                 </Text>
@@ -326,7 +323,7 @@ export function DateField({
                   <Pressable
                     key={iso}
                     accessibilityRole="button"
-                    accessibilityLabel={formatDisplayDate(iso)}
+                    accessibilityLabel={formatDisplayDate(iso, f.monthsShort)}
                     accessibilityState={{ selected, disabled }}
                     disabled={disabled}
                     onPress={() => {
@@ -349,7 +346,7 @@ export function DateField({
               })}
             </View>
             <Pressable style={styles.calClose} onPress={() => setOpen(false)}>
-              <Text style={styles.calCloseText}>Cancel</Text>
+              <Text style={styles.calCloseText}>{t('date.cancel')}</Text>
             </Pressable>
           </Pressable>
         </Pressable>

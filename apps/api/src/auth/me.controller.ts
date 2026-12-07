@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -19,7 +20,7 @@ import { ApiException } from '../common/errors.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
 import { metaOf } from './auth.controller.js';
-import { ChangePasswordDto } from './auth.dto.js';
+import { ChangePasswordDto, UpdatePreferencesDto } from './auth.dto.js';
 import { AuthProvider } from './auth-provider.js';
 import { AuthenticatedGuard, CurrentIdentity } from './authenticated.guard.js';
 import { CredentialsService } from './credentials.service.js';
@@ -59,6 +60,17 @@ export class MeController {
       mustChangePassword: await this.credentials.mustChangePassword(identity.userId),
       schools: await this.tenancy.listMySchools(identity.userId),
     };
+  }
+
+  /** The caller's own app preferences (UI language). Allowed with a temporary password too. */
+  @Patch('preferences')
+  @AllowTemporaryPassword()
+  async updatePreferences(
+    @CurrentIdentity() identity: Identity,
+    @Body() body: UpdatePreferencesDto,
+  ): Promise<UpdatePreferencesDto> {
+    await this.users.setOwnPreferredLanguage(identity.userId, body.preferredLanguage);
+    return { preferredLanguage: body.preferredLanguage };
   }
 
   @Get('sessions')

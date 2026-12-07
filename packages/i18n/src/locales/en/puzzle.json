@@ -1,0 +1,18 @@
+{
+  "title": "Puzzle",
+  "search": "Search puzzles",
+  "hero": {
+    "title": "Play. Think.\nLearn!",
+    "subtitle": "Solve puzzles and sharpen your mind"
+  },
+  "empty": "No puzzles found",
+  "tryAnother": "Try another search.",
+  "games": {
+    "word": "Word Puzzle",
+    "sudoku": "Sudoku",
+    "math": "Math Puzzle",
+    "jigsaw": "Jigsaw Puzzle",
+    "logic": "Logic Puzzle",
+    "crossword": "Crossword"
+  }
+}

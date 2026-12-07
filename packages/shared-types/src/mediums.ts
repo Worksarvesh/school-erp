@@ -4,25 +4,26 @@
  * `medium` value for the languages the curriculum catalogue has books in.
  */
 export const MEDIUM_LANGUAGES = [
-  { code: 'assamese', name: 'Assamese' },
-  { code: 'bengali', name: 'Bengali' },
-  { code: 'gujarati', name: 'Gujarati' },
+  // The 10 Maharashtra mediums first, then the rest A-Z, then Other (the order pickers show).
+  { code: 'marathi', name: 'Marathi' },
+  { code: 'english', name: 'English' },
   { code: 'hindi', name: 'Hindi' },
+  { code: 'urdu', name: 'Urdu' },
+  { code: 'gujarati', name: 'Gujarati' },
+  { code: 'sindhi', name: 'Sindhi' },
   { code: 'kannada', name: 'Kannada' },
+  { code: 'telugu', name: 'Telugu' },
+  { code: 'tamil', name: 'Tamil' },
+  { code: 'bengali', name: 'Bengali' },
+  { code: 'assamese', name: 'Assamese' },
   { code: 'kashmiri', name: 'Kashmiri' },
   { code: 'konkani', name: 'Konkani' },
   { code: 'malayalam', name: 'Malayalam' },
   { code: 'manipuri', name: 'Manipuri' },
-  { code: 'marathi', name: 'Marathi' },
   { code: 'nepali', name: 'Nepali' },
   { code: 'odia', name: 'Odia' },
   { code: 'punjabi', name: 'Punjabi' },
   { code: 'sanskrit', name: 'Sanskrit' },
-  { code: 'sindhi', name: 'Sindhi' },
-  { code: 'tamil', name: 'Tamil' },
-  { code: 'telugu', name: 'Telugu' },
-  { code: 'urdu', name: 'Urdu' },
-  { code: 'english', name: 'English' },
   { code: 'other', name: 'Other' },
 ] as const;
 

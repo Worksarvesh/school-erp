@@ -4,19 +4,21 @@ import { normalizeProfile, SaveSchoolProfileDto } from '../tenancy/school-profil
 import { ReorderChaptersDto } from './syllabus.dto.js';
 import {
   boardSupported,
-  catalogueFilters,
   catalogueMedium,
+  cleanTopics,
+  isSemiEnglishSubject,
   rankBooks,
-  SEMI_ENGLISH_CATEGORIES,
-  subjectMatchScore,
+  SEMI_ENGLISH_SUBJECTS,
+  splitTopics,
+  subjectMatches,
 } from './syllabus.rules.js';
 
 const marathi = { languageCode: 'marathi', semiEnglish: false };
 const semiMarathi = { languageCode: 'marathi', semiEnglish: true };
 
-describe('semi-English medium choice', () => {
-  it('keeps one category list: Mathematics and Science', () => {
-    expect(SEMI_ENGLISH_CATEGORIES).toEqual(['Mathematics', 'Science']);
+describe('semi-English medium choice (by school subject)', () => {
+  it('keeps one subject list: Mathematics and Science', () => {
+    expect(SEMI_ENGLISH_SUBJECTS).toEqual(['Mathematics', 'Science']);
   });
 
   it('uses the base language for every subject of a plain medium', () => {
@@ -24,11 +26,29 @@ describe('semi-English medium choice', () => {
     expect(catalogueMedium(marathi, 'History')).toBe('Marathi');
   });
 
-  it('uses English for Mathematics and Science of a semi-English medium only', () => {
-    expect(catalogueMedium(semiMarathi, 'Mathematics')).toBe('English');
-    expect(catalogueMedium(semiMarathi, 'Science')).toBe('English');
-    expect(catalogueMedium(semiMarathi, 'Languages')).toBe('Marathi');
-    expect(catalogueMedium(semiMarathi, 'Geography')).toBe('Marathi');
+  it('uses English only for subjects that map to Mathematics or Science', () => {
+    for (const s of [
+      'Mathematics',
+      'Maths',
+      'math',
+      'Science',
+      'General Science',
+      'Science & Technology',
+    ]) {
+      expect([s, catalogueMedium(semiMarathi, s)]).toEqual([s, 'English']);
+    }
+    for (const s of [
+      'Social Science',
+      'History',
+      'Geography',
+      'EVS',
+      'Marathi',
+      'English',
+      'Computer Science',
+    ]) {
+      expect([s, catalogueMedium(semiMarathi, s)]).toEqual([s, 'Marathi']);
+    }
+    expect(isSemiEnglishSubject('Social Science')).toBe(false);
   });
 
   it('maps every medium to its catalogue name', () => {
@@ -38,14 +58,6 @@ describe('semi-English medium choice', () => {
     expect(catalogueMedium({ languageCode: 'punjabi', semiEnglish: true }, 'History')).toBe(
       'Punjabi',
     );
-  });
-
-  it('builds one catalogue query for a plain medium, two for semi-English', () => {
-    expect(catalogueFilters(marathi)).toEqual([{ medium: 'Marathi' }]);
-    expect(catalogueFilters(semiMarathi)).toEqual([
-      { medium: 'Marathi', categories: { notIn: SEMI_ENGLISH_CATEGORIES } },
-      { medium: 'English', categories: { in: SEMI_ENGLISH_CATEGORIES } },
-    ]);
   });
 });
 
@@ -59,25 +71,50 @@ describe('board support', () => {
   });
 });
 
-describe('ranking by subject name', () => {
-  it('scores same name, containment, shared word, nothing', () => {
-    expect(subjectMatchScore('Mathematics', 'mathematics')).toBe(0);
-    expect(subjectMatchScore('Science', 'General Science')).toBe(1);
-    expect(subjectMatchScore('Maths', 'Mathematics')).toBe(2);
-    expect(subjectMatchScore('Social Studies', 'Social Science')).toBe(2);
-    expect(subjectMatchScore('History', 'Mathematics')).toBe(3);
-    expect(subjectMatchScore('', 'Mathematics')).toBe(3);
+describe('ranking by subject name and aliases', () => {
+  it('matches the same name or an alias only', () => {
+    expect(subjectMatches('Mathematics', 'mathematics')).toBe(true);
+    expect(subjectMatches('Maths', 'Mathematics')).toBe(true);
+    expect(subjectMatches('Science', 'General Science')).toBe(true);
+    expect(subjectMatches('Science', 'Science and Technology')).toBe(true);
+    expect(subjectMatches('Social Science', 'History and Civics')).toBe(true);
+    expect(subjectMatches('Social Science', 'Geography')).toBe(true);
+    expect(subjectMatches('EVS', 'The World Around Us')).toBe(true);
+    expect(subjectMatches('Social Science', 'General Science')).toBe(false);
+    expect(subjectMatches('Computer Science', 'Science')).toBe(false);
+    expect(subjectMatches('', 'Mathematics')).toBe(false);
   });
 
-  it('puts the best match first and keeps catalogue order otherwise', () => {
+  it('puts matches first, marks only them, and keeps catalogue order otherwise', () => {
     const books = [
       { bookId: 'A', subjectName: 'English' },
       { bookId: 'B', subjectName: 'General Science' },
-      { bookId: 'C', subjectName: 'History' },
-      { bookId: 'D', subjectName: 'Science' },
+      { bookId: 'C', subjectName: 'Geography' },
+      { bookId: 'D', subjectName: 'History' },
       { bookId: 'E', subjectName: 'Marathi' },
     ];
-    expect(rankBooks(books, 'Science').map((b) => b.bookId)).toEqual(['D', 'B', 'A', 'C', 'E']);
+    const ranked = rankBooks(books, 'Social Science');
+    expect(ranked.map((b) => [b.bookId, b.match])).toEqual([
+      ['C', true],
+      ['D', true],
+      ['A', false],
+      ['B', false],
+      ['E', false],
+    ]);
+  });
+});
+
+describe('chapter topics', () => {
+  it('splits catalogue subtopics into a list', () => {
+    expect(splitTopics('वेग, त्वरण')).toEqual(['वेग', 'त्वरण']);
+    expect(splitTopics(' a ;b\n, ')).toEqual(['a', 'b']);
+    expect(splitTopics(null)).toEqual([]);
+  });
+
+  it('cleans request topics and keeps "no change" apart from "none"', () => {
+    expect(cleanTopics(['  Speed ', '', '  ', 'Velocity'])).toEqual(['Speed', 'Velocity']);
+    expect(cleanTopics([])).toEqual([]);
+    expect(cleanTopics(undefined)).toBeUndefined();
   });
 });
 

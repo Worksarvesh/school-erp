@@ -1099,7 +1099,8 @@ model SyllabusChapter {
   section         String?
   chapterNo       String?  @map("chapter_no")
   title           String
-  subtopics       String?
+  /// One entry per topic, in order; empty when none.
+  topics          String[] @default([])
   sourceChapterId String?  @map("source_chapter_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz

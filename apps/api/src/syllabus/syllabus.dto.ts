@@ -80,11 +80,13 @@ export class CreateChapterDto {
   @Length(0, 20)
   chapterNo?: string | null;
 
+  /** One entry per topic, in order; blank entries are dropped. Replaces the list on update. */
   @IsOptional()
-  @ValidateIf((_o, v) => v !== null)
-  @IsString()
-  @Length(0, 2000)
-  subtopics?: string | null;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Length(0, 300, { each: true })
+  topics?: string[];
 }
 
 export class UpdateChapterDto {
@@ -105,11 +107,13 @@ export class UpdateChapterDto {
   @Length(0, 20)
   chapterNo?: string | null;
 
+  /** One entry per topic, in order; blank entries are dropped. Replaces the list on update. */
   @IsOptional()
-  @ValidateIf((_o, v) => v !== null)
-  @IsString()
-  @Length(0, 2000)
-  subtopics?: string | null;
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @Length(0, 300, { each: true })
+  topics?: string[];
 }
 
 export class ReorderChaptersDto {

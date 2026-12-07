@@ -33,12 +33,14 @@ const S8A = id('c3');
 const S8B = id('c4');
 const MATH = id('c5');
 const HISTORY = id('c6');
+const SOCIAL = id('c7');
+const SCIENCE = id('c8');
 const STUDENT = id('d1');
 const STUDENT2 = id('d2');
 const YEAR_B = id('e1');
 const CLASS_8B = id('e2');
 const MATH_B = id('e3');
-const BOOKS = ['TS2001', 'TS2002', 'TS2003', 'TS2004', 'TS2005'];
+const BOOKS = ['TS2001', 'TS2002', 'TS2003', 'TS2004', 'TS2005', 'TS2006', 'TS2007'];
 // A zero-width joiner and an en dash: any normalization or re-encoding would change these.
 const ZWJ_TITLE = 'भौतिकशास्त्र‍ भाग – १';
 
@@ -113,10 +115,14 @@ beforeAll(async () => {
     INSERT INTO subjects (id, school_id, name, code, updated_at) VALUES
       ('${MATH}', '${SCHOOL_A}', 'Mathematics', 'MATH', now()),
       ('${HISTORY}', '${SCHOOL_A}', 'History', 'HIST', now()),
+      ('${SOCIAL}', '${SCHOOL_A}', 'Social Science', 'SST', now()),
+      ('${SCIENCE}', '${SCHOOL_A}', 'Science', 'SCI', now()),
       ('${MATH_B}', '${SCHOOL_B}', 'Mathematics', 'MATH', now());
     INSERT INTO class_subjects (id, school_id, class_id, subject_id) VALUES
       (gen_random_uuid(), '${SCHOOL_A}', '${CLASS_8}', '${MATH}'),
       (gen_random_uuid(), '${SCHOOL_A}', '${CLASS_8}', '${HISTORY}'),
+      (gen_random_uuid(), '${SCHOOL_A}', '${CLASS_8}', '${SOCIAL}'),
+      (gen_random_uuid(), '${SCHOOL_A}', '${CLASS_8}', '${SCIENCE}'),
       (gen_random_uuid(), '${SCHOOL_B}', '${CLASS_8B}', '${MATH_B}');
     INSERT INTO students (id, school_id, user_id, full_name, admission_number, status, updated_at) VALUES
       ('${STUDENT}', '${SCHOOL_A}', '${U.student}', 'Student', 'ADM-1', 'active', now()),
@@ -136,7 +142,11 @@ beforeAll(async () => {
       ('TS2004', 'MSBSHSE', '2026-27', 'NCF', 'Middle', 8, '{General}', 'English', 'General Science',
        'General Science', 'Science', 'General Science', 'https://books.ebalbharati.in/pdfs/TS2004.pdf', true),
       ('TS2005', 'MSBSHSE', '2026-27', 'NCF', 'Middle', 8, '{General}', 'Marathi', 'General Science',
-       'सामान्य विज्ञान', 'Science', 'सामान्य विज्ञान', 'https://books.ebalbharati.in/pdfs/TS2005.pdf', true);
+       'सामान्य विज्ञान', 'Science', 'सामान्य विज्ञान', 'https://books.ebalbharati.in/pdfs/TS2005.pdf', true),
+      ('TS2006', 'MSBSHSE', '2026-27', 'NCF', 'Middle', 8, '{General}', 'Marathi', 'Geography',
+       'भूगोल', 'Social Science', 'भूगोल', 'https://books.ebalbharati.in/pdfs/TS2006.pdf', true),
+      ('TS2007', 'MSBSHSE', '2026-27', 'NCF', 'Middle', 8, '{General}', 'English', 'History and Civics',
+       'History and Civics', 'Social Science', 'History and Civics', 'https://books.ebalbharati.in/pdfs/TS2007.pdf', true);
   `);
   await owner.query(
     `INSERT INTO curriculum_chapters (id, book_id, sort_order, section, chapter_no, title, subtopics,
@@ -268,23 +278,52 @@ describe('suggestions', () => {
   const q = (subjectId: string, mediumId: string) =>
     `/syllabus-suggestions?classId=${CLASS_8}&subjectId=${subjectId}&schoolMediumId=${mediumId}`;
 
-  it('semi-English: Mathematics and Science from English books, best match first', async () => {
+  const matches = (body: { items: { bookId: string; match: boolean }[] }) =>
+    body.items.map((b) => [b.bookId, b.match]);
+
+  it('semi-English Mathematics: English books only, the exact match first and marked', async () => {
     const res = await as('teacher').get(q(MATH, semiMarathi)).expect(200);
     expect(res.body.reason).toBeNull();
-    expect(ids(res.body)).toEqual(['TS2002', 'TS2004', 'TS2003']);
+    expect(matches(res.body)).toEqual([
+      ['TS2002', true],
+      ['TS2004', false],
+      ['TS2007', false],
+    ]);
     expect(res.body.items[0]).toMatchObject({ medium: 'English', chapterCount: 2 });
     expect(res.body.items[1]).toMatchObject({ bookId: 'TS2004', chapterCount: 0 });
   });
 
+  it('semi-English Science: English books, the alias "General Science" marked', async () => {
+    const res = await as('admin').get(q(SCIENCE, semiMarathi)).expect(200);
+    expect(matches(res.body)).toEqual([
+      ['TS2004', true],
+      ['TS2007', false],
+      ['TS2002', false],
+    ]);
+  });
+
+  it('semi-English Social Science: base-language books only, History and Geography first', async () => {
+    const res = await as('admin').get(q(SOCIAL, semiMarathi)).expect(200);
+    expect(matches(res.body)).toEqual([
+      ['TS2006', true],
+      ['TS2003', true],
+      ['TS2005', false],
+      ['TS2001', false],
+    ]);
+    expect(res.body.items.every((b: { medium: string }) => b.medium === 'Marathi')).toBe(true);
+  });
+
   it('plain Marathi: Marathi books only, ranked by the school subject name', async () => {
-    expect(ids((await as('admin').get(q(MATH, marathi)).expect(200)).body)).toEqual([
-      'TS2001',
-      'TS2005',
-      'TS2003',
+    expect(matches((await as('admin').get(q(MATH, marathi)).expect(200)).body)).toEqual([
+      ['TS2001', true],
+      ['TS2005', false],
+      ['TS2006', false],
+      ['TS2003', false],
     ]);
     expect(ids((await as('admin').get(q(HISTORY, marathi)).expect(200)).body)).toEqual([
       'TS2003',
       'TS2005',
+      'TS2006',
       'TS2001',
     ]);
   });
@@ -345,12 +384,12 @@ describe('syllabus', () => {
         c.section,
         c.chapterNo,
         c.title,
-        c.subtopics,
+        c.topics,
         c.sourceChapterId,
       ]),
     ).toEqual([
-      [1, 'भाग - 1', '1', 'संख्या', null, '0192f0d1-0000-5000-8000-000000000001'],
-      [2, 'भाग - 1', '2', ZWJ_TITLE, 'वेग, त्वरण', '0192f0d1-0000-5000-8000-000000000003'],
+      [1, 'भाग - 1', '1', 'संख्या', [], '0192f0d1-0000-5000-8000-000000000001'],
+      [2, 'भाग - 1', '2', ZWJ_TITLE, ['वेग', 'त्वरण'], '0192f0d1-0000-5000-8000-000000000003'],
     ]);
     const { rows } = await owner.query<{ t: string }>(
       `SELECT encode(convert_to(title, 'UTF8'), 'hex') AS t FROM syllabus_chapters
@@ -400,7 +439,27 @@ describe('syllabus', () => {
     const added = await as('admin')
       .post(`/syllabi/${syllabusId}/chapters`, { title: '  Squares  ', chapterNo: '3' })
       .expect(201);
-    expect(added.body).toMatchObject({ title: 'Squares', sortOrder: 3, sourceChapterId: null });
+    expect(added.body).toMatchObject({
+      title: 'Squares',
+      sortOrder: 3,
+      sourceChapterId: null,
+      topics: [],
+    });
+    const withTopics = await as('admin')
+      .patch(`/syllabi/${syllabusId}/chapters/${added.body.id}`, {
+        topics: ['  Squares ', '', 'Square roots'],
+      })
+      .expect(200);
+    expect(withTopics.body.topics).toEqual(['Squares', 'Square roots']);
+    const kept = await as('admin')
+      .patch(`/syllabi/${syllabusId}/chapters/${added.body.id}`, { chapterNo: '3' })
+      .expect(200);
+    expect(kept.body.topics).toEqual(['Squares', 'Square roots']);
+    for (const topics of ['a, b', [1], Array.from({ length: 101 }, () => 'x'), ['y'.repeat(301)]]) {
+      await as('admin')
+        .patch(`/syllabi/${syllabusId}/chapters/${added.body.id}`, { topics })
+        .expect(400);
+    }
     const renamed = await as('principal')
       .patch(`/syllabi/${syllabusId}/chapters/${added.body.id}`, { title: 'Squares and roots' })
       .expect(200);
@@ -435,13 +494,14 @@ describe('syllabus', () => {
     await as('admin').delete(`/syllabi/${syllabusId}/chapters/${order[2]}`).expect(404);
     const after = await as('teacher').get(`/syllabi/${syllabusId}`).expect(200);
     expect(after.body.chapters).toHaveLength(2);
-    for (const action of [
-      'syllabus.chapter_added',
-      'syllabus.chapter_updated',
-      'syllabus.chapters_reordered',
-      'syllabus.chapter_deleted',
-    ]) {
-      expect(await auditCount(action), action).toBe(1);
+    // Updates: topics, chapter number, rename (failed requests are not audited).
+    for (const [action, n] of [
+      ['syllabus.chapter_added', 1],
+      ['syllabus.chapter_updated', 3],
+      ['syllabus.chapters_reordered', 1],
+      ['syllabus.chapter_deleted', 1],
+    ] as const) {
+      expect(await auditCount(action), action).toBe(n);
     }
   });
 

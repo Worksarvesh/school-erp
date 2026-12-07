@@ -42,8 +42,10 @@ const SUBJECT_COLORS: Record<string, string> = {
 const FALLBACK_COLORS = ['#EC4899', '#14B8A6', '#8B5CF6', '#F97316', '#0EA5E9'];
 
 interface SubjectCard {
-  /** Card title: a key of common:subjects. */
+  /** Stable id for test ids and React keys. */
   name: 'mathematics' | 'science' | 'english' | 'socialScience' | 'computer' | 'generalKnowledge';
+  /** Card title. Subject names are school data: shown as named, never translated. */
+  label: string;
   icon: LucideIcon;
   /** Icon square colour, card border tint and chevron colour (from the approved design). */
   color: string;
@@ -56,6 +58,7 @@ interface SubjectCard {
 const SUBJECT_CARDS: readonly SubjectCard[] = [
   {
     name: 'mathematics',
+    label: 'Mathematics',
     icon: Calculator,
     color: '#2F80ED',
     border: '#D6E4FA',
@@ -63,14 +66,23 @@ const SUBJECT_CARDS: readonly SubjectCard[] = [
   },
   {
     name: 'science',
+    label: 'Science',
     icon: FlaskConical,
     color: '#2DB36B',
     border: '#D2F1E1',
     matches: ['Science', 'Chemistry'],
   },
-  { name: 'english', icon: BookOpen, color: '#F43F5E', border: '#FADADF', matches: ['English'] },
+  {
+    name: 'english',
+    label: 'English',
+    icon: BookOpen,
+    color: '#F43F5E',
+    border: '#FADADF',
+    matches: ['English'],
+  },
   {
     name: 'socialScience',
+    label: 'Social Science',
     icon: Globe,
     color: '#FB923C',
     border: '#FBE3CC',
@@ -78,6 +90,7 @@ const SUBJECT_CARDS: readonly SubjectCard[] = [
   },
   {
     name: 'computer',
+    label: 'Computer',
     icon: Laptop,
     color: '#8B5CF6',
     border: '#E4DBFB',
@@ -85,6 +98,7 @@ const SUBJECT_CARDS: readonly SubjectCard[] = [
   },
   {
     name: 'generalKnowledge',
+    label: 'General Knowledge',
     icon: Calculator,
     color: '#2F80ED',
     border: '#D6E4FA',
@@ -120,7 +134,6 @@ export function groupBySubject(list: readonly HomeworkDto[]): [string, HomeworkD
  */
 export function HomeworkListScreen() {
   const { t } = useTranslation(['homework', 'common']);
-  const { t: tc } = useTranslation('common');
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -228,15 +241,13 @@ export function HomeworkListScreen() {
             style={styles.subjectHead}
           >
             <ChevronLeft size={scaled(20)} color={subject.color} />
-            <Text style={[styles.subjectHeadText, { color: subject.color }]}>
-              {tc(`subjects.${subject.name}`)}
-            </Text>
+            <Text style={[styles.subjectHeadText, { color: subject.color }]}>{subject.label}</Text>
           </Pressable>
           {homework.filter((hw) => subject.matches.includes(hw.subjectName)).length === 0 ? (
             <StateView
               state="empty"
               title={t('empty')}
-              description={t('emptySubject', { subject: tc(`subjects.${subject.name}`) })}
+              description={t('emptySubject', { subject: subject.label })}
             />
           ) : (
             <View style={styles.list}>
@@ -253,7 +264,7 @@ export function HomeworkListScreen() {
                 key={c.name}
                 testID={`subject-${c.name}`}
                 accessibilityRole="button"
-                accessibilityLabel={tc(`subjects.${c.name}`)}
+                accessibilityLabel={c.label}
                 onPress={() => setSubject(c)}
                 style={({ pressed }) => [
                   styles.card,
@@ -264,7 +275,7 @@ export function HomeworkListScreen() {
                 <View style={[styles.cardIcon, { backgroundColor: c.color }]}>
                   <Icon size={scaled(24)} color="#FFFFFF" />
                 </View>
-                <Text style={styles.cardTitle}>{tc(`subjects.${c.name}`)}</Text>
+                <Text style={styles.cardTitle}>{c.label}</Text>
                 <ChevronRight size={scaled(22)} color={c.color} />
               </Pressable>
             );

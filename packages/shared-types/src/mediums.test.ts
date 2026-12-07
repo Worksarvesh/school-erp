@@ -10,6 +10,24 @@ describe('medium languages', () => {
     }
   });
 
+  it('lists the 10 Maharashtra mediums first, then the rest A-Z, then Other', () => {
+    expect(MEDIUM_LANGUAGE_CODES.slice(0, 10)).toEqual([
+      'marathi',
+      'english',
+      'hindi',
+      'urdu',
+      'gujarati',
+      'sindhi',
+      'kannada',
+      'telugu',
+      'tamil',
+      'bengali',
+    ]);
+    const rest = MEDIUM_LANGUAGE_CODES.slice(10, -1);
+    expect(rest).toEqual([...rest].sort());
+    expect(MEDIUM_LANGUAGE_CODES.at(-1)).toBe('other');
+  });
+
   it('allows semi-English for every language except English', () => {
     expect(canBeSemiEnglish('english')).toBe(false);
     expect(MEDIUM_LANGUAGE_CODES.filter(canBeSemiEnglish)).toHaveLength(19);

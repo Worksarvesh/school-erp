@@ -1,9 +1,9 @@
 /// <reference types="jest" />
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { I18nextProvider } from 'react-i18next';
 import { ThemeProvider } from '@school-erp/ui';
 import { i18n } from '@/i18n';
-import { mockMySyllabi, splitSubtopics } from '@/mock/syllabus';
+import { mockMySyllabi, mySyllabiFor } from '@/mock/syllabus';
 import { useSession } from '@/state/session';
 import { SyllabusChapterScreen } from './SyllabusChapterScreen';
 import { SyllabusScreen, matchesSubject } from './SyllabusScreen';
@@ -28,6 +28,7 @@ describe('Syllabus (published chapters, no progress)', () => {
   afterEach(() => {
     mockMySyllabi.items = items;
     router.useLocalSearchParams = () => ({});
+    useSession.setState({ role: 'student', isHydrated: true });
   });
 
   it('lists each published subject with its chapter count and no progress', async () => {
@@ -38,22 +39,51 @@ describe('Syllabus (published chapters, no progress)', () => {
     expect(screen.queryByText(/%|Completed|In Progress|Teacher/)).toBeNull();
   });
 
-  it.each([
-    [
-      'student',
-      'Your school has not published the syllabus for your class yet. Check again later.',
-    ],
-    [
-      'parent',
-      "The school has not published the syllabus for your child's class yet. Check again later.",
-    ],
-  ] as const)('shows the not-published empty state to a %s', async (role, text) => {
+  it('shows the not-published empty state to a student', async () => {
     mockMySyllabi.items = [];
-    useSession.setState({ role, isHydrated: true });
+    useSession.setState({ role: 'student', isHydrated: true });
     await wrap(<SyllabusScreen />);
     expect(screen.getByTestId('syllabus-empty')).toBeTruthy();
     expect(screen.getByText('No syllabus yet')).toBeTruthy();
-    expect(screen.getByText(text)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Your school has not published the syllabus for your class yet. Check again later.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('parent mode: the empty state, never an error, until the guardian link exists', async () => {
+    expect(mySyllabiFor('parent')).toEqual({ reason: 'not_a_student', items: [] });
+    useSession.setState({ role: 'parent', isHydrated: true });
+    await wrap(<SyllabusScreen />);
+    expect(screen.getByTestId('syllabus-empty')).toBeTruthy();
+    expect(
+      screen.getByText(
+        "The syllabus for your child's class is not available yet. Check again later.",
+      ),
+    ).toBeTruthy();
+    // A deep link to a subject shows nothing either.
+    params({ id: 'english' });
+    await wrap(<SyllabusSubjectScreen />);
+    expect(screen.getByText('Subject not found')).toBeTruthy();
+  });
+
+  it('only chapters with topics open; the others have no chevron and do nothing', async () => {
+    const push = jest
+      .requireMock<{ useRouter: () => { push: jest.Mock } }>('expo-router')
+      .useRouter().push;
+    push.mockClear();
+    params({ id: 'english' });
+    await wrap(<SyllabusSubjectScreen />);
+    expect(screen.getByTestId('chapter-english-ch1').props.accessibilityRole).toBeUndefined();
+    fireEvent.press(screen.getByTestId('chapter-english-ch1'));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId('chapter-english-ch2').props.accessibilityRole).toBe('button');
+    fireEvent.press(screen.getByTestId('chapter-english-ch2'));
+    expect(push).toHaveBeenCalledWith({
+      pathname: '/syllabus/chapter/[chapterId]',
+      params: { chapterId: 'english-ch2' },
+    });
   });
 
   it('shows the chapters in order with units, and a chapter its topics', async () => {
@@ -79,7 +109,6 @@ describe('Syllabus (published chapters, no progress)', () => {
     expect(matchesSubject(maths, 'math')).toBe(true);
     expect(matchesSubject(maths, 'science')).toBe(false);
     expect(matchesChapter(maths.chapters[0]!, 'number line')).toBe(true);
-    expect(splitSubtopics(' a, b ,,c ')).toEqual(['a', 'b', 'c']);
-    expect(splitSubtopics(null)).toEqual([]);
+    expect(matchesChapter(maths.chapters[0]!, 'zzz')).toBe(false);
   });
 });

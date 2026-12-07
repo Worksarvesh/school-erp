@@ -4,26 +4,28 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { mockMySyllabi, splitSubtopics, type MySyllabusChapter } from '@/mock/syllabus';
+import { mySyllabiFor, type MySyllabusChapter } from '@/mock/syllabus';
+import { useSession } from '@/state/session';
 import { fonts } from '@/theme/fonts';
 import { SYLLABUS_BLUE as BLUE, SyllabusHeader, subjectStyle } from '../components/SyllabusKit';
 
-/** Matches chapter title or a subtopic, ignoring case. */
+/** Matches chapter title or a topic, ignoring case. */
 export function matchesChapter(c: MySyllabusChapter, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return !q || [c.title, c.subtopics ?? ''].some((s) => s.toLowerCase().includes(q));
+  return !q || [c.title, ...c.topics].some((s) => s.toLowerCase().includes(q));
 }
 
 /**
  * One subject's published syllabus: the chapters in the school's order, grouped under their unit
- * or part when the textbook has one. Chapters open their topics. No teaching progress in V1.
+ * or part when the textbook has one. Chapters with topics open them; the others are not tappable. No teaching progress in V1.
  * MOCK data only (shaped like GET /my-syllabi).
  */
 export function SyllabusSubjectScreen() {
   const router = useRouter();
   const { t } = useTranslation('syllabus');
   const { id } = useLocalSearchParams<{ id: string }>();
-  const syllabus = mockMySyllabi.items.find((s) => s.id === id);
+  const role = useSession((s) => s.role);
+  const syllabus = mySyllabiFor(role).items.find((s) => s.id === id);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -74,38 +76,53 @@ export function SyllabusSubjectScreen() {
         <View style={styles.list}>
           {chapters.map((c, i) => {
             const unit = c.section && c.section !== chapters[i - 1]?.section ? c.section : null;
-            const topics = splitSubtopics(c.subtopics).length;
+            const topics = c.topics.length;
+            const label = t('chapterA11y', { no: c.chapterNo ?? c.sortOrder, title: c.title });
+            const inner = (
+              <>
+                <View style={styles.number}>
+                  <Text style={styles.numberText}>{c.chapterNo ?? c.sortOrder}</Text>
+                </View>
+                <View style={styles.chapterText}>
+                  <Text style={styles.chapterTitle} numberOfLines={2}>
+                    {c.title}
+                  </Text>
+                  {topics > 0 ? (
+                    <Text style={styles.chapterSub}>{t('topicCount', { count: topics })}</Text>
+                  ) : null}
+                </View>
+              </>
+            );
             return (
               <View key={c.id}>
                 {unit ? <Text style={styles.unit}>{unit}</Text> : null}
-                <Pressable
-                  testID={`chapter-${c.id}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('chapterA11y', {
-                    no: c.chapterNo ?? c.sortOrder,
-                    title: c.title,
-                  })}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/syllabus/chapter/[chapterId]',
-                      params: { chapterId: c.id },
-                    })
-                  }
-                  style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-                >
-                  <View style={styles.number}>
-                    <Text style={styles.numberText}>{c.chapterNo ?? c.sortOrder}</Text>
+                {topics > 0 ? (
+                  <Pressable
+                    testID={`chapter-${c.id}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/syllabus/chapter/[chapterId]',
+                        params: { chapterId: c.id },
+                      })
+                    }
+                    style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+                  >
+                    {inner}
+                    <ChevronRight size={scaled(16)} color="#9CA3AF" />
+                  </Pressable>
+                ) : (
+                  // No topics: nothing to open, so not tappable and no chevron.
+                  <View
+                    testID={`chapter-${c.id}`}
+                    accessible
+                    accessibilityLabel={label}
+                    style={styles.card}
+                  >
+                    {inner}
                   </View>
-                  <View style={styles.chapterText}>
-                    <Text style={styles.chapterTitle} numberOfLines={2}>
-                      {c.title}
-                    </Text>
-                    {topics > 0 ? (
-                      <Text style={styles.chapterSub}>{t('topicCount', { count: topics })}</Text>
-                    ) : null}
-                  </View>
-                  <ChevronRight size={scaled(16)} color="#9CA3AF" />
-                </Pressable>
+                )}
               </View>
             );
           })}

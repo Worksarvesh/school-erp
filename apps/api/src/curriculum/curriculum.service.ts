@@ -109,29 +109,17 @@ export class CurriculumService {
   }
 
   /**
-   * For the syllabus module: every default-board, default-year textbook of a grade matching any
-   * filter, with its clean chapter count, in subject, title, bookId order. Bounded by the
-   * catalogue (a few dozen books per grade and medium), so not paginated.
+   * For the syllabus module: every default-board, default-year textbook of a grade in one medium,
+   * with its clean chapter count, in subject, title, bookId order. Bounded by the catalogue (a
+   * few dozen books per grade and medium), so not paginated.
    */
-  async booksForGrade(
-    grade: number,
-    filters: {
-      medium: string;
-      categories?: { in: readonly string[] } | { notIn: readonly string[] };
-    }[],
-  ) {
+  async booksForGrade(grade: number, medium: string) {
     const rows = await this.prisma.curriculumTextbook.findMany({
       where: {
         boardCode: DEFAULT_BOARD_CODE,
         academicYear: DEFAULT_ACADEMIC_YEAR,
         grade,
-        OR: filters.map((f) => ({
-          medium: f.medium,
-          ...(f.categories &&
-            ('in' in f.categories
-              ? { subjectCategory: { in: [...f.categories.in] } }
-              : { subjectCategory: { notIn: [...f.categories.notIn] } })),
-        })),
+        medium,
       },
       select: { ...TEXTBOOK, _count: { select: { chapters: { where: CLEAN } } } },
       orderBy: [{ subjectName: 'asc' }, { title: 'asc' }, { bookId: 'asc' }],

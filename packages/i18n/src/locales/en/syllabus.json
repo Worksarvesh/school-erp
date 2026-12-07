@@ -27,7 +27,7 @@
   "empty": {
     "title": "No syllabus yet",
     "student": "Your school has not published the syllabus for your class yet. Check again later.",
-    "parent": "The school has not published the syllabus for your child's class yet. Check again later."
+    "parent": "The syllabus for your child's class is not available yet. Check again later."
   },
   "subjectNotFound": "Subject not found",
   "chapterNotFound": "Chapter not found",

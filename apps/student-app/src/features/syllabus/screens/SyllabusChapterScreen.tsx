@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text } from '@school-erp/ui';
-import { findChapter, mockMySyllabi, splitSubtopics } from '@/mock/syllabus';
+import { findChapter, mySyllabiFor } from '@/mock/syllabus';
+import { useSession } from '@/state/session';
 import { fonts } from '@/theme/fonts';
 import { SYLLABUS_BLUE, SyllabusHeader } from '../components/SyllabusKit';
 
@@ -14,7 +15,8 @@ import { SYLLABUS_BLUE, SyllabusHeader } from '../components/SyllabusKit';
 export function SyllabusChapterScreen() {
   const { t: tr } = useTranslation('syllabus');
   const { chapterId } = useLocalSearchParams<{ chapterId: string }>();
-  const found = chapterId ? findChapter(mockMySyllabi, chapterId) : undefined;
+  const role = useSession((s) => s.role);
+  const found = chapterId ? findChapter(mySyllabiFor(role), chapterId) : undefined;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -47,7 +49,7 @@ export function SyllabusChapterScreen() {
   }
 
   const { syllabus, chapter } = found;
-  const topics = splitSubtopics(chapter.subtopics);
+  const topics = chapter.topics;
   const q = query.trim().toLowerCase();
   const shown = topics.filter((s) => !q || s.toLowerCase().includes(q));
 

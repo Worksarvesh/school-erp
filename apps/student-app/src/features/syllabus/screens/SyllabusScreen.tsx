@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { mockMySyllabi, type MySyllabus } from '@/mock/syllabus';
+import { mySyllabiFor, type MySyllabus } from '@/mock/syllabus';
 import { useSession } from '@/state/session';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
@@ -27,7 +27,7 @@ export function SyllabusScreen() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const role = useSession((s) => s.role);
-  const data = mockMySyllabi;
+  const data = mySyllabiFor(role);
   const subjects = data.items.filter((s) => matchesSubject(s, query));
 
   return (

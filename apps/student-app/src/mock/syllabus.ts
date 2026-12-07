@@ -10,8 +10,8 @@ export interface MySyllabusChapter {
   section: string | null;
   chapterNo: string | null;
   title: string;
-  /** Comma-separated, as copied from the textbook catalogue; null when none. */
-  subtopics: string | null;
+  /** One entry per topic, in order; empty when the school listed none. */
+  topics: string[];
 }
 
 export interface MySyllabus {
@@ -42,7 +42,7 @@ const chapters = (
     section: section ?? null,
     chapterNo: String(i + 1),
     title,
-    subtopics,
+    topics: subtopics ? subtopics.split(', ') : [],
   }));
 
 const syllabus = (
@@ -57,6 +57,14 @@ const syllabus = (
   publishedAt: '2026-06-10T09:00:00.000Z',
   chapters: chapters(id, list),
 });
+
+/**
+ * What GET /my-syllabi gives this role. Parents get no syllabi until the guardian link exists
+ * (slice 4): the API answers 200 with `not_a_student`, and the app shows its empty state.
+ */
+export function mySyllabiFor(role: 'student' | 'parent' | null): MySyllabi {
+  return role === 'parent' ? { reason: 'not_a_student', items: [] } : mockMySyllabi;
+}
 
 export const mockMySyllabi: MySyllabi = {
   reason: null,
@@ -99,12 +107,4 @@ export function findChapter(
     if (chapter) return { syllabus: s, chapter };
   }
   return undefined;
-}
-
-/** "Rational numbers, Number line" → ["Rational numbers", "Number line"]. */
-export function splitSubtopics(subtopics: string | null): string[] {
-  return (subtopics ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
 }

@@ -16,7 +16,13 @@ import type {
   SuggestionsQuery,
   UpdateChapterDto,
 } from './syllabus.dto.js';
-import { boardSupported, catalogueFilters, rankBooks } from './syllabus.rules.js';
+import {
+  boardSupported,
+  catalogueMedium,
+  cleanTopics,
+  rankBooks,
+  splitTopics,
+} from './syllabus.rules.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -29,7 +35,7 @@ const CHAPTER_SELECT = {
   section: true,
   chapterNo: true,
   title: true,
-  subtopics: true,
+  topics: true,
   sourceChapterId: true,
 } as const;
 
@@ -120,7 +126,10 @@ export class SyllabusService {
     if (!boardSupported(school)) {
       return { reason: 'board_not_supported' as const, items: [] };
     }
-    const books = await this.curriculum.booksForGrade(scope.grade, catalogueFilters(scope));
+    const books = await this.curriculum.booksForGrade(
+      scope.grade,
+      catalogueMedium(scope, scope.subjectName),
+    );
     if (books.length === 0) {
       return { reason: 'no_books_for_medium' as const, items: [] };
     }
@@ -231,7 +240,7 @@ export class SyllabusService {
           section: c.section,
           chapterNo: c.chapterNo,
           title: c.title,
-          subtopics: c.subtopics,
+          topics: splitTopics(c.subtopics),
           sourceChapterId: c.id,
           createdBy: tenant.userId,
         })),
@@ -302,7 +311,7 @@ export class SyllabusService {
             title: dto.title.trim(),
             section: dto.section?.trim() || null,
             chapterNo: dto.chapterNo?.trim() || null,
-            subtopics: dto.subtopics?.trim() || null,
+            topics: cleanTopics(dto.topics) ?? [],
             createdBy: tenant.userId,
           },
           select: CHAPTER_SELECT,
@@ -330,7 +339,7 @@ export class SyllabusService {
             title: dto.title?.trim(),
             section: blankToNull(dto.section),
             chapterNo: blankToNull(dto.chapterNo),
-            subtopics: blankToNull(dto.subtopics),
+            topics: cleanTopics(dto.topics),
           },
         });
         if (count === 0) {
@@ -434,7 +443,7 @@ export class SyllabusService {
               section: true,
               chapterNo: true,
               title: true,
-              subtopics: true,
+              topics: true,
             },
           },
         },

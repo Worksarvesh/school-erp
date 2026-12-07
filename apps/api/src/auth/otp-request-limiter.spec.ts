@@ -1,4 +1,4 @@
-import { OtpRequestLimiter } from './otp-request-limiter.js';
+import { MAX_TRACKED_KEYS, OtpRequestLimiter } from './otp-request-limiter.js';
 
 describe('OtpRequestLimiter', () => {
   const phone = '+919000010101';
@@ -23,5 +23,17 @@ describe('OtpRequestLimiter', () => {
     const limiter = new OtpRequestLimiter();
     expect(limiter.tryAcquire(phone, 0)).toBe(true);
     expect(limiter.tryAcquire('+919000010102', 0)).toBe(true);
+  });
+
+  it('stays capped when every tracked number is recent: the oldest number goes', () => {
+    const limiter = new OtpRequestLimiter();
+    expect(limiter.tryAcquire(phone, 0)).toBe(true);
+    for (let i = 1; i < MAX_TRACKED_KEYS; i++) limiter.tryAcquire(`+91${i}`, 0);
+    expect(limiter.tryAcquire('+919999999999', 1_000)).toBe(true);
+    // The oldest number was dropped, so its 30-second cooldown is gone.
+    expect(limiter.tryAcquire(phone, 1_000)).toBe(true);
+    expect((limiter as unknown as { requests: Map<string, number[]> }).requests.size).toBe(
+      MAX_TRACKED_KEYS,
+    );
   });
 });

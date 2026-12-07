@@ -309,6 +309,19 @@
     e.code = j && j.error && j.error.code;
     return e;
   }
+  /* Every string the API returns is HTML-escaped (<, > and ") here, once: the design writes many of
+     them into HTML without esc() (names, school, titles), so a name like <img onerror=...> must
+     never become markup. The design's own esc() is left exactly as it is (it also escapes whole
+     embedded pages), so where it is used a name that really contains <, > or " shows them as
+     entities; ordinary text is unchanged. Sign-in secrets are kept exactly as sent: they are shown
+     once and downloaded as text. */
+  var RAW_KEYS = { accessToken: 1, refreshToken: 1, temporaryPassword: 1 };
+  function htmlSafe(k, v) {
+    return typeof v === 'string' && !RAW_KEYS[k] ? v.replace(/[<>"]/g, escChar) : v;
+  }
+  function escChar(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  }
   function http(method, path, body, opt) {
     opt = opt || {};
     var h = { accept: 'application/json' };
@@ -333,7 +346,7 @@
         return r.text().then(function (t) {
           var j;
           try {
-            j = t ? JSON.parse(t) : null;
+            j = t ? JSON.parse(t, htmlSafe) : null;
           } catch (_) {
             j = null;
           }
@@ -446,6 +459,10 @@
     return (e && e.message) || 'Something went wrong. Try again.';
   }
   function say(m) {
+    /* The toast writes text, not HTML: undo the API escaping (htmlSafe). */
+    m = String(m).replace(/&(lt|gt|quot);/g, function (_, e) {
+      return { lt: '<', gt: '>', quot: '"' }[e];
+    });
     if (typeof toast === 'function' && S.role && S.role !== 'principal' && S.role !== 'vp')
       toast(m);
     else if (window.__P2) __P2.toast(m);
@@ -473,6 +490,15 @@
     return v == null || isNaN(v) ? '—' : v + '%';
   };
 
+  /* A language picked in the app is saved to the signed-in account. One picked on the sign-in
+     screen is kept for this visit and saved once the user is signed in (loadMe). Best effort: the
+     page has already switched. */
+  var pickedLang = null;
+  BR.savePreferredLanguage = function (lang) {
+    if (!(sess && sess.at)) pickedLang = lang;
+    else http('PATCH', '/me/preferences', { preferredLanguage: lang }).catch(function () {});
+  };
+
   /* ---------- sign-in ---------- */
   function startSession(t, roleKey) {
     sess = { at: t.accessToken, rt: t.refreshToken, mustChange: !!t.mustChangePassword };
@@ -484,6 +510,12 @@
   /* Who is signed in, and in which school with which permissions. */
   function loadMe(roleKey) {
     return http('GET', '/me').then(function (me) {
+      /* UI language: one picked on the sign-in screen in this visit is saved to the account;
+         otherwise the account's saved choice wins over the device's (i18n.js). */
+      if (pickedLang) {
+        BR.savePreferredLanguage(pickedLang);
+        pickedLang = null;
+      } else if (window.I18N && me.preferredLanguage) I18N.fromServer(me.preferredLanguage);
       var want = ROLE_KEY[roleKey],
         mine = (me.schools || []).filter(function (s) {
           return (s.roles || []).indexOf(want) > -1;
@@ -2711,10 +2743,9 @@
       },
     );
   };
+  /* For API text only (already escaped by htmlSafe): its entities stay, anything else is escaped. */
   function escH(v) {
-    return String(v).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
+    return String(v).replace(/&(?!(?:lt|gt|quot);)|[<>"]/g, escChar);
   }
   /* Sheet rows for the school switcher (Principal with Admin workspaces). */
   function schoolRows() {

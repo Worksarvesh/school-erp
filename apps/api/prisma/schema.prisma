@@ -175,16 +175,18 @@ model School {
 /// username: school-issued login (staff, students), stored lower case, e.g. sch0001ts0001
 /// (school code + role code s/a/vp/ts/nts + 4-digit number). Shown in capitals by the apps.
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  fullName        String     @map("full_name")
-  username        String?    @unique
-  phone           String?    @unique
-  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz
-  email           String?    @unique
-  status          UserStatus @default(active)
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  id                String     @id @default(uuid(7)) @db.Uuid
+  fullName          String     @map("full_name")
+  username          String?    @unique
+  phone             String?    @unique
+  phoneVerifiedAt   DateTime?  @map("phone_verified_at") @db.Timestamptz
+  email             String?    @unique
+  status            UserStatus @default(active)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz
+  /// UI language of the apps: 'en' | 'hi' | 'mr' (CHECK in the migration).
+  preferredLanguage String     @default("en") @map("preferred_language") @db.VarChar(2)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   memberships   SchoolMembership[]
   credential    Credential?

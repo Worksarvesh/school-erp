@@ -1,6 +1,8 @@
 // Builds the staff web app from the approved design, design/school-app-v2.html (read only, never
 // changed). The page is copied as it is, plus:
 //   - bridge.js (API client, sign-in, data loading, writes), loaded before the design's scripts;
+//   - i18n.js (UI language: English, Hindi, Marathi; see src/i18n.js), loaded first, with the
+//     staff texts of packages/i18n inlined, and the Noto Sans Devanagari files in fonts/;
 //   - the patches in src/patches.mjs, applied to the design's scripts. Every patch must match
 //     exactly the number of times it expects, or the build stops, so a design update can't
 //     silently break the wiring.
@@ -20,10 +22,14 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JS_PATCHES } from '../src/patches.mjs';
+import { i18nData } from './i18n-data.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, '..');
 const design = resolve(app, '../../design/school-app-v2.html');
+// Noto Sans Devanagari for Hindi and Marathi (the student app uses the same package).
+const fontDir = resolve(app, 'node_modules/@expo-google-fonts/noto-sans-devanagari');
+const FONT_WEIGHTS = { 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' };
 
 const count = (hay, needle) => hay.split(needle).length - 1;
 
@@ -58,18 +64,31 @@ const firstScript = '<body>\n<div class="app" id="app"></div>\n\n<script>';
 if (count(source, firstScript) !== 1) throw new Error('school-app-v2.html: page body not found');
 const page = applyPatches(source).replace(
   firstScript,
-  '<body>\n<div class="app" id="app"></div>\n\n<script src="bridge.js"></script>\n<script>',
+  '<body>\n<div class="app" id="app"></div>\n\n<script src="i18n.js"></script>\n<script src="bridge.js"></script>\n<script>',
 );
+
+const i18nJs = `window.I18N_DATA = ${JSON.stringify(i18nData())};\n${readFileSync(join(app, 'src/i18n.js'), 'utf8')}`;
+const writeI18n = (dir) => {
+  writeFileSync(join(dir, 'i18n.js'), i18nJs);
+  mkdirSync(join(dir, 'fonts'), { recursive: true });
+  for (const [w, name] of Object.entries(FONT_WEIGHTS))
+    copyFileSync(
+      join(fontDir, `${w}${name}`, `NotoSansDevanagari_${w}${name}.ttf`),
+      join(dir, 'fonts', `NotoSansDevanagari-${w}.ttf`),
+    );
+};
 
 const out = join(app, 'dist');
 clean(out);
 writeFileSync(join(out, 'index.html'), page);
 copyFileSync(join(app, 'src/bridge.js'), join(out, 'bridge.js'));
+writeI18n(out);
 
 const proof = join(app, 'dist-proof');
 clean(proof);
 writeFileSync(join(proof, 'index.html'), page);
 copyFileSync(join(app, 'src/bridge-off.js'), join(proof, 'bridge.js'));
+writeI18n(proof);
 writeFileSync(join(proof, 'original.html'), original);
 
 console.log(

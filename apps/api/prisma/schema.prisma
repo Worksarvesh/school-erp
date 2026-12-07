@@ -922,6 +922,8 @@ model ApprovalRequest {
   rejectReason          String?        @map("reject_reason")
   /// Id of the record the approval created (staff, student), when the type applies one.
   appliedRef            String?        @map("applied_ref") @db.Uuid
+  /// When the requester got the created account's sign-in details (once only).
+  credentialsIssuedAt   DateTime?      @map("credentials_issued_at") @db.Timestamptz
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 

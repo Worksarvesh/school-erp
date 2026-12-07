@@ -2119,7 +2119,8 @@
     return true;
   }
   /* Login details for an approved staff or student addition: asked once, for the Request pending
-     screen of the person who sent it (the approval never shows a password to the approver). */
+     screen of the person who sent it (the approval never shows a password to the approver). The
+     API gives them out once per request; after that the temporary password is not shown again. */
   var CRED_ASKED = {};
   function apCredentials() {
     var r = S.req,
@@ -2141,8 +2142,9 @@
         it.rec.pw = c.credentials.temporaryPassword;
         if (S.req === r && curKey() === 'reqpend') render(true);
       },
-      function () {
-        CRED_ASKED[it.sid] = false;
+      function (e) {
+        // Given out once only (409 after that, e.g. after a reload): asking again cannot help.
+        CRED_ASKED[it.sid] = !!e && (e.status === 409 || e.status === 403);
       },
     );
   }

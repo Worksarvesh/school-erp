@@ -84,11 +84,8 @@ const routes = servedRoutes(app);
 const schoolRoutes = routes.filter(isSchoolRoute);
 const authenticatedRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'authenticated');
 const platformRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'platform');
-const auth: Record<string, string> = {
-  [ADMIN_A]: await bearer(app, ADMIN_A),
-  [ADMIN_B]: await bearer(app, ADMIN_B),
-  [VERIFIER]: await bearer(app, VERIFIER),
-};
+// Filled in beforeAll, once the users exist: every token is on a real, live session.
+const auth: Record<string, string> = {};
 let owner: pg.Client;
 
 function label(r: ServedRoute) {
@@ -236,6 +233,9 @@ beforeAll(async () => {
         SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
         FROM permissions p WHERE p.key = 'inventory.manage';
     `);
+  }
+  for (const userId of [ADMIN_A, ADMIN_B, VERIFIER]) {
+    auth[userId] = await bearer(app, userId);
   }
 });
 

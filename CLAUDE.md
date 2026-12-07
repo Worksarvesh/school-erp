@@ -25,7 +25,7 @@ Update this marker when a step starts or finishes.
 - Schema changes: edit `prisma/schema.prisma`, then `pnpm --filter api exec prisma migrate dev --create-only --name <name>`, append any RLS SQL, then `pnpm --filter api run db:migrate` and `pnpm --filter api run db:generate` (Prisma 7 does not regenerate the client on migrate).
 - Migrations grant and revoke on the roles `school_erp_app` and `school_erp_auth_lookup` by name; every environment must use those names (the Docker init script creates them).
 - If `prisma migrate dev` stops with "non-interactive", generate the SQL with `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script -o prisma/migrations/<timestamp>_<name>/migration.sql`, then `prisma migrate deploy`.
-- Tests get real access tokens from `bearer(app, userId)` in `test/support/test-app.ts`; there is no identity stub. Tests never truncate `permissions` / `role_permissions`.
+- Tests get real access tokens from `bearer(app, userId)` in `test/support/test-app.ts`, each on a real session (every request checks its session is live, so the user must exist first); there is no identity stub. Tests never truncate `permissions` / `role_permissions`.
 - Demo data: `pnpm --filter api run seed` (idempotent; extend `src/seed/demo-data.ts` with each slice).
 
 ## How we work
@@ -69,7 +69,7 @@ Update this marker when a step starts or finishes.
 - `users` are global (one person, one account). Access comes from `school_memberships(user_id, school_id, role, status)`.
 - Roles: principal, school_admin, vice_principal, teacher, non_teaching_staff, student, parent. `office_clerk`, `accountant`, `other_staff` remain in the live enum only until the V1.2 contract migration and get no grants. Non-teaching job titles are school-configured designations (`staff_designations`) and never grant permissions. There is no IT Staff role.
 - **Guards check permissions, never role names.** Permissions come from a `role -> permission` table (seeded defaults, per-school overrides later).
-- Passwords use argon2id. Access JWT lasts 15 min. Refresh tokens rotate and are stored hashed in `sessions`, with reuse detection. OTP only for registration, recovery and step-up.
+- Passwords use argon2id. Access JWT lasts 15 min and is accepted only while its session is live and its user active (`auth_session_active()`, one lookup per request). Refresh tokens rotate and are stored hashed in `sessions`, with reuse detection. OTP only for registration, recovery and step-up.
 - Generic error messages (no account enumeration). Rate limits per IP, phone and account.
 - **Own auth** behind `AuthProvider` (`apps/api/src/auth/`). The access JWT carries only `sub` and `sid`; HS256, issuer and audience are pinned. Never put roles or permissions in tokens.
 - **OTP (interim fixed provider).** Principal OTP login is built (slice 2B) with `OTP_PROVIDER=fixed`: every code is `OTP_FIXED_CODE` (default `999999` locally and in tests) and nothing is sent. Challenges, expiry, attempts and rate limits are real (`otp_challenges`, reached only through the `auth_otp_*` SECURITY DEFINER functions; HMAC with `OTP_HASH_SECRET`). `APP_ENV` and `OTP_PROVIDER` are required (no defaults); `fixed` is allowed only when `APP_ENV` is `development` or `test`, otherwise the API refuses to start. Never log the code. A real SMS provider (`OTP_PROVIDER=sms`) is a production blocker. Step-up still calls `StepUpProvider`, whose default answers 501 `not_enabled`.

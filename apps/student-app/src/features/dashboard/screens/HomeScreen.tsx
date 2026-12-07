@@ -143,7 +143,9 @@ export function HomeScreen() {
         <View style={[styles.hero, SOFT_SHADOW]}>
           <View style={styles.flex}>
             <Text style={styles.heroTitle}>{t('hero.title')}</Text>
-            <Text style={styles.heroSubtitle}>{t('hero.subtitle')}</Text>
+            <Text style={styles.heroSubtitle}>
+              {t(FEATURES.assignments ? 'hero.subtitle' : 'hero.subtitleNoAssignments')}
+            </Text>
           </View>
           <Image
             source={require('../../../../assets/images/home/hero.png')}

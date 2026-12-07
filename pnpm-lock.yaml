@@ -529,6 +529,9 @@ importers:
       '@school-erp/config':
         specifier: workspace:*
         version: link:../config
+      '@school-erp/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2

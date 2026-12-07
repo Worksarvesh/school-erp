@@ -1,0 +1,25 @@
+{
+  "semiEnglish": "सेमी-इंग्रजी",
+  "names": {
+    "marathi": "मराठी",
+    "english": "इंग्रजी",
+    "hindi": "हिंदी",
+    "urdu": "उर्दू",
+    "gujarati": "गुजराती",
+    "sindhi": "सिंधी",
+    "kannada": "कन्नड",
+    "telugu": "तेलुगू",
+    "tamil": "तमिळ",
+    "bengali": "बंगाली",
+    "assamese": "आसामी",
+    "kashmiri": "काश्मिरी",
+    "konkani": "कोंकणी",
+    "malayalam": "मल्याळम",
+    "manipuri": "मणिपुरी",
+    "nepali": "नेपाळी",
+    "odia": "ओडिया",
+    "punjabi": "पंजाबी",
+    "sanskrit": "संस्कृत",
+    "other": "इतर"
+  }
+}

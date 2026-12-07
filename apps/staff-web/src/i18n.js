@@ -28,6 +28,9 @@
   var SKIP =
     '[data-i18n-skip],.ava,.nm,.mono,.bub,.aid,.ytag,.ttr .tm,.mrow .rm,.diff .o,.diff .n,optgroup,script,style,textarea';
   var DATA = window.I18N_DATA || {};
+  /* Medium (language) names are translated only inside these elements: elsewhere "Hindi" may be a
+     subject the school named, which stays as named. */
+  var MEDIUM = '[data-i18n-medium]';
 
   var lang = 'en';
   try {
@@ -124,6 +127,27 @@
     });
   }
 
+  /* "Semi-English Marathi, English" -> each medium name in the language; longest first, whole
+     words only ("English" inside "Semi-English" is left to the longer name). */
+  var mediumRes = {};
+  function mediumify(text, l) {
+    var res =
+      mediumRes[l] ||
+      (mediumRes[l] = ((DATA.mediums && DATA.mediums[l]) || [])
+        .slice()
+        .sort(function (x, y) {
+          return y[0].length - x[0].length;
+        })
+        .map(function (p) {
+          return [new RegExp('(^|[^A-Za-z-])' + escRe(p[0]) + '(?![A-Za-z])', 'g'), p[1]];
+        }));
+    return res.reduce(function (t, r) {
+      return t.replace(r[0], function (_m, pre) {
+        return pre + r[1];
+      });
+    }, text);
+  }
+
   /* A whole text first; else its parts between " · ", " • " and ", " ("Roll 3 · Attendance"):
      each part that is a UI text is translated, the rest (names, classes) stays. */
   var SEP = /(\s+[·•]\s*|,\s+)/;
@@ -197,6 +221,7 @@
       next = en;
     if (lang !== 'en' && t && /[A-Za-z]/.test(t) && !skipped(n.parentElement)) {
       var tr = /^[A-Z]$/.test(t) ? weekdayInitial(n) : translate(t, lang);
+      if (n.parentElement.closest(MEDIUM)) tr = mediumify(tr == null ? t : tr, lang);
       if (tr != null) next = en.replace(t, tr);
     }
     wroteText.set(n, next);
@@ -213,6 +238,7 @@
     var next = o[a];
     if (lang !== 'en' && /[A-Za-z]/.test(next) && !skipped(el)) {
       var tr = translate(next.trim(), lang);
+      if (el.closest(MEDIUM)) tr = mediumify(tr == null ? next.trim() : tr, lang);
       if (tr != null) next = tr;
     }
     w[a] = next;

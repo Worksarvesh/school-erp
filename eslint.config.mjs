@@ -139,4 +139,10 @@ export default tseslint.config(
     rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
   },
   prettier,
+  {
+    // CommonJS: Expo's app.config.js and the shared release URL check (packages/config).
+    files: ['apps/*/app.config.js', 'packages/config/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );

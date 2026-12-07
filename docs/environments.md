@@ -28,3 +28,7 @@ The API refuses to start unless these are set explicitly; nothing defaults to de
 
 - **API** (helmet, `src/security-headers.ts`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` (only that: the API serves JSON, and Swagger UI in development needs its inline scripts), no `X-Powered-By`. `Strict-Transport-Security` only when `APP_ENV` is `staging` or `production`.
 - **Staff web** (`scripts/serve.mjs`): the same three headers on every file; the page also gets the CSP the build writes to `dist/csp.txt` (`scripts/csp.mjs`: inline scripts by SHA-256 hash, no `'unsafe-eval'`, `frame-ancestors 'none'`). HSTS when served over TLS, or with `HSTS=1` behind a TLS-terminating proxy.
+
+## Mobile app URLs
+
+`EXPO_PUBLIC_STAFF_WEB_URL` (staff app) and `EXPO_PUBLIC_API_URL` (student app) have local `http://` fallbacks in development builds only. Preview and production builds (`EAS_BUILD_PROFILE=preview|production`, or `NODE_ENV=production`, as `expo export` sets) must set an `https://` address: each app's `app.config.js` (`packages/config/release-env.cjs`) refuses the build otherwise, and a release bundle without one refuses to start.

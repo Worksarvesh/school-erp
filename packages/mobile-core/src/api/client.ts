@@ -26,12 +26,25 @@ function processQueue(error: unknown, token: string | null = null): void {
   failedQueue = [];
 }
 
+declare const __DEV__: boolean | undefined;
+
+/**
+ * The API address. A local http fallback exists only in development (React Native's __DEV__);
+ * a release build must be given an https address (security hardening L4).
+ */
+export function apiBaseUrl(baseURL?: string): string {
+  const url = baseURL || process.env['EXPO_PUBLIC_API_URL'] || process.env['NEXT_PUBLIC_API_URL'];
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    return url || 'http://localhost:3000';
+  }
+  if (!url?.startsWith('https://')) {
+    throw new Error('EXPO_PUBLIC_API_URL must be an https:// address in a release build');
+  }
+  return url;
+}
+
 export function createApiClient(baseURL?: string): AxiosInstance {
-  const url =
-    baseURL ||
-    process.env['EXPO_PUBLIC_API_URL'] ||
-    process.env['NEXT_PUBLIC_API_URL'] ||
-    'http://localhost:3000';
+  const url = apiBaseUrl(baseURL);
 
   const client = axios.create({
     baseURL: url,

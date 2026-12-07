@@ -11,12 +11,12 @@ $env:EXPO_PUBLIC_STAFF_WEB_URL = "http://<your PC's Wi-Fi IP>:5180"   # for a ph
 pnpm --filter school-app start
 ```
 
-If `EXPO_PUBLIC_STAFF_WEB_URL` isn't set, the app uses:
+If `EXPO_PUBLIC_STAFF_WEB_URL` isn't set, a development build uses:
 
 - `http://10.0.2.2:5180` on the Android emulator, which reaches the PC;
 - `http://localhost:5180` elsewhere.
 
-In production, set it to the deployed https address.
+Preview and production builds (`EAS_BUILD_PROFILE=preview|production`, or any `NODE_ENV=production` bundle such as `expo export`) need the deployed `https://` address: `app.config.js` refuses the build without one, and a release build without it refuses to start.
 
 ## What the app adds around the page
 

@@ -934,8 +934,9 @@ enum TeacherAssignmentType {
 /// module. Never overwritten (trigger): a change closes the open row (valid_to) and inserts a new
 /// one. New rows come from a teacher addition or an approved teacher_assignment_change request.
 /// The academic year is the section's. CHECK (type = 'class_teacher') = (subject_id IS NULL).
-/// Partial uniques (SQL): one open class teacher per section and per teacher; one open subject
-/// teacher per (section, subject).
+/// Partial uniques (declared below): one open class teacher per section and per teacher; one open
+/// subject teacher per (section, subject). Unique among open rows only: never use them as
+/// findUnique / upsert keys (closed rows share the same values).
 model TeacherAssignment {
   id                String                @id @default(uuid(7)) @db.Uuid
   schoolId          String                @map("school_id") @db.Uuid
@@ -958,6 +959,9 @@ model TeacherAssignment {
   subject         Subject?         @relation(fields: [schoolId, subjectId], references: [schoolId, id])
   approvalRequest ApprovalRequest? @relation(fields: [schoolId, approvalRequestId], references: [schoolId, id])
 
+  @@unique([schoolId, sectionId], map: "teacher_assignments_one_class_teacher_per_section", where: raw("type = 'class_teacher' AND valid_to IS NULL"))
+  @@unique([schoolId, staffId], map: "teacher_assignments_one_class_per_teacher", where: raw("type = 'class_teacher' AND valid_to IS NULL"))
+  @@unique([schoolId, sectionId, subjectId], map: "teacher_assignments_one_subject_teacher", where: raw("type = 'subject_teacher' AND valid_to IS NULL"))
   @@index([schoolId, staffId, validTo])
   @@index([schoolId, sectionId, validTo])
   @@map("teacher_assignments")
@@ -968,7 +972,8 @@ model TeacherAssignment {
 /// the member's roles grant the key OR an open grant exists, read on every request, so a revoke
 /// stops access at once. Granted and revoked with permissions.grant, audited. A trigger refuses
 /// keys that are not grantable and users without an active staff record. Never deleted: revoked.
-/// Partial unique (SQL): one open grant per (school, user, permission).
+/// Partial unique (declared below): one open grant per (school, user, permission). Unique among
+/// open rows only: never use it as a findUnique / upsert key (revoked rows share the same values).
 model UserPermissionGrant {
   id           String    @id @default(uuid(7)) @db.Uuid
   schoolId     String    @map("school_id") @db.Uuid
@@ -985,6 +990,7 @@ model UserPermissionGrant {
   user       User       @relation(fields: [userId], references: [id])
   permission Permission @relation(fields: [permissionId], references: [id])
 
+  @@unique([schoolId, userId, permissionId], map: "user_permission_grants_one_open", where: raw("revoked_at IS NULL"))
   @@index([schoolId, userId, revokedAt])
   @@map("user_permission_grants")
 }

@@ -33,6 +33,7 @@
     "signInAs": "Sign in as {{role}}",
     "credsFromPrincipal": "Use the username and password your Principal shared with you.",
     "credsFromAdmin": "Use the username and password your school admin shared with you.",
+    "credsFromAppTeam": "Use the username and password the app team shared with you.",
     "username": "Username",
     "password": "Password",
     "forgotQ": "Forgot password?",
@@ -61,7 +62,8 @@
       "offline": "The server can’t be reached. Check your connection and try again.",
       "generic": "Something went wrong. Try again.",
       "sessionEnded": "Your session has ended. Sign in again.",
-      "noSchool": "No school is linked to this number yet."
+      "noSchool": "No school is linked to this number yet.",
+      "emailRequired": "Enter the email address of your account."
     }
   },
   "role": {

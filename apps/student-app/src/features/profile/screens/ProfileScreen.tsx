@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@school-erp/i18n';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { queryClient } from '@school-erp/mobile-core';
 import { useAccount } from '@/api/account';
 import { studentApi } from '@/api/studentApi';
 import { useFormat, useLanguage } from '@/i18n';
@@ -38,8 +37,8 @@ export function ProfileScreen() {
     router.push({ pathname: '/profile-section/[section]', params: { section: id } });
 
   const onLogout = async () => {
-    await studentApi.signOut(); // ends the session on the server, then on the device
-    queryClient.clear(); // the next account must not see this one's cached data
+    // Ends the session on the server, then on the device (tokens, API cache, typed fields).
+    await studentApi.signOut();
     router.replace('/(auth)/splash');
   };
 

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SecureStorage } from '@school-erp/mobile-core';
+import { SecureStorage, useAuthStore } from '@school-erp/mobile-core';
 import type { BloodGroup, Gender } from '@/mock/student';
 
 /**
@@ -78,6 +78,14 @@ export const useSession = create<SessionState>((set, get) => ({
 
   saveProfile: (optionalProfile) => set({ optionalProfile }),
 }));
+
+// The fields a student types live only in memory, for the signed-in student. Every way a session
+// ends (sign-out, failed refresh) drops them, so the next student on this device never sees them.
+useAuthStore.subscribe((now, before) => {
+  if (before.isAuthenticated && !now.isAuthenticated) {
+    useSession.getState().saveProfile({});
+  }
+});
 
 export type LandingRoute = '/(onboarding)/complete-profile' | '/(tabs)';
 

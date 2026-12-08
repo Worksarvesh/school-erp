@@ -1,4 +1,8 @@
 /// <reference types="jest" />
+import type * as StudentApiModule from '@/api/studentApi';
+import type * as AccountMock from '@/mock/account';
+import type * as SyllabusMock from '@/mock/syllabus';
+
 // Device and navigation stand-ins for jest: secure storage lives in memory (shared across
 // jest.isolateModules, like the phone's storage across an app restart), sign-in state is a stub.
 jest.mock('@school-erp/mobile-core', () => {
@@ -15,10 +19,32 @@ jest.mock('@school-erp/mobile-core', () => {
   });
   return {
     useAuthStore,
+    apiClient: {},
+    queryClient: { clear: jest.fn() },
     SecureStorage: {
       getItem: async (k: string) => store.get(k) ?? null,
       setItem: async (k: string, v: string) => void store.set(k, v),
       removeItem: async (k: string) => void store.delete(k),
+    },
+  };
+});
+
+// The API: sample answers (src/mock/account.ts, src/mock/syllabus.ts); a test overrides one with
+// jest.mocked(studentApi.x).mockRejectedValueOnce(...). Helpers (toSession, errorCode) stay real.
+jest.mock('@/api/studentApi', () => {
+  const actual = jest.requireActual<typeof StudentApiModule>('@/api/studentApi');
+  const account = jest.requireActual<typeof AccountMock>('@/mock/account');
+  const syllabus = jest.requireActual<typeof SyllabusMock>('@/mock/syllabus');
+  return {
+    ...actual,
+    studentApi: {
+      signIn: jest.fn(),
+      changePassword: jest.fn(async () => undefined),
+      me: jest.fn(),
+      savePreferredLanguage: jest.fn(async () => undefined),
+      studentProfile: jest.fn(async () => account.mockStudentCard),
+      mySyllabi: jest.fn(async () => syllabus.mockMySyllabi),
+      signOut: jest.fn(async () => undefined),
     },
   };
 });

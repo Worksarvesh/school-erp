@@ -1,0 +1,58 @@
+import { isLanguage, type Language } from '@school-erp/i18n';
+import { create } from 'zustand';
+import { useAuthStore } from '@school-erp/mobile-core';
+import { studentApi, toSession } from '@/api/studentApi';
+import type { SignInResult } from '@/api/types';
+import { useLanguage } from '@/i18n';
+
+/**
+ * A sign-in that still needs a new password (temporary password). Held in memory only, never on
+ * the device: closing the app before choosing one means signing in again.
+ */
+interface PendingSignIn {
+  pending: { result: SignInResult; currentPassword: string } | null;
+  set: (pending: PendingSignIn['pending']) => void;
+}
+export const usePendingSignIn = create<PendingSignIn>((set) => ({
+  pending: null,
+  set: (pending) => set({ pending }),
+}));
+
+/**
+ * After a correct password: applies the account's language (or saves the one picked on
+ * the sign-in screen to the account), then stores the session, unless a new password is needed
+ * first. Returns where the sign-in stands.
+ */
+export async function finishSignIn(
+  result: SignInResult,
+  currentPassword: string,
+): Promise<'signed-in' | 'change-password'> {
+  const auth = { headers: { Authorization: `Bearer ${result.accessToken}` } };
+  const me = await studentApi.me(auth).catch(() => null);
+  const server = me && isLanguage(me.preferredLanguage) ? me.preferredLanguage : null;
+  const language = await useLanguage.getState().afterSignIn(server);
+  if (language.saveToServer) {
+    await studentApi
+      .savePreferredLanguage(language.language as Language, auth)
+      .catch(() => undefined);
+  }
+  if (result.mustChangePassword) {
+    usePendingSignIn.getState().set({ result, currentPassword });
+    return 'change-password';
+  }
+  await useAuthStore.getState().setSession(toSession(result));
+  return 'signed-in';
+}
+
+/** Replaces the temporary password, then stores the session (this device stays signed in). */
+export async function completePasswordChange(newPassword: string): Promise<void> {
+  const pending = usePendingSignIn.getState().pending;
+  if (!pending) {
+    throw new Error('no pending sign-in');
+  }
+  await studentApi.changePassword(pending.currentPassword, newPassword, {
+    headers: { Authorization: `Bearer ${pending.result.accessToken}` },
+  });
+  usePendingSignIn.getState().set(null);
+  await useAuthStore.getState().setSession(toSession(pending.result));
+}

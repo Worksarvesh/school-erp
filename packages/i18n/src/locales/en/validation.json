@@ -8,7 +8,8 @@
     "noSpaces": "Password cannot contain spaces",
     "minLength": "Password must be at least {{min}} characters",
     "number": "Password must contain a number",
-    "special": "Password must contain a special character (e.g. @ # $ !)"
+    "special": "Password must contain a special character (e.g. @ # $ !)",
+    "mismatch": "The two passwords do not match"
   },
   "mobile": {
     "required": "Enter your mobile number",

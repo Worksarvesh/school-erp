@@ -1,8 +1,9 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { NotEnabledException } from '../common/errors.js';
+import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { AuthenticatedGuard, CurrentIdentity } from './authenticated.guard.js';
 import { LoginDto, OtpRequestDto, OtpVerifyDto, PasswordResetDto, RefreshDto } from './auth.dto.js';
 import { AuthProvider, type RequestMeta } from './auth-provider.js';
@@ -16,7 +17,16 @@ export const metaOf = (request: Request): RequestMeta => ({ ip: request.ip ?? nu
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
 export class AuthController {
-  constructor(private readonly auth: AuthProvider) {}
+  constructor(
+    private readonly auth: AuthProvider,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  /** Which sign-in methods this server offers. `otp: false` (OTP_PROVIDER=disabled): passwords only. */
+  @Get('options')
+  options(): { otp: boolean } {
+    return { otp: this.config.otpProvider !== 'disabled' };
+  }
 
   @Post('login')
   @HttpCode(200)

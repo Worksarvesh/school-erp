@@ -252,6 +252,9 @@ describe('OTP_PROVIDER=disabled (public staging: password sign-in only)', () => 
     try {
       disabled = await createTestApp(prisma);
       const send = () => request(disabled!.getHttpServer());
+      // The staff app reads this to offer the Principal the password screen instead of OTP.
+      expect((await send().get('/v1/auth/options').expect(200)).body).toEqual({ otp: false });
+      expect((await http().get('/v1/auth/options').expect(200)).body).toEqual({ otp: true });
       for (const phone of [KNOWN_PHONE, freshPhone()]) {
         const issued = await send().post('/v1/auth/otp/request').send({ phone }).expect(501);
         expect(issued.body.error.code).toBe('not_enabled');

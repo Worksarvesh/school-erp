@@ -6,7 +6,8 @@ import { PasswordService } from './password.service.js';
 
 export type TemporaryPasswordChange = 'changed' | 'wrong_password' | 'not_temporary';
 /** `expired`: the right temporary password, but older than TEMP_PASSWORD_TTL_DAYS. */
-export type PasswordCheck = 'ok' | 'wrong' | 'expired';
+/** `ok_temporary`: right password, but a temporary one the account must replace first. */
+export type PasswordCheck = 'ok' | 'ok_temporary' | 'wrong' | 'expired';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -38,10 +39,13 @@ export class CredentialsService {
     if (!(await this.passwords.verify(credential.passwordHash, password))) {
       return 'wrong';
     }
-    const issued = credential.mustChangePassword ? credential.tempPasswordIssuedAt : null;
+    if (!credential.mustChangePassword) {
+      return 'ok';
+    }
+    const issued = credential.tempPasswordIssuedAt;
     return issued && Date.now() - issued.getTime() > this.config.tempPasswordTtlDays * DAY_MS
       ? 'expired'
-      : 'ok';
+      : 'ok_temporary';
   }
 
   /** True while the account still has a temporary password (first sign-in or after a reset). */

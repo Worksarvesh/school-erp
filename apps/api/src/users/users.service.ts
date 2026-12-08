@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { uuidv7 } from '../common/uuid.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { UserStatus } from '../generated/prisma/enums.js';
 
 /** The users module owns the `users` table; other modules read people through this service. */
@@ -53,37 +54,40 @@ export class UsersService {
    */
   async createVerifiedPhoneUser(phone: string): Promise<string> {
     const id = uuidv7();
-    const now = new Date();
-    await withUserContext(this.prisma, id, (tx) =>
-      tx.user.create({
-        data: { id, fullName: '', phone, phoneVerifiedAt: now, lastLoginAt: now },
-        select: { id: true },
-      }),
-    );
+    await withUserContext(this.prisma, id, (tx) => this.createVerifiedPhoneUserIn(tx, id, phone));
     return id;
+  }
+
+  /** The same, inside the caller's withUserContext(id) transaction (the sign-in transaction). */
+  async createVerifiedPhoneUserIn(tx: Prisma.TransactionClient, id: string, phone: string) {
+    const now = new Date();
+    await tx.user.create({
+      data: { id, fullName: '', phone, phoneVerifiedAt: now, lastLoginAt: now },
+      select: { id: true },
+    });
   }
 
   /** After an OTP login: the phone is proven and the login time recorded. */
   async recordPhoneLogin(userId: string): Promise<void> {
-    const now = new Date();
-    await withUserContext(this.prisma, userId, (tx) =>
-      tx.user.update({
-        where: { id: userId },
-        data: { phoneVerifiedAt: now, lastLoginAt: now },
-        select: { id: true },
-      }),
-    );
+    await withUserContext(this.prisma, userId, (tx) => this.recordLoginIn(tx, userId, 'phone'));
   }
 
-  /** After a password login: the login time. */
-  async recordLogin(userId: string): Promise<void> {
-    await withUserContext(this.prisma, userId, (tx) =>
-      tx.user.update({
-        where: { id: userId },
-        data: { lastLoginAt: new Date() },
-        select: { id: true },
-      }),
-    );
+  /**
+   * After a sign-in, inside the caller's withUserContext(userId) transaction: the login time (and,
+   * for OTP, the proven phone). Returns the user's display name.
+   */
+  async recordLoginIn(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    method: 'phone' | 'password',
+  ): Promise<string> {
+    const now = new Date();
+    const user = await tx.user.update({
+      where: { id: userId },
+      data: { lastLoginAt: now, ...(method === 'phone' && { phoneVerifiedAt: now }) },
+      select: { fullName: true },
+    });
+    return user.fullName;
   }
 
   /** The user's display name, set by the user (e.g. a principal's name on registration). */

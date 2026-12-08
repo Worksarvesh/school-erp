@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { withUserContext } from '../database/school-context.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { ClientApp } from '../generated/prisma/enums.js';
 import {
   formatRefreshToken,
@@ -19,21 +20,31 @@ export type RotateResult =
 export class SessionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(userId: string, deviceName: string | undefined, clientApp?: ClientApp) {
+  create(userId: string, deviceName: string | undefined, clientApp?: ClientApp) {
+    return withUserContext(this.prisma, userId, (tx) =>
+      this.createIn(tx, userId, deviceName, clientApp),
+    );
+  }
+
+  /** The same, inside the caller's withUserContext(userId) transaction (the sign-in transaction). */
+  async createIn(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    deviceName: string | undefined,
+    clientApp?: ClientApp,
+  ) {
     const { secret, hash } = newRefreshSecret();
     const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
-    const session = await withUserContext(this.prisma, userId, (tx) =>
-      tx.session.create({
-        data: {
-          userId,
-          tokenHash: hash,
-          deviceName: deviceName ?? null,
-          clientApp: clientApp ?? null,
-          expiresAt,
-        },
-        select: { id: true },
-      }),
-    );
+    const session = await tx.session.create({
+      data: {
+        userId,
+        tokenHash: hash,
+        deviceName: deviceName ?? null,
+        clientApp: clientApp ?? null,
+        expiresAt,
+      },
+      select: { id: true },
+    });
     return {
       sessionId: session.id,
       refreshToken: formatRefreshToken(session.id, secret),

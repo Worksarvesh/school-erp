@@ -18,24 +18,24 @@ export class TenancyService {
    * open per-member grant of it? Both are read on every request, so a revoke applies at once.
    */
   checkAccess(schoolId: string, userId: string, permission: PermissionKey): Promise<SchoolAccess> {
+    // One statement (one round trip), still under the school's RLS context like every tenant read.
     return withSchoolContext(this.prisma, schoolId, async (tx) => {
-      const memberships = await tx.schoolMembership.findMany({
-        where: { userId, status: 'active' },
-        select: { role: true },
-      });
-      if (memberships.length === 0) {
+      const [row] = await tx.$queryRaw<{ member: boolean; allowed: boolean }[]>`
+        SELECT
+          EXISTS (SELECT 1 FROM school_memberships m
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active') AS member,
+          EXISTS (SELECT 1 FROM school_memberships m
+                  JOIN role_permissions rp ON rp.role = m.role
+                  JOIN permissions p ON p.id = rp.permission_id
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active' AND p.key = ${permission})
+          OR EXISTS (SELECT 1 FROM user_permission_grants g
+                  JOIN permissions p ON p.id = g.permission_id
+                  WHERE g.user_id = ${userId}::uuid AND g.revoked_at IS NULL AND p.key = ${permission})
+            AS allowed`;
+      if (!row?.member) {
         return 'not_member';
       }
-      const byRole = await tx.rolePermission.count({
-        where: { role: { in: memberships.map((m) => m.role) }, permission: { key: permission } },
-      });
-      if (byRole > 0) {
-        return 'allowed';
-      }
-      const byGrant = await tx.userPermissionGrant.count({
-        where: { userId, revokedAt: null, permission: { key: permission } },
-      });
-      return byGrant > 0 ? 'allowed' : 'missing_permission';
+      return row.allowed ? 'allowed' : 'missing_permission';
     });
   }
 

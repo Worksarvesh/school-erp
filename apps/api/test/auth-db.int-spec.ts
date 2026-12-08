@@ -11,7 +11,11 @@ const ALICE = '0192f0a5-0000-7000-8000-0000000000a1';
 const BOB = '0192f0a5-0000-7000-8000-0000000000b1';
 const ALICE_SESSION = '0192f0a5-0000-7000-8000-0000000005a1';
 const BOB_SESSION = '0192f0a5-0000-7000-8000-0000000005b1';
-const FUNCTIONS = ['auth_find_login_user', 'auth_find_session_user'];
+const FUNCTIONS = [
+  'auth_find_login_user',
+  'auth_find_session_user',
+  'auth_session_must_change_password',
+];
 
 let owner: pg.Client;
 let prisma: PrismaClient;
@@ -57,7 +61,7 @@ describe('lookup functions: how they are defined', () => {
        FROM pg_proc WHERE proname = ANY($1) ORDER BY 1`,
       [FUNCTIONS],
     );
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(FUNCTIONS.length);
     for (const fn of rows) {
       expect(fn.secdef, fn.name).toBe(true);
       expect(fn.config, fn.name).toEqual(['search_path=pg_catalog, pg_temp']);
@@ -195,5 +199,43 @@ describe('the app role reading auth tables directly', () => {
       /permission denied/,
     );
     await expect(prisma.$executeRaw`DELETE FROM audit_logs`).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('auth_session_must_change_password', () => {
+  const mustChange = async (sessionId: string, userId: string) =>
+    (
+      await prisma.$queryRaw<{ v: boolean }[]>`
+        SELECT auth_session_must_change_password(${sessionId}::uuid, ${userId}::uuid) AS v`
+    )[0]?.v;
+
+  it('is true only for a live session of that user on a temporary password', async () => {
+    await owner.query(`UPDATE credentials SET must_change_password = true WHERE user_id = $1`, [
+      ALICE,
+    ]);
+    try {
+      expect(await mustChange(ALICE_SESSION, ALICE)).toBe(true);
+      expect(await mustChange(ALICE_SESSION, BOB)).toBe(false);
+      expect(await mustChange(BOB_SESSION, BOB)).toBe(false);
+      await owner.query(`UPDATE sessions SET revoked_at = now() WHERE id = $1`, [ALICE_SESSION]);
+      expect(await mustChange(ALICE_SESSION, ALICE)).toBe(false);
+    } finally {
+      await owner.query(`UPDATE sessions SET revoked_at = NULL WHERE id = $1`, [ALICE_SESSION]);
+      await owner.query(`UPDATE credentials SET must_change_password = false WHERE user_id = $1`, [
+        ALICE,
+      ]);
+    }
+  });
+
+  it('gives its owner role the flag column only, never the password hash', async () => {
+    const can = async (column: string) =>
+      (
+        await owner.query<{ ok: boolean }>(
+          `SELECT has_column_privilege('school_erp_auth_lookup', 'credentials', $1, 'SELECT') AS ok`,
+          [column],
+        )
+      ).rows[0]?.ok;
+    expect(await can('must_change_password')).toBe(true);
+    expect(await can('password_hash')).toBe(false);
   });
 });

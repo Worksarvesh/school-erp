@@ -3,41 +3,41 @@ import React from 'react';
 import { Image, type ImageSourcePropType, Pressable, View } from 'react-native';
 import { Text, scaled } from '@school-erp/ui';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { WebColumn } from '@/components';
+import { FEATURES } from '@/config/features';
 
-/** The visible tabs, in order (approved design: floating bar with 5 tabs). */
-export const TABS = [
+/** Every tab, in order (approved design: floating bar with 5 tabs). */
+const ALL_TABS = [
   {
     name: 'index',
-    title: 'Home',
+    titleKey: 'tabs.home',
     icon: require('../../assets/images/home/tab_home.png') as ImageSourcePropType,
   },
   {
-    name: 'academic',
-    title: 'Academic',
-    icon: require('../../assets/images/home/tab_academic.png') as ImageSourcePropType,
-  },
-  {
     name: 'messages',
-    title: 'Community',
+    titleKey: 'tabs.community',
     icon: require('../../assets/images/home/tab_messages.png') as ImageSourcePropType,
   },
   {
     name: 'fees',
-    title: 'Fees',
+    titleKey: 'tabs.fees',
     icon: require('../../assets/images/home/tab_fees.png') as ImageSourcePropType,
   },
   {
     name: 'profile',
-    title: 'Profile',
+    titleKey: 'tabs.profile',
     icon: require('../../assets/images/home/tab_profile.png') as ImageSourcePropType,
   },
 ] as const;
 
+/** The visible tabs: Fees only when its feature is on (out of V1). */
+export const TABS = ALL_TABS.filter((tab) => tab.name !== 'fees' || FEATURES.fees);
+
 const INACTIVE = '#5F6B8A';
 const INDICATOR = '#7B5CF0';
 /** Space the floating bar covers; non-Home tabs add it as bottom padding so nothing is hidden. */
-const BAR_SPACE = scaled(100);
+const BAR_SPACE = scaled(76);
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -46,23 +46,24 @@ type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tab
  * Android (it sticks to the screen edge), so this one positions itself above the safe area.
  */
 function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
+  const { t } = useTranslation();
   return (
     <View
       pointerEvents="box-none"
       style={{
         position: 'absolute',
-        left: scaled(20),
-        right: scaled(20),
+        left: scaled(28),
+        right: scaled(28),
         bottom: insets.bottom + 6,
       }}
     >
       <View
         style={{
-          height: scaled(90),
-          paddingBottom: scaled(12),
+          height: scaled(62),
+          paddingHorizontal: 4,
           flexDirection: 'row',
           alignItems: 'center',
-          borderRadius: 36,
+          borderRadius: 28,
           backgroundColor: '#FFFFFF',
           shadowColor: '#3B2A7A',
           shadowOpacity: 0.16,
@@ -72,7 +73,7 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
         }}
       >
         {state.routes.map((route, index) => {
-          const tab = TABS.find((t) => t.name === route.name);
+          const tab = TABS.find((x) => x.name === route.name);
           if (!tab) return null;
           const focused = state.index === index;
           const onPress = () => {
@@ -83,7 +84,7 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
               key={route.key}
               testID={`tab-${tab.name}`}
               accessibilityRole="tab"
-              accessibilityLabel={tab.title}
+              accessibilityLabel={t(tab.titleKey)}
               accessibilityState={{ selected: focused }}
               onPress={onPress}
               style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
@@ -91,23 +92,23 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
               <Image
                 source={tab.icon}
                 resizeMode="contain"
-                style={{ width: scaled(34), height: scaled(34) }}
+                style={{ width: scaled(26), height: scaled(26) }}
               />
               <Text
                 numberOfLines={1}
                 maxFontSizeMultiplier={1}
                 style={{
                   marginTop: 2,
-                  fontSize: scaled(12),
+                  fontSize: scaled(10.5),
                   fontWeight: focused ? '700' : '500',
                   color: focused ? INDICATOR : INACTIVE,
                 }}
               >
-                {tab.title}
+                {t(tab.titleKey)}
               </Text>
               <View
                 style={{
-                  marginTop: 3,
+                  marginTop: 2,
                   width: 28,
                   height: 4,
                   borderRadius: 2,
@@ -128,6 +129,7 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
 }
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   return (
     <WebColumn backgroundColor="#FFFFFF">
       <Tabs
@@ -139,7 +141,7 @@ export default function TabsLayout() {
             key={tab.name}
             name={tab.name}
             options={{
-              title: tab.title,
+              title: t(tab.titleKey),
               sceneStyle:
                 tab.name === 'index'
                   ? { backgroundColor: '#FFFFFF' }

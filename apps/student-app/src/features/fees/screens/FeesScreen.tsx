@@ -11,27 +11,15 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Screen, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockFeeItems, mockFeePayments, type FeeIcon, type MockFeeItem } from '@/mock/fees';
+import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
 
 const PURPLE = '#5016A8';
 const RED = '#D92D20';
-const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 const HISTORY_PREVIEW = 3;
 
 const FEE_ICONS: Record<FeeIcon, LucideIcon> = {
@@ -49,16 +37,6 @@ export function formatRupees(paise: number): string {
   const last3 = digits.slice(-3);
   const rest = digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
   return `${paise < 0 ? '-' : ''}₹${rest ? `${rest},${last3}` : last3}.${decimals}`;
-}
-
-/** "Oct 15". */
-function shortDate(d: Date): string {
-  return `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}`;
-}
-
-/** "Sep 01, 2024". */
-function longDate(d: Date): string {
-  return `${SHORT_MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2, '0')}, ${d.getFullYear()}`;
 }
 
 /** Sum of pending fees and the earliest pending due date. */
@@ -86,6 +64,19 @@ export function FeesScreen() {
     [today],
   );
   const [showAll, setShowAll] = useState(false);
+  const { t } = useTranslation('fees');
+  const { t: tc } = useTranslation('common');
+  const f = useFormat();
+  /** "Oct 15". */
+  const shortDate = (d: Date) =>
+    t('shortDate', { month: f.monthsShort[d.getMonth()], day: d.getDate() });
+  /** "Sep 01, 2024". */
+  const longDate = (d: Date) =>
+    t('longDate', {
+      month: f.monthsShort[d.getMonth()],
+      day: String(d.getDate()).padStart(2, '0'),
+      year: d.getFullYear(),
+    });
   const balance = pendingBalance(items);
   const history = showAll ? payments : payments.slice(0, HISTORY_PREVIEW);
 
@@ -95,19 +86,19 @@ export function FeesScreen() {
         <Pressable
           testID="fees-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back to Home"
+          accessibilityLabel={t('backHome')}
           onPress={() => router.navigate('/')}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(22)} color="#111827" />
         </Pressable>
         <Text style={styles.headerTitle} accessibilityRole="header">
-          Fees
+          {t('title')}
         </Text>
         <Pressable
           testID="fees-profile"
           accessibilityRole="button"
-          accessibilityLabel="Profile"
+          accessibilityLabel={tc('tabs.profile')}
           onPress={() => router.push('/profile')}
           style={styles.headerButton}
         >
@@ -117,23 +108,23 @@ export function FeesScreen() {
         </Pressable>
       </View>
 
-      <Text style={styles.pageTitle}>Fees & Payments</Text>
+      <Text style={styles.pageTitle}>{t('pageTitle')}</Text>
 
       <View style={styles.balanceCard} testID="fees-balance">
-        <Text style={styles.balanceLabel}>TOTAL PENDING BALANCE</Text>
+        <Text style={styles.balanceLabel}>{t('pendingBalance')}</Text>
         {balance.paise > 0 ? (
           <View style={styles.balanceRow}>
             <Text style={styles.balanceAmount}>{formatRupees(balance.paise)}</Text>
             {balance.dueOn ? (
-              <Text style={styles.balanceDue}>Due {shortDate(balance.dueOn)}</Text>
+              <Text style={styles.balanceDue}>{t('due', { date: shortDate(balance.dueOn) })}</Text>
             ) : null}
           </View>
         ) : (
-          <Text style={[styles.balanceAmount, styles.balanceClear]}>All paid</Text>
+          <Text style={[styles.balanceAmount, styles.balanceClear]}>{t('allPaid')}</Text>
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>Fee Breakdown</Text>
+      <Text style={styles.sectionTitle}>{t('breakdown')}</Text>
       <View style={styles.breakdown}>
         {items.map((item) => {
           const Icon = FEE_ICONS[item.icon];
@@ -144,9 +135,11 @@ export function FeesScreen() {
               style={styles.feeCard}
               testID={`fee-${item.id}`}
               accessible
-              accessibilityLabel={`${item.title}, ${formatRupees(item.amountPaise)}, ${
-                paid ? 'paid' : 'pending'
-              }`}
+              accessibilityLabel={t('itemA11y', {
+                title: item.title,
+                amount: formatRupees(item.amountPaise),
+                status: paid ? t('status.paid') : t('status.pending'),
+              })}
             >
               <View style={styles.feeIcon}>
                 <Icon size={scaled(18)} color="#4B5563" />
@@ -162,11 +155,13 @@ export function FeesScreen() {
                 {paid ? (
                   <View style={[styles.badge, styles.badgePaid]}>
                     <Check size={scaled(9)} color="#2563EB" strokeWidth={3} />
-                    <Text style={[styles.badgeText, styles.badgeTextPaid]}>PAID</Text>
+                    <Text style={[styles.badgeText, styles.badgeTextPaid]}>{t('badge.paid')}</Text>
                   </View>
                 ) : (
                   <View style={[styles.badge, styles.badgePending]}>
-                    <Text style={[styles.badgeText, styles.badgeTextPending]}>PENDING</Text>
+                    <Text style={[styles.badgeText, styles.badgeTextPending]}>
+                      {t('badge.pending')}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -176,16 +171,16 @@ export function FeesScreen() {
       </View>
 
       <View style={styles.historyHeader}>
-        <Text style={styles.sectionTitleInline}>Recent History</Text>
+        <Text style={styles.sectionTitleInline}>{t('history')}</Text>
         {payments.length > HISTORY_PREVIEW ? (
           <Pressable
             testID="fees-view-all"
             accessibilityRole="button"
-            accessibilityLabel={showAll ? 'Show less history' : 'View all history'}
+            accessibilityLabel={showAll ? t('showLessA11y') : t('viewAllA11y')}
             onPress={() => setShowAll((s) => !s)}
             hitSlop={10}
           >
-            <Text style={styles.viewAll}>{showAll ? 'View Less' : 'View All'}</Text>
+            <Text style={styles.viewAll}>{showAll ? t('viewLess') : t('viewAll')}</Text>
           </Pressable>
         ) : null}
       </View>

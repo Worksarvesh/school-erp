@@ -1,0 +1,15 @@
+{
+  "title": "Notifications",
+  "intro": "Personal alerts for your assignments, attendance, and fee status.",
+  "loading": "Loading notifications...",
+  "empty": "All caught up!",
+  "emptyBody": "You have no notifications right now.",
+  "new": "New",
+  "newCount": "{{count}} new",
+  "caughtUp": "All caught up",
+  "tabNew": "New ({{count}})",
+  "tabRead": "Read ({{count}})",
+  "noNew": "No new notifications.",
+  "noRead": "Nothing read yet.",
+  "markAll": "Mark all as read"
+}

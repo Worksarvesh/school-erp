@@ -1,0 +1,112 @@
+{
+  "dayLabel": "{{weekday}}, {{day}} {{month}}",
+  "duration": {
+    "hours_one": "{{count}} hr",
+    "hours_other": "{{count}} hrs",
+    "minutes": "{{count}} mins"
+  },
+  "hub": {
+    "title": "Exam",
+    "timetable": "Exam\nTimetable",
+    "unitTests": "Unit Tests",
+    "results": "Results"
+  },
+  "calendar": {
+    "showList": "Show list",
+    "showCalendar": "Show calendar",
+    "day": "{{day}} {{month}}",
+    "dayWithItems": "{{day}} {{month}}, {{subjects}} {{label}}"
+  },
+  "next": {
+    "label": "Next paper",
+    "today": "Today",
+    "days_one": "day",
+    "days_other": "days",
+    "a11yToday": "Next paper {{title}}, {{when}}, today",
+    "a11yIn_one": "Next paper {{title}}, {{when}}, in {{count}} day",
+    "a11yIn_other": "Next paper {{title}}, {{when}}, in {{count}} days"
+  },
+  "timetable": {
+    "title": "Exam Timetable",
+    "gridLabel": "exam",
+    "noneThisMonth": "No exams this month",
+    "noneThisDay": "No exam on this day",
+    "marks": "{{marks}} Marks",
+    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}",
+    "noneFound": "No timetable found",
+    "noneFor": "There is no timetable for \"{{name}}\" yet.",
+    "typeToFind": "Type the exam name to look for its timetable."
+  },
+  "unitTests": {
+    "title": "Unit Test",
+    "gridLabel": "unit test",
+    "noneThisMonth": "No unit tests this month",
+    "noneThisDay": "No unit test on this day",
+    "none": "No unit tests",
+    "filters": {
+      "upcoming": "Upcoming",
+      "completed": "Completed",
+      "all": "All"
+    },
+    "status": {
+      "completed": "Completed",
+      "upcoming": "Upcoming"
+    },
+    "cardA11y": "{{name}}, {{subject}}, {{status}}",
+    "marks": "Marks: {{obtained}} / {{max}}",
+    "maxMarks": "Max Marks: {{max}}"
+  },
+  "result": {
+    "title": "Result",
+    "tabs": {
+      "unit_test": "Unit Test",
+      "mid_term": "Mid Term",
+      "end_sem": "End Sem"
+    },
+    "empty": "No results yet",
+    "chooseA11y": "{{title}}, choose exam",
+    "rollNo": "Roll No",
+    "class": "Class",
+    "year": "Year",
+    "overall": "Overall Result",
+    "pass": "Pass",
+    "fail": "Fail",
+    "grade": "GRADE",
+    "subjectWise": "Subject-Wise Marks",
+    "subjectCount": "{{n}} Subjects",
+    "th": {
+      "subject": "SUBJECT",
+      "maxMarks": "MAX\nMARKS",
+      "obtained": "OBTAINED"
+    },
+    "total": "Total Aggregated",
+    "downloadA11y": "Download result as PDF",
+    "preparing": "Preparing PDF...",
+    "download": "Download as PDF",
+    "downloadError": "Could not create the PDF. Please try again.",
+    "closeList": "Close exam list",
+    "choose": "Choose exam",
+    "academicYear": "Academic Year {{year}}",
+    "totalScore": "TOTAL SCORE",
+    "scoreA11y": "Total score {{percent}} percent",
+    "pdf": {
+      "title": "{{title}} Result",
+      "academicYear": "Academic Year: {{year}}",
+      "name": "Name:",
+      "rollNo": "Roll No:",
+      "class": "Class:",
+      "totalScore": "Total Score",
+      "status": "Status",
+      "grade": "Grade",
+      "subject": "Subject",
+      "maxMarks": "Max Marks",
+      "obtained": "Obtained"
+    },
+    "other": "Other",
+    "examName": "Exam name",
+    "typeExam": "Type exam name",
+    "noneFound": "No result found",
+    "noneFor": "There is no result for \"{{name}}\" yet.",
+    "typeToFind": "Type the exam name to look for its result."
+  }
+}

@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight } from 'lucide-react-native';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ import { useSession } from '@/state/session';
  * Always white with a violet Continue button, whatever the device theme (approved design).
  */
 export function RoleSelectScreen() {
+  const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const [role, setRole] = useState<AppRole | null>('student');
 
@@ -29,18 +31,16 @@ export function RoleSelectScreen() {
       <View style={styles.body}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>
-            Tell Us About Yourself
+            {t('role.title')}
           </Text>
-          <Text style={styles.subtitle}>
-            Tell us a little about yourself so we can get to know you better.
-          </Text>
+          <Text style={styles.subtitle}>{t('role.subtitle')}</Text>
         </View>
 
         <View accessibilityRole="radiogroup" style={styles.cards}>
           <SelectCard
             testID="role-student"
-            title="Student"
-            description="Are you planning to use our platform for learning?"
+            title={t('role.student')}
+            description={t('role.studentDescription')}
             illustration={null}
             selected={role === 'student'}
             onPress={() => setRole('student')}
@@ -52,13 +52,13 @@ export function RoleSelectScreen() {
         <Pressable
           testID="role-continue"
           accessibilityRole="button"
-          accessibilityLabel="Continue to sign in"
+          accessibilityLabel={t('role.continueA11y')}
           accessibilityState={{ disabled: !role }}
           disabled={!role}
           onPress={onContinue}
           style={[styles.button, !role && styles.buttonDisabled]}
         >
-          <Text style={styles.buttonLabel}>Continue</Text>
+          <Text style={styles.buttonLabel}>{t('common:actions.continue')}</Text>
           <ArrowRight size={scaled(16)} color="#FFFFFF" />
         </Pressable>
       </View>

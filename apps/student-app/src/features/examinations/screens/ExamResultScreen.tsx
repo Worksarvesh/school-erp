@@ -3,6 +3,7 @@ import {
   Calculator,
   Check,
   ChevronDown,
+  ChevronUp,
   CircleCheck,
   Download,
   FlaskConical,
@@ -11,8 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { Image, Pressable, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockExamResults, type ExamResultKind, type MockExamResult } from '@/mock/exams';
@@ -37,11 +38,10 @@ const SUBJECT_ICONS: Record<string, LucideIcon> = {
 const SUBJECT_ICON_BG = '#EDE9FE';
 const SUBJECT_ICON_FG = '#7C3AED';
 
-const TABS: readonly { key: ExamResultKind; label: string }[] = [
-  { key: 'unit_test', label: 'Unit Test' },
-  { key: 'mid_term', label: 'Mid Term' },
-  { key: 'end_sem', label: 'End Sem' },
-];
+const TABS: readonly ExamResultKind[] = ['unit_test', 'mid_term', 'end_sem'];
+
+/** Dropdown entry for an exam that is not in the list; the student types its name. */
+const OTHER = 'other';
 
 /** Grade pill colours: A+ green, A blue, anything else amber. */
 function gradeColors(grade: string): { bg: string; fg: string } {
@@ -66,8 +66,10 @@ export function resultTotals(result: MockExamResult): {
  * the subject-wise marks table. The exam dropdown picks another published result of that tab. MOCK data only.
  */
 export function ExamResultScreen() {
+  const { t } = useTranslation('exams');
   const [tab, setTab] = useState<ExamResultKind>('unit_test');
   const [resultId, setResultId] = useState<string | null>(null);
+  const [customName, setCustomName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
@@ -77,55 +79,147 @@ export function ExamResultScreen() {
 
   const tabs = (
     <View style={styles.segment} accessibilityRole="tablist">
-      {TABS.map((t) => {
-        const active = t.key === tab;
+      {TABS.map((k) => {
+        const active = k === tab;
         return (
           <Pressable
-            key={t.key}
-            testID={`exam-result-tab-${t.key}`}
+            key={k}
+            testID={`exam-result-tab-${k}`}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             onPress={() => {
-              setTab(t.key);
+              setTab(k);
               setResultId(null);
               setDownloadError(false);
             }}
             style={[styles.segmentItem, active && styles.segmentItemActive]}
           >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{t.label}</Text>
+            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+              {t(`result.tabs.${k}`)}
+            </Text>
           </Pressable>
         );
       })}
     </View>
   );
 
+  // Only the Unit Test tab offers "Other".
+  const canOther = tab === 'unit_test';
+  const isOther = canOther && resultId === OTHER;
+  const dropdownLabel = isOther ? customName.trim() || t('result.other') : (result?.title ?? '');
+
+  const picker = (
+    <>
+      <Pressable
+        testID="exam-result-dropdown"
+        accessibilityRole="button"
+        accessibilityLabel={t('result.chooseA11y', { title: dropdownLabel })}
+        accessibilityState={{ expanded: pickerOpen }}
+        onPress={() => setPickerOpen((v) => !v)}
+        style={({ pressed }) => [styles.dropdown, pressed && styles.pressedBtn]}
+      >
+        <Text style={styles.dropdownText} numberOfLines={1}>
+          {dropdownLabel}
+        </Text>
+        {pickerOpen ? (
+          <ChevronUp size={scaled(18)} color={PURPLE} />
+        ) : (
+          <ChevronDown size={scaled(18)} color={PURPLE} />
+        )}
+      </Pressable>
+      {pickerOpen ? (
+        <View style={styles.options}>
+          {tabResults.map((r, i) => {
+            const active = !isOther && r.id === result?.id;
+            return (
+              <Pressable
+                key={r.id}
+                testID={`exam-result-option-${r.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setResultId(r.id);
+                  setPickerOpen(false);
+                }}
+                style={[
+                  styles.option,
+                  (canOther || i < tabResults.length - 1) && styles.optionDivider,
+                ]}
+              >
+                <Text style={[styles.optionText, active && styles.optionTextActive]}>
+                  {r.title}
+                </Text>
+                {active ? <Check size={scaled(18)} color={PURPLE} /> : null}
+              </Pressable>
+            );
+          })}
+          {canOther ? (
+            <Pressable
+              testID="exam-result-option-other"
+              accessibilityRole="button"
+              accessibilityState={{ selected: isOther }}
+              onPress={() => {
+                setResultId(OTHER);
+                setPickerOpen(false);
+              }}
+              style={styles.option}
+            >
+              <Text style={[styles.optionText, isOther && styles.optionTextActive]}>
+                {t('result.other')}
+              </Text>
+              {isOther ? <Check size={scaled(18)} color={PURPLE} /> : null}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {isOther ? (
+        <TextInput
+          testID="exam-result-other-input"
+          accessibilityLabel={t('result.examName')}
+          value={customName}
+          onChangeText={setCustomName}
+          placeholder={t('result.typeExam')}
+          placeholderTextColor="#9CA3AF"
+          style={styles.otherInput}
+        />
+      ) : null}
+    </>
+  );
+
+  if (isOther) {
+    return (
+      <Screen>
+        <ExamHeader title={t('result.title')} testID="exam-result" />
+        {tabs}
+        {picker}
+        <StateView
+          state="empty"
+          title={t('result.noneFound')}
+          description={
+            customName.trim()
+              ? t('result.noneFor', { name: customName.trim() })
+              : t('result.typeToFind')
+          }
+        />
+      </Screen>
+    );
+  }
+
   if (!result || !totals) {
     return (
       <Screen>
-        <ExamHeader title="Result" testID="exam-result" />
+        <ExamHeader title={t('result.title')} testID="exam-result" />
         {tabs}
-        <StateView state="empty" title="No results yet" />
+        <StateView state="empty" title={t('result.empty')} />
       </Screen>
     );
   }
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
-      <ExamHeader title="Result" testID="exam-result" />
+      <ExamHeader title={t('result.title')} testID="exam-result" />
       {tabs}
-
-      <Pressable
-        testID="exam-result-dropdown"
-        accessibilityRole="button"
-        accessibilityLabel={`${result.title}, choose exam`}
-        onPress={() => setPickerOpen(true)}
-        style={({ pressed }) => [styles.dropdown, pressed && styles.pressedBtn]}
-      >
-        <Text style={styles.dropdownText} numberOfLines={1}>
-          {result.title}
-        </Text>
-        <ChevronDown size={scaled(18)} color={PURPLE} />
-      </Pressable>
+      {picker}
 
       <View style={styles.summaryCard}>
         <View style={styles.summaryTop}>
@@ -141,17 +235,20 @@ export function ExamResultScreen() {
           </View>
         </View>
         <View style={styles.infoRow}>
-          <InfoItem label="Roll No" value={String(mockStudent.rollNumber)} />
+          <InfoItem label={t('result.rollNo')} value={String(mockStudent.rollNumber)} />
           <View style={styles.infoDivider} />
-          <InfoItem label="Class" value={`${mockStudent.className} - ${mockStudent.section}`} />
+          <InfoItem
+            label={t('result.class')}
+            value={`${mockStudent.className} - ${mockStudent.section}`}
+          />
           <View style={styles.infoDivider} />
-          <InfoItem label="Year" value={result.academicYear} />
+          <InfoItem label={t('result.year')} value={result.academicYear} />
         </View>
       </View>
 
       <View style={styles.panel}>
         <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle}>Overall Result</Text>
+          <Text style={styles.panelTitle}>{t('result.overall')}</Text>
         </View>
         <View style={styles.overallBody}>
           <ScoreRing percent={totals.percent} />
@@ -163,13 +260,13 @@ export function ExamResultScreen() {
                 fill={result.passed ? '#16A34A' : '#DC2626'}
               />
               <Text style={[styles.statusText, !result.passed && styles.statusTextFail]}>
-                {result.passed ? 'Pass' : 'Fail'}
+                {result.passed ? t('result.pass') : t('result.fail')}
               </Text>
             </View>
             <Text style={styles.remark}>{result.remark}</Text>
           </View>
           <View style={styles.gradeBox}>
-            <Text style={styles.gradeLabel}>GRADE</Text>
+            <Text style={styles.gradeLabel}>{t('result.grade')}</Text>
             <Text style={styles.gradeValue}>{result.overallGrade}</Text>
           </View>
         </View>
@@ -177,16 +274,18 @@ export function ExamResultScreen() {
 
       <View style={styles.panel}>
         <View style={styles.panelHeader}>
-          <Text style={styles.panelTitle}>Subject-Wise Marks</Text>
+          <Text style={styles.panelTitle}>{t('result.subjectWise')}</Text>
           <View style={styles.headerPill}>
-            <Text style={styles.headerPillText}>{result.subjects.length} Subjects</Text>
+            <Text style={styles.headerPillText}>
+              {t('result.subjectCount', { n: result.subjects.length })}
+            </Text>
           </View>
         </View>
         <View style={[styles.tableRow, styles.tableHead]}>
-          <Text style={[styles.th, styles.subjectCol]}>SUBJECT</Text>
-          <Text style={[styles.th, styles.numCol]}>MAX{'\n'}MARKS</Text>
-          <Text style={[styles.th, styles.numCol]}>OBTAINED</Text>
-          <Text style={[styles.th, styles.gradeCol]}>GRADE</Text>
+          <Text style={[styles.th, styles.subjectCol]}>{t('result.th.subject')}</Text>
+          <Text style={[styles.th, styles.numCol]}>{t('result.th.maxMarks')}</Text>
+          <Text style={[styles.th, styles.numCol]}>{t('result.th.obtained')}</Text>
+          <Text style={[styles.th, styles.gradeCol]}>{t('result.grade')}</Text>
         </View>
         {result.subjects.map((s) => {
           const Icon = SUBJECT_ICONS[s.subject] ?? BookOpen;
@@ -212,7 +311,7 @@ export function ExamResultScreen() {
           );
         })}
         <View style={[styles.tableRow, styles.totalRow]}>
-          <Text style={[styles.totalLabel, styles.subjectCol]}>Total Aggregated</Text>
+          <Text style={[styles.totalLabel, styles.subjectCol]}>{t('result.total')}</Text>
           <Text style={[styles.td, styles.numCol]}>{totals.max}</Text>
           <Text style={[styles.td, styles.tdBold, styles.numCol]}>{totals.obtained}</Text>
           <View style={styles.gradeCol}>
@@ -226,14 +325,17 @@ export function ExamResultScreen() {
       <Pressable
         testID="exam-result-download"
         accessibilityRole="button"
-        accessibilityLabel="Download result as PDF"
+        accessibilityLabel={t('result.downloadA11y')}
         accessibilityState={{ disabled: downloading, busy: downloading }}
         disabled={downloading}
         onPress={async () => {
           setDownloading(true);
           setDownloadError(false);
           try {
-            await downloadResultPdf(resultHtml(result, totals), result.title);
+            await downloadResultPdf(
+              resultHtml(result, totals, t),
+              t('result.pdf.title', { title: result.title }),
+            );
           } catch {
             setDownloadError(true);
           } finally {
@@ -244,53 +346,10 @@ export function ExamResultScreen() {
       >
         <Download size={scaled(18)} color="#FFFFFF" />
         <Text style={styles.downloadText}>
-          {downloading ? 'Preparing PDF...' : 'Download as PDF'}
+          {downloading ? t('result.preparing') : t('result.download')}
         </Text>
       </Pressable>
-      {downloadError ? (
-        <Text style={styles.downloadError}>Could not create the PDF. Please try again.</Text>
-      ) : null}
-
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <Pressable
-          style={styles.backdrop}
-          accessibilityRole="button"
-          accessibilityLabel="Close exam list"
-          onPress={() => setPickerOpen(false)}
-        />
-        <SafeAreaView edges={['bottom']} style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Choose exam</Text>
-          {tabResults.map((r) => {
-            const active = r.id === result.id;
-            return (
-              <Pressable
-                key={r.id}
-                testID={`exam-result-option-${r.id}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => {
-                  setResultId(r.id);
-                  setPickerOpen(false);
-                }}
-                style={styles.sheetOption}
-              >
-                <View>
-                  <Text style={[styles.sheetOptionText, active && styles.sheetOptionActive]}>
-                    {r.title}
-                  </Text>
-                  <Text style={styles.sheetOptionSub}>Academic Year {r.academicYear}</Text>
-                </View>
-                {active ? <Check size={scaled(18)} color={PURPLE} /> : null}
-              </Pressable>
-            );
-          })}
-        </SafeAreaView>
-      </Modal>
+      {downloadError ? <Text style={styles.downloadError}>{t('result.downloadError')}</Text> : null}
     </Screen>
   );
 }
@@ -312,12 +371,13 @@ const RING_STROKE = 7;
 function ScoreRing({ percent }: { percent: number }) {
   const r = (RING_SIZE - RING_STROKE) / 2;
   const circumference = 2 * Math.PI * r;
+  const { t } = useTranslation('exams');
   const clamped = Math.max(0, Math.min(100, percent));
   return (
     <View
       style={styles.ringWrap}
       accessible
-      accessibilityLabel={`Total score ${clamped} percent`}
+      accessibilityLabel={t('result.scoreA11y', { percent: clamped })}
       testID="exam-result-score"
     >
       <View style={styles.ring}>
@@ -351,7 +411,7 @@ function ScoreRing({ percent }: { percent: number }) {
           <Text style={styles.ringValue}>{clamped}%</Text>
         </View>
       </View>
-      <Text style={styles.ringLabel}>TOTAL SCORE</Text>
+      <Text style={styles.ringLabel}>{t('result.totalScore')}</Text>
     </View>
   );
 }
@@ -553,24 +613,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#4C1D95',
   },
   percentPillText: { color: '#FFFFFF', fontSize: 9, fontFamily: fonts.bold },
-  backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)' },
-  sheet: {
+  options: {
+    marginHorizontal: 12,
+    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4DAFB',
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    overflow: 'hidden',
   },
-  sheetTitle: { color: '#111827', fontSize: 16, fontFamily: fonts.bold, marginBottom: 8 },
-  sheetOption: {
-    minHeight: 56,
+  option: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F1F4',
+    paddingHorizontal: 14,
   },
-  sheetOptionText: { color: '#111827', fontSize: 15, fontFamily: fonts.medium },
-  sheetOptionActive: { color: PURPLE, fontFamily: fonts.semibold },
-  sheetOptionSub: { color: '#6B7280', fontSize: 11, fontFamily: fonts.regular, marginTop: 2 },
+  otherInput: {
+    marginHorizontal: 12,
+    marginTop: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4DAFB',
+    backgroundColor: '#FFFFFF',
+    color: '#111827',
+    fontSize: 14,
+    fontFamily: fonts.medium,
+    ...({ outlineStyle: 'none', outlineWidth: 0 } as object),
+  },
+  optionDivider: { borderBottomWidth: 1, borderBottomColor: '#F1F1F4' },
+  optionText: { color: '#111827', fontSize: 14, fontFamily: fonts.medium },
+  optionTextActive: { color: PURPLE, fontFamily: fonts.semibold },
 });

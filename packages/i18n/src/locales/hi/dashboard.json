@@ -1,0 +1,32 @@
+{
+  "classLabel": "कक्षा {{className}}-{{section}}",
+  "chooseChild": "बच्चा चुनें",
+  "greetingLine": "{{greeting}}, {{name}}!",
+  "greeting": {
+    "morning": "सुप्रभात",
+    "afternoon": "नमस्कार",
+    "evening": "शुभ संध्या"
+  },
+  "notifications": "सूचनाएँ",
+  "notificationsUnread_one": "सूचनाएँ, {{count}} अपठित",
+  "notificationsUnread_other": "सूचनाएँ, {{count}} अपठित",
+  "hero": {
+    "title": "सीखने के लिए तैयार? ⭐",
+    "subtitle": "अपने व्यक्तिगत डैशबोर्ड पर असाइनमेंट और आने वाले कार्यक्रम।"
+  },
+  "quick": {
+    "timetable": "समय-सारणी",
+    "homework": "होमवर्क",
+    "attendance": "उपस्थिति",
+    "assignments": "असाइनमेंट",
+    "sports": "खेल",
+    "syllabus": "पाठ्यक्रम",
+    "puzzle": "पहेली",
+    "exam": "परीक्षा"
+  },
+  "cards": {
+    "notices": "स्कूल सूचनाएँ",
+    "career": "करियर मार्गदर्शन",
+    "events": "कार्यक्रम"
+  }
+}

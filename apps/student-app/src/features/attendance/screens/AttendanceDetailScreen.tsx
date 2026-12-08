@@ -9,35 +9,16 @@ import {
   CircleCheck,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { AttendanceInsights } from '@/features/attendance/components/AttendanceInsights';
 import { ACADEMIC_YEAR_START, mockDayStatus, type DayStatus } from '@/mock/attendance';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const STATUS_LABEL: Record<DayStatus, string> = {
-  present: 'Present',
-  absent: 'Absent',
-  holiday: 'Holiday',
-};
+const LEGEND: readonly DayStatus[] = ['present', 'absent', 'holiday'];
 const DOT_COLOR: Record<DayStatus, string> = {
   present: '#16A34A',
   absent: '#E11D2E',
@@ -74,15 +55,16 @@ export function pickerMonths(): Date[] {
   return Array.from({ length: 12 }, (_, i) => new Date(ACADEMIC_YEAR_START.getFullYear(), i, 1));
 }
 
-const monthLabel = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-const shortDate = (d: Date) => `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
-
 /**
  * Attendance, built to the approved design: month picker on a lavender band, month calendar with
  * the status of the chosen day, and the Weekly / Monthly / Yearly ring with chart.
  * MOCK data only.
  */
 export function AttendanceDetailScreen() {
+  const { t } = useTranslation(['attendance', 'common']);
+  const f = useFormat();
+  const monthLabel = (d: Date) => `${f.months[d.getMonth()]} ${d.getFullYear()}`;
+  const shortDate = (d: Date) => `${d.getDate()} ${f.monthsShort[d.getMonth()]} ${d.getFullYear()}`;
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -115,14 +97,14 @@ export function AttendanceDetailScreen() {
         <Pressable
           testID="attendance-back"
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('common:actions.goBack')}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
           style={styles.headerButton}
         >
           <ArrowLeft size={scaled(24)} color={colors.text} />
         </Pressable>
         <Text style={styles.title} accessibilityRole="header">
-          Attendance
+          {t('title')}
         </Text>
         <View style={styles.headerButton} />
       </View>
@@ -130,8 +112,8 @@ export function AttendanceDetailScreen() {
       <Pressable
         testID="month-picker"
         accessibilityRole="button"
-        accessibilityLabel={`Month: ${monthLabel(month)}`}
-        accessibilityHint="Opens a list of months"
+        accessibilityLabel={t('calendar.monthA11y', { month: monthLabel(month) })}
+        accessibilityHint={t('calendar.monthHint')}
         onPress={() => setPickerOpen(true)}
         style={({ pressed }) => [styles.monthPill, pressed && styles.pressed]}
       >
@@ -145,7 +127,7 @@ export function AttendanceDetailScreen() {
           <Pressable
             testID="month-prev"
             accessibilityRole="button"
-            accessibilityLabel="Previous month"
+            accessibilityLabel={t('calendar.prevMonth')}
             disabled={!canPrev}
             onPress={() => shiftMonth(-1)}
             style={[styles.arrow, !canPrev && styles.arrowDisabled]}
@@ -156,7 +138,7 @@ export function AttendanceDetailScreen() {
           <Pressable
             testID="month-next"
             accessibilityRole="button"
-            accessibilityLabel="Next month"
+            accessibilityLabel={t('calendar.nextMonth')}
             disabled={!canNext}
             onPress={() => shiftMonth(1)}
             style={[styles.arrow, !canNext && styles.arrowDisabled]}
@@ -166,7 +148,7 @@ export function AttendanceDetailScreen() {
         </View>
 
         <View style={styles.weekRow}>
-          {WEEKDAYS.map((w) => (
+          {f.weekdays.map((w) => (
             <Text key={w} style={styles.weekday}>
               {w}
             </Text>
@@ -179,13 +161,21 @@ export function AttendanceDetailScreen() {
             const status = inMonth ? mockDayStatus(d, today) : null;
             const isSelected = inMonth && d.getTime() === selected.getTime();
             const isToday = inMonth && d.getTime() === today.getTime();
+            const isHoliday = status === 'holiday' || (inMonth && d.getDay() === 0);
             return (
               <Pressable
                 key={d.getTime()}
                 testID={inMonth ? `day-${d.getDate()}` : undefined}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected, disabled: !inMonth }}
-                accessibilityLabel={`${shortDate(d)}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
+                accessibilityLabel={
+                  status
+                    ? t('calendar.dayWithStatus', {
+                        date: shortDate(d),
+                        status: t(`status.${status}`),
+                      })
+                    : shortDate(d)
+                }
                 disabled={!inMonth}
                 onPress={() => setSelected(d)}
                 style={styles.cell}
@@ -195,12 +185,14 @@ export function AttendanceDetailScreen() {
                     styles.dayCircle,
                     isToday && styles.dayCircleToday,
                     isSelected && styles.dayCircleSelected,
+                    isSelected && isHoliday && styles.dayCircleHoliday,
                   ]}
                 >
                   <Text
                     allowFontScaling={false}
                     style={[
                       styles.dayText,
+                      isHoliday && styles.dayTextHoliday,
                       !inMonth && styles.dayTextMuted,
                       isSelected && styles.dayTextSelected,
                     ]}
@@ -220,10 +212,10 @@ export function AttendanceDetailScreen() {
         </View>
 
         <View style={styles.legendRow}>
-          {(['present', 'absent', 'holiday'] as const).map((k) => (
+          {LEGEND.map((k) => (
             <View key={k} style={styles.legendItem}>
               <View style={[styles.legendDot, { backgroundColor: DOT_COLOR[k] }]} />
-              <Text style={styles.legendText}>{STATUS_LABEL[k]}</Text>
+              <Text style={styles.legendText}>{t(`status.${k}`)}</Text>
             </View>
           ))}
         </View>
@@ -231,7 +223,7 @@ export function AttendanceDetailScreen() {
 
       <View style={styles.statusCard} testID="attendance-status">
         <View style={styles.statusText}>
-          <Text style={styles.statusTitle}>Attendance Status</Text>
+          <Text style={styles.statusTitle}>{t('calendar.statusTitle')}</Text>
           <Text style={styles.statusDate}>({shortDate(selected)})</Text>
         </View>
         {selectedStatus ? (
@@ -246,12 +238,14 @@ export function AttendanceDetailScreen() {
           >
             <CircleCheck size={scaled(16)} color={STATUS_PILL[selectedStatus].fg} />
             <Text style={[styles.statusPillText, { color: STATUS_PILL[selectedStatus].fg }]}>
-              {STATUS_LABEL[selectedStatus]}
+              {t(`status.${selectedStatus}`)}
             </Text>
           </View>
         ) : (
           <View style={[styles.statusPill, styles.statusPillNone]}>
-            <Text style={[styles.statusPillText, { color: colors.textSecondary }]}>Not marked</Text>
+            <Text style={[styles.statusPillText, { color: colors.textSecondary }]}>
+              {t('status.notMarked')}
+            </Text>
           </View>
         )}
       </View>
@@ -269,11 +263,11 @@ export function AttendanceDetailScreen() {
         <Pressable
           style={styles.backdrop}
           accessibilityRole="button"
-          accessibilityLabel="Close month list"
+          accessibilityLabel={t('calendar.closeMonthList')}
           onPress={() => setPickerOpen(false)}
         />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
-          <Text style={styles.sheetTitle}>Select month</Text>
+          <Text style={styles.sheetTitle}>{t('calendar.selectMonth')}</Text>
           <ScrollView>
             {months.map((m) => {
               const active = m.getTime() === month.getTime();
@@ -409,6 +403,8 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       includeFontPadding: false,
       fontFamily: fonts.medium,
     },
+    dayTextHoliday: { color: '#2F80ED' },
+    dayCircleHoliday: { backgroundColor: '#2F80ED', borderColor: '#2F80ED' },
     dayTextMuted: { color: '#C4C4CC' },
     dayTextSelected: { color: colors.primaryForeground, fontFamily: fonts.semibold },
     statusCard: {

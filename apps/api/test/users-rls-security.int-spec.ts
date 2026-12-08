@@ -296,6 +296,36 @@ describe('6. authorized user-context operations still work', () => {
     expect(row?.last_login_at).not.toBeNull();
   });
 
+  it('a new user gets English; a user changes only their own preferred language', async () => {
+    expect((await ownerRow('users', 'id', USER_A))?.preferred_language).toBe('en'); // column default
+    await users().setOwnPreferredLanguage(USER_B, 'mr');
+    expect((await ownerRow('users', 'id', USER_B))?.preferred_language).toBe('mr');
+
+    const otherUser = await withUserContext(
+      prisma,
+      USER_B,
+      (tx) => tx.$executeRaw`UPDATE users SET preferred_language = 'hi' WHERE id = ${USER_A}::uuid`,
+    );
+    const fromSchool = await withSchoolContext(
+      prisma,
+      SCHOOL_A,
+      (tx) => tx.$executeRaw`UPDATE users SET preferred_language = 'hi' WHERE id = ${USER_A}::uuid`,
+    );
+    expect([otherUser, fromSchool]).toEqual([0, 0]);
+    expect((await ownerRow('users', 'id', USER_A))?.preferred_language).toBe('en');
+  });
+
+  it('the database accepts only en, hi and mr as a language', async () => {
+    await expect(
+      withUserContext(
+        prisma,
+        USER_B,
+        (tx) =>
+          tx.$executeRaw`UPDATE users SET preferred_language = 'fr' WHERE id = ${USER_B}::uuid`,
+      ),
+    ).rejects.toThrow(/users_preferred_language_check/);
+  });
+
   it('first OTP login still creates the user (own row, user context)', async () => {
     const id = await users().createVerifiedPhoneUser('+919000000299');
     expect((await ownerRow('users', 'id', id))?.phone).toBe('+919000000299');
@@ -342,7 +372,13 @@ describe('7. privileges and policies, as stored in the catalog', () => {
   it('the app role may update only non-identity user columns', async () => {
     const col = (c: string) =>
       privilege(`has_column_privilege('school_erp_app', 'users', '${c}', 'UPDATE')`);
-    for (const c of ['full_name', 'phone_verified_at', 'last_login_at', 'updated_at']) {
+    for (const c of [
+      'full_name',
+      'phone_verified_at',
+      'last_login_at',
+      'preferred_language',
+      'updated_at',
+    ]) {
       expect(await col(c), c).toBe(true);
     }
     for (const c of ['id', 'phone', 'email', 'username', 'status', 'created_at']) {

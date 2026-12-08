@@ -1,0 +1,87 @@
+{
+  "title": "Assignment",
+  "tabs": {
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "submitted": "Submitted"
+  },
+  "filterMenuA11y": "Filter menu",
+  "searchPlaceholder": "Search subjects, records",
+  "searchA11y": "Search assignments",
+  "openCalendar": "Open calendar",
+  "filter": {
+    "due": "Due {{date}}",
+    "subject": "Subject: {{value}}",
+    "chapter": "Chapter: {{value}}",
+    "removeA11y": "{{filter}}, remove filter"
+  },
+  "empty": {
+    "submitted": "Nothing submitted yet",
+    "none": "No assignments",
+    "tryAnother": "Try another search or filter."
+  },
+  "card": {
+    "a11y": "{{subject}}, {{title}}, due {{date}}",
+    "dueDate": "Due Date",
+    "totalMarks": "Total Marks",
+    "submittedOn": "Submitted {{date}}",
+    "overdue": "Overdue",
+    "viewLessA11y": "View less",
+    "viewMoreA11y": "View more about {{subject}}",
+    "viewLess": "View Less",
+    "viewMore": "View More"
+  },
+  "chooseSubject": "Choose subject",
+  "chooseChapter": "Choose chapter",
+  "sheet": {
+    "closeA11y": "Close {{title}}",
+    "filterBy": "Filter by",
+    "filterByA11y": "Filter by {{label}}",
+    "calendar": "Calendar",
+    "calendarHint": "Assignments due on a date",
+    "subject": "Subject",
+    "subjectHint": "Assignments of one subject",
+    "chapter": "Chapter",
+    "chapterHint": "Assignments of one chapter",
+    "selectDueDate": "Select due date",
+    "dayDueA11y": "{{date}}, assignment due",
+    "legend": "Assignment due",
+    "showAll": "Show all dates"
+  },
+  "submit": {
+    "submission": "Submission",
+    "title": "Submit Assignment",
+    "notFound": "Assignment not found",
+    "submitted": "Submitted",
+    "overdue": "Overdue",
+    "pending": "Pending",
+    "assigned": "Assigned",
+    "description": "Description",
+    "doneTitle": "Assignment submitted",
+    "doneOn": "On {{date}}",
+    "yourAnswer": "Your Answer",
+    "yourAnswerA11y": "Your answer",
+    "drive": "Google Drive",
+    "openDriveA11y": "Open Google Drive link",
+    "late": "The due date has passed. This will be sent as a late submission.",
+    "answerPlaceholder": "Write your answer or a note for your teacher...",
+    "driveLink": "Google Drive link",
+    "driveHint": "Upload your work to Google Drive, share it with your teacher and paste the link here.",
+    "drivePlaceholder": "https://drive.google.com/...",
+    "clearLink": "Clear link",
+    "linkError": "Enter a Google Drive link (drive.google.com or docs.google.com).",
+    "submitLateA11y": "Submit late",
+    "submitA11y": "Submit assignment",
+    "submitLate": "Submit Late",
+    "hint": "Write an answer or add a Drive link to submit."
+  },
+  "due": {
+    "today": "Due today",
+    "tomorrow": "Due tomorrow",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "overdue_one": "Overdue by {{count}} day",
+    "overdue_other": "Overdue by {{count}} days"
+  },
+  "allChapters": "All chapters"
+}

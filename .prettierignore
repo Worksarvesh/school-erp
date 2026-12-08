@@ -24,3 +24,6 @@ apps/*/.claude/skills/
 
 # Admin Timetable tab: the user's School Timetable file, served exactly as given
 apps/staff-web/src/school-timetable.html
+
+# Exported Lottie animations, kept as delivered
+apps/*/assets/animations/

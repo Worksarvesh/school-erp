@@ -44,7 +44,7 @@
    ```powershell
    pnpm --filter api run start:dev
    ```
-9. Run the API integration tests (needs the database from step 5):
+9. Run the API integration tests (needs the database from step 5). They truncate tables, so they connect only through `TEST_DATABASE_URL` (app role) and `TEST_MIGRATION_DATABASE_URL` (owner role), both pointing at the local `school_erp_test` database (see `.env.example`). `DATABASE_URL` and `MIGRATION_DATABASE_URL` are never used by them. `test:int` refuses to start if either `TEST_*` URL is missing, names a host containing `supabase.co` (also matches `supabase.com`), or names any other database:
    ```powershell
    pnpm --filter api run test:int
    ```
@@ -56,7 +56,7 @@ pnpm run check
 
 ## Dev database on Supabase instead of Docker
 
-Used since 2026-12-03. Integration tests (step 9) still need the Docker test database.
+Used since 2026-12-03. Integration tests (step 9) still need the Docker test database: keep `TEST_DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL` on `localhost:5434/school_erp_test`. They can never point at Supabase.
 
 1. New project: leave **Enable Data API**, **Grant API access to new tables automatically** and **Enable RLS on new tables automatically** off. The API is the only way in, and the migrations do their own grants and RLS. Pick the Mumbai region (`ap-south-1`) for real school data.
 2. In the SQL Editor, create the roles (replace both passwords; letters and digits only, because they go into URLs):

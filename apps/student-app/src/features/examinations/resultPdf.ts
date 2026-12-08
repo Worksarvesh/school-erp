@@ -1,6 +1,7 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+import type { TFunction } from 'i18next';
 import type { MockExamResult } from '@/mock/exams';
 import { mockStudent } from '@/mock/student';
 
@@ -14,14 +15,27 @@ const esc = (s: string | number) =>
 export function resultHtml(
   result: MockExamResult,
   totals: { max: number; obtained: number; percent: number },
+  t: TFunction<'exams'>,
 ): string {
+  const p = (
+    key:
+      | 'name'
+      | 'rollNo'
+      | 'class'
+      | 'totalScore'
+      | 'status'
+      | 'grade'
+      | 'subject'
+      | 'maxMarks'
+      | 'obtained',
+  ) => esc(t(`result.pdf.${key}`));
   const rows = result.subjects
     .map(
       (s) =>
         `<tr><td>${esc(s.subject)}</td><td>${esc(s.maxMarks)}</td><td><b>${esc(s.obtained)}</b></td><td>${esc(s.grade)}</td></tr>`,
     )
     .join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(result.title)} Result</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('result.pdf.title', { title: result.title }))}</title>
 <style>
 body{font-family:Helvetica,Arial,sans-serif;color:#111827;margin:32px}
 h1{color:#5016A8;margin:0 0 4px;font-size:24px}
@@ -35,17 +49,17 @@ td{padding:8px;border-bottom:1px solid #F3F4F6}
 tfoot td{background:#F5F3FF;font-weight:bold}
 </style></head><body>
 <h1>${esc(result.title)}</h1>
-<div class="muted">Academic Year: ${esc(result.academicYear)}</div>
-<div class="info"><span>Name: <b>${esc(mockStudent.fullName)}</b></span><span>Roll No: <b>${esc(mockStudent.rollNumber)}</b></span></div>
-<div class="info"><span>Class: <b>${esc(mockStudent.className)} - ${esc(mockStudent.section)}</b></span></div>
+<div class="muted">${esc(t('result.pdf.academicYear', { year: result.academicYear }))}</div>
+<div class="info"><span>${p('name')} <b>${esc(mockStudent.fullName)}</b></span><span>${p('rollNo')} <b>${esc(mockStudent.rollNumber)}</b></span></div>
+<div class="info"><span>${p('class')} <b>${esc(mockStudent.className)} - ${esc(mockStudent.section)}</b></span></div>
 <div class="box">
-<div><span class="muted">Total Score</span><b>${esc(totals.percent)}%</b></div>
-<div><span class="muted">Status</span><b>${result.passed ? 'Pass' : 'Fail'}</b></div>
-<div><span class="muted">Grade</span><b>${esc(result.overallGrade)}</b></div>
+<div><span class="muted">${p('totalScore')}</span><b>${esc(totals.percent)}%</b></div>
+<div><span class="muted">${p('status')}</span><b>${esc(result.passed ? t('result.pass') : t('result.fail'))}</b></div>
+<div><span class="muted">${p('grade')}</span><b>${esc(result.overallGrade)}</b></div>
 </div>
-<table><thead><tr><th>Subject</th><th>Max Marks</th><th>Obtained</th><th>Grade</th></tr></thead>
+<table><thead><tr><th>${p('subject')}</th><th>${p('maxMarks')}</th><th>${p('obtained')}</th><th>${p('grade')}</th></tr></thead>
 <tbody>${rows}</tbody>
-<tfoot><tr><td>Total Aggregated</td><td>${esc(totals.max)}</td><td>${esc(totals.obtained)}</td><td>${esc(totals.percent)}%</td></tr></tfoot>
+<tfoot><tr><td>${esc(t('result.total'))}</td><td>${esc(totals.max)}</td><td>${esc(totals.obtained)}</td><td>${esc(totals.percent)}%</td></tr></tfoot>
 </table></body></html>`;
 }
 
@@ -73,6 +87,6 @@ export async function downloadResultPdf(html: string, title: string): Promise<vo
   await Sharing.shareAsync(uri, {
     mimeType: 'application/pdf',
     UTI: 'com.adobe.pdf',
-    dialogTitle: `${title} Result`,
+    dialogTitle: title,
   });
 }

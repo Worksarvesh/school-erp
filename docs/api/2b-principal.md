@@ -6,20 +6,26 @@ OTP uses the interim **fixed provider**: every code is `999999` (`OTP_FIXED_CODE
 
 ## Endpoints
 
-| Method and path                                                     | Auth      | What it does                                                                                    |
-| ------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| `POST /v1/auth/otp/request`                                         | public    | Starts an OTP login for a mobile number. Always `202 { expiresInSeconds }`, known number or not |
-| `POST /v1/auth/otp/verify`                                          | public    | Checks the code. Signs the principal in, or creates the account on a number's first login       |
-| `GET /v1/directory/schools?q=`                                      | signed in | Finds schools by name or PIN (name, code, city, PIN only)                                       |
-| `POST /v1/me/school-verification-requests`                          | signed in | Claims a school, or describes one that is not listed; resubmits a rejected request              |
-| `GET /v1/me/school-verification-requests`                           | signed in | The caller's own requests, newest first, with status and any rejection reason                   |
-| `GET /v1/platform/school-verification-requests?status=`             | verifier  | The verification queue (default `pending`), oldest first                                        |
-| `GET /v1/platform/school-verification-requests/:requestId`          | verifier  | One request, with the principal's name and phone                                                |
-| `POST /v1/platform/school-verification-requests/:requestId/approve` | verifier  | Activates (or creates) the school and makes the requester its principal                         |
-| `POST /v1/platform/school-verification-requests/:requestId/reject`  | verifier  | Rejects with a required `reason`                                                                |
-| `POST /v1/platform/schools`                                         | verifier  | Adds an unclaimed school to the directory                                                       |
+| Method and path                                                     | Auth      | What it does                                                                                     |
+| ------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `POST /v1/auth/otp/request`                                         | public    | Starts an OTP login for a mobile number. Always `202 { expiresInSeconds }`, known number or not  |
+| `POST /v1/auth/otp/verify`                                          | public    | Checks the code. Signs the principal in, or creates the account on a number's first login        |
+| `GET /v1/directory/schools?q=`                                      | signed in | Finds schools by name or PIN (name, code, city, PIN only)                                        |
+| `POST /v1/me/school-verification-requests`                          | signed in | Claims a school (platform or UDISE directory), or describes one not listed; resubmits            |
+| `GET /v1/me/school-verification-requests`                           | signed in | The caller's own requests, newest first, with status and any rejection reason                    |
+| `GET /v1/platform/me`                                               | verifier  | `{ userId, role }` of the signed-in platform staff member (the platform web app's sign-in check) |
+| `GET /v1/platform/school-verification-requests?status=&order=`      | verifier  | The verification queue (default `pending`), `oldest` first (default) or `newest` first           |
+| `GET /v1/platform/school-verification-requests/:requestId`          | verifier  | One request, with the principal's name and phone, the live UDISE row and `conflicts`             |
+| `POST /v1/platform/school-verification-requests/:requestId/approve` | verifier  | Activates (or creates) the school and makes the requester its principal                          |
+| `POST /v1/platform/school-verification-requests/:requestId/reject`  | verifier  | Rejects with a required `reason` (10 to 1000 characters after trimming)                          |
+| `POST /v1/platform/schools`                                         | verifier  | Adds an unclaimed school to the directory                                                        |
 
 `verifier` means active platform staff (School Verifier or Company Super Admin). Anyone else gets `403`; signed out gets `401`. Every platform call is audit-logged, allowed or not.
+
+Decision details (2026-12-04, for the platform web app `apps/platform-web`):
+
+- **Detail:** besides the request, it returns `directory`, the live UDISE row (block, management, board, `classFrom`/`classTo`), or `null` when the code is no longer in the directory. It also returns `conflicts: { schoolHasPrincipal, otherPendingRequests: [{ id, principalName, submittedAt }] }`. Other pending requests are those for the same `schoolId` or `udiseCode`.
+- **Approve is idempotent:** the request row is locked (`FOR UPDATE`) first, so two clicks or two verifiers run one after the other. Approving an approved request returns `200` with the same `schoolId` and changes nothing, with no second audit entry. Rejecting a decided request is still `409 already_decided`.
 
 ## 0. Start everything
 
@@ -81,7 +87,7 @@ $anita = Invoke-RestMethod -Method Post "$api/auth/otp/verify" -ContentType 'app
 $anita | Select-Object isNewUser, user
 ```
 
-A wrong code gets `401 invalid_otp`; the fifth wrong try locks the code (`429`). Asking again within 30 seconds also gets `429`:
+A wrong code gets `401 invalid_otp`; the fifth wrong try locks the code (`429`). Asking for a new code within 40 seconds (`OTP_RESEND_COOLDOWN_SECONDS` in `@school-erp/shared-types`, the same value as the apps' resend timer) gets `429 otp_resend_too_soon` with `retryAfterSeconds`, the seconds left; the code sent earlier stays valid for its 5 minutes. A sixth request within 15 minutes gets `429 too_many_requests`:
 
 ```powershell
 Show-ApiError { Invoke-RestMethod -Method Post "$api/auth/otp/request" -ContentType 'application/json' -Body (@{ phone = '9000010101' } | ConvertTo-Json) }
@@ -130,6 +136,21 @@ Show-ApiError { Invoke-RestMethod "$api/schools/$schoolId" -Headers $np }
 ```
 
 A school that is not listed is described instead: `principalName`, `proposedName`, `proposedAddress` and `proposedPinCode` (6 digits). One pending request at a time (`409 request_pending`).
+
+A school from the national UDISE directory (`GET /v1/school-directory`) is claimed with `udiseCode`:
+
+```powershell
+$udise = (Invoke-RestMethod "$api/school-directory?q=jd%20patil&stateCode=27&district=Pune" -Headers $np).items[0].udiseCode
+$claim = Invoke-RestMethod -Method Post "$api/me/school-verification-requests" -Headers $np -ContentType 'application/json' -Body (@{ principalName = 'Kiran Joshi'; udiseCode = $udise } | ConvertTo-Json)
+$claim | Select-Object id, status, udiseCode, udiseSnapshot
+```
+
+- Send exactly one of `schoolId`, `udiseCode`, or the unlisted fields; anything else is `400`.
+- An unknown code gives `404 not_found`.
+- A school already on the app with an active principal gives `409 already_registered`.
+- Nothing is created at submit; the request keeps a snapshot of the directory row (`udiseSnapshot`).
+- Several principals may claim the same UDISE school (design 5.1). The verifier picks one, and approving another then gives `409 school_has_principal`.
+- On approval the school is found by its UDISE code, or created from the snapshot: village as `addressLine`, district as `city`, `state`, the PIN, and the next `sch` code.
 
 ## 4. Verifier approves or rejects
 

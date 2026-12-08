@@ -10,6 +10,8 @@
 // of the sign-in code, which is why some patches match twice.
 
 import { readFileSync } from 'node:fs';
+// The resend cooldown the API enforces (Node runs this type-free .ts file as is).
+import { OTP_RESEND_COOLDOWN_SECONDS } from '../../../packages/shared-types/src/otp.ts';
 
 // The Admin Timetable tab shows the user's School Timetable file (src/school-timetable.html,
 // supplied 2026-12-03) exactly as given, in place of the older copy embedded in the design.
@@ -184,7 +186,16 @@ export const JS_PATCHES = [
     name: 'principal OTP request goes to the API',
     find: "renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}break;",
     replace:
-      "if(!BR.live){renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(){A.busy=false;ago('p-otp');toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;",
+      // The timer starts at the API's cooldown, or at the seconds it says are left.
+      `if(!BR.live){renderAuthBusy(500,function(){ago('p-otp');toast('OTP sent to '+aPhone(A.phone))});return}A.busy=true;renderAuth(true);BR.otpRequest(A.phone).then(function(w){A.busy=false;ago('p-otp');A.rs=w||${OTP_RESEND_COOLDOWN_SECONDS};renderAuth();toast('OTP sent to '+aPhone(A.phone))},function(m){A.busy=false;A.err={phone:m};renderAuth()});return}break;`,
+    count: 2,
+  },
+  {
+    // The design only restarts its 30-second timer; the live app asks the API for a new code and
+    // restarts the timer at its cooldown (or the seconds it says are left).
+    name: 'principal OTP resend goes to the API',
+    find: "if(a==='resend'){A.rs=30;",
+    replace: `if(a==='resend'&&BR.live){A.rs=${OTP_RESEND_COOLDOWN_SECONDS};A.otp='';A.err={};renderAuth();BR.otpRequest(A.phone).then(function(w){A.rs=w||${OTP_RESEND_COOLDOWN_SECONDS};renderAuth();if(!w)toast('New OTP sent to '+aPhone(A.phone))},function(m){A.rs=0;A.err={otp:m};renderAuth()});return true}if(a==='resend'){A.rs=30;`,
     count: 2,
   },
   {
@@ -199,10 +210,38 @@ export const JS_PATCHES = [
     replace: "function aPrincipalLogin(rr){var rec=BR.live?rr:aPrincipals()[A.phone];A.otp='';",
   },
   {
+    name: 'location screen opens once the UDISE states are loaded',
+    find: "if(!Object.keys(E).length)return ago('p-location');break;",
+    replace:
+      "if(!Object.keys(E).length){if(!BR.live)return ago('p-location');A.busy=true;renderAuth(true);BR.loadStates().then(function(){A.busy=false;ago('p-location')},function(m){A.busy=false;renderAuth();toast(m)});return}break;",
+    count: 2,
+  },
+  {
+    name: 'location dropdowns: State, District, Taluka (block) from the UDISE directory',
+    find: 'function locOpts(i){var n=LOC;',
+    replace:
+      "function locOpts(i){if(BR.live)return BR.locOpts(LK[i],A.loc,function(){if(A.scr==='p-location')renderAuth(true)});var n=LOC;",
+    count: 2,
+  },
+  {
+    name: 'location: with UDISE only State and District are required (some schools have no block)',
+    find: "case 'p-location':LK.forEach(function(k,i){if(k!=='village'&&!A.loc[k])",
+    replace:
+      "case 'p-location':LK.forEach(function(k,i){if((BR.live?(k==='state'||k==='district'):k!=='village')&&!A.loc[k])",
+    count: 2,
+  },
+  {
+    name: 'school search box also searches the UDISE directory (the design still filters instantly)',
+    find: "if(t.id==='schq'){A.schq=t.value;var q=",
+    replace:
+      "if(t.id==='schq'){A.schq=t.value;if(BR.live)BR.searchSchools(A.loc,t.value,function(){if(A.scr!=='p-school')return;renderAuth(true);var s=$('#schq');if(s){s.focus();s.setSelectionRange(s.value.length,s.value.length)}},function(m){toast(m)});var q=",
+    count: 2,
+  },
+  {
     name: 'school search by location uses the school directory',
     find: "if(!Object.keys(E).length){A.school=null;A.schq='';return ago('p-school')}break;",
     replace:
-      "if(!Object.keys(E).length){A.school=null;A.schq='';if(!BR.live)return ago('p-school');A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;toast(m);renderAuth()});return}break;",
+      "if(!Object.keys(E).length){A.school=null;A.schq='';if(!BR.live)return ago('p-school');A.busy=true;renderAuth(true);BR.loadSchools(A.loc).then(function(){A.busy=false;ago('p-school')},function(m){A.busy=false;renderAuth();toast(m)});return}break;",
     count: 2,
   },
   {
@@ -215,7 +254,7 @@ export const JS_PATCHES = [
     name: 'registration is submitted as a verification request',
     find: "function aSubmit(){renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')})}",
     replace:
-      "function aSubmit(){if(!BR.live)return renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')});A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;toast(m);renderAuth()})}",
+      "function aSubmit(){if(!BR.live)return renderAuthBusy(700,function(){A.submitted=aToday();aSavePrincipal('pending');ago('pending')});A.busy=true;renderAuth(true);BR.submitRegistration(A).then(function(d){A.busy=false;A.submitted=d||aToday();ago('pending')},function(m){A.busy=false;renderAuth();toast(m)})}",
   },
   {
     name: 'first-run Add Admin / Add Vice Principal creates real accounts',

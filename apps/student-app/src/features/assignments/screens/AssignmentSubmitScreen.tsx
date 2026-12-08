@@ -10,27 +10,24 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Linking, Pressable, TextInput, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { mockAssignments } from '@/mock/assignments';
 import { fonts } from '@/theme/fonts';
+import { useFormat } from '@/i18n';
 import { assignmentTab, isDriveLink, useSubmissions } from '../submissions';
 
 const PURPLE = '#5016A8';
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MAX_ANSWER = 2000;
 
-/** "20 Nov 2026". */
-function fullDate(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
-
-/** "20 Nov 2026, 4:05 PM". */
-function dateTime(d: Date): string {
+/** "4:05 PM" (AM/PM stays Latin in every language, like the digits). */
+function clock(d: Date): string {
   const h = d.getHours();
   const mins = String(d.getMinutes()).padStart(2, '0');
-  return `${fullDate(d)}, ${h % 12 === 0 ? 12 : h % 12}:${mins} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${h % 12 === 0 ? 12 : h % 12}:${mins} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 /** Whole days from today until the due date (negative when overdue). */
@@ -40,11 +37,11 @@ function daysLeft(due: Date, today: Date): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-function dueNote(days: number): string {
-  if (days === 0) return 'Due today';
-  if (days === 1) return 'Due tomorrow';
-  if (days > 1) return `${days} days left`;
-  return `Overdue by ${-days} ${days === -1 ? 'day' : 'days'}`;
+function dueNote(days: number, t: TFunction<['assignments', 'common']>): string {
+  if (days === 0) return t('due.today');
+  if (days === 1) return t('due.tomorrow');
+  if (days > 1) return t('due.daysLeft', { count: days });
+  return t('due.overdue', { count: -days });
 }
 
 /**
@@ -54,6 +51,10 @@ function dueNote(days: number): string {
  * MOCK: nothing is uploaded, there is no API yet.
  */
 export function AssignmentSubmitScreen() {
+  const { t } = useTranslation(['assignments', 'common']);
+  const f = useFormat();
+  /** "20 Nov 2026" */
+  const fullDate = (d: Date) => `${d.getDate()} ${f.monthsShort[d.getMonth()]} ${d.getFullYear()}`;
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const today = useMemo(() => new Date(), []);
@@ -69,14 +70,14 @@ export function AssignmentSubmitScreen() {
       <Pressable
         testID="assignment-submit-back"
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('common:actions.goBack')}
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/assignments'))}
         style={styles.headerButton}
       >
         <ArrowLeft size={scaled(24)} color="#111827" />
       </Pressable>
       <Text style={styles.headerTitle} accessibilityRole="header">
-        {submission ? 'Submission' : 'Submit Assignment'}
+        {submission ? t('submit.submission') : t('submit.title')}
       </Text>
       <View style={styles.headerButton} />
     </View>
@@ -86,7 +87,7 @@ export function AssignmentSubmitScreen() {
     return (
       <Screen>
         {header}
-        <StateView state="empty" title="Assignment not found" />
+        <StateView state="empty" title={t('submit.notFound')} />
       </Screen>
     );
   }
@@ -105,26 +106,37 @@ export function AssignmentSubmitScreen() {
         <View style={styles.subjectRow}>
           <Text style={styles.subject}>{assignment.subject}</Text>
           {submission ? (
-            <StatusPill label="Submitted" bg="#DCFCE7" fg="#15803D" icon={CircleCheck} />
+            <StatusPill
+              label={t('submit.submitted')}
+              bg="#DCFCE7"
+              fg="#15803D"
+              icon={CircleCheck}
+            />
           ) : overdue ? (
-            <StatusPill label="Overdue" bg="#FEE2E2" fg="#B91C1C" icon={CircleAlert} />
+            <StatusPill label={t('submit.overdue')} bg="#FEE2E2" fg="#B91C1C" icon={CircleAlert} />
           ) : (
-            <StatusPill label="Pending" bg="#FEF3C7" fg="#B45309" icon={CircleAlert} />
+            <StatusPill label={t('submit.pending')} bg="#FEF3C7" fg="#B45309" icon={CircleAlert} />
           )}
         </View>
         <Text style={styles.title}>{assignment.title}</Text>
-        <Text style={styles.chapter}>Chapter: {assignment.chapter}</Text>
+        <Text style={styles.chapter}>{t('filter.chapter', { value: assignment.chapter })}</Text>
 
         <View style={styles.facts}>
-          <Fact icon={CalendarDays} label="Assigned" value={fullDate(assignment.assignedOn)} />
-          <Fact icon={CalendarDays} label="Due Date" value={fullDate(assignment.dueOn)} />
-          <Fact icon={Star} label="Total Marks" value={String(assignment.totalMarks)} />
+          <Fact
+            icon={CalendarDays}
+            label={t('submit.assigned')}
+            value={fullDate(assignment.assignedOn)}
+          />
+          <Fact icon={CalendarDays} label={t('card.dueDate')} value={fullDate(assignment.dueOn)} />
+          {assignment.totalMarks != null ? (
+            <Fact icon={Star} label={t('card.totalMarks')} value={String(assignment.totalMarks)} />
+          ) : null}
         </View>
         {!submission ? (
-          <Text style={[styles.dueNote, overdue && styles.dueNoteLate]}>{dueNote(days)}</Text>
+          <Text style={[styles.dueNote, overdue && styles.dueNoteLate]}>{dueNote(days, t)}</Text>
         ) : null}
 
-        <Text style={styles.sectionLabel}>Description</Text>
+        <Text style={styles.sectionLabel}>{t('submit.description')}</Text>
         <Text style={styles.description}>{assignment.description}</Text>
       </View>
 
@@ -133,23 +145,27 @@ export function AssignmentSubmitScreen() {
           <View style={styles.doneRow}>
             <CircleCheck size={scaled(20)} color="#FFFFFF" fill="#16A34A" />
             <View style={styles.flex}>
-              <Text style={styles.doneTitle}>Assignment submitted</Text>
-              <Text style={styles.doneSub}>On {dateTime(submission.submittedOn)}</Text>
+              <Text style={styles.doneTitle}>{t('submit.doneTitle')}</Text>
+              <Text style={styles.doneSub}>
+                {t('submit.doneOn', {
+                  date: `${fullDate(submission.submittedOn)}, ${clock(submission.submittedOn)}`,
+                })}
+              </Text>
             </View>
           </View>
           {submission.answer ? (
             <>
-              <Text style={styles.sectionLabel}>Your Answer</Text>
+              <Text style={styles.sectionLabel}>{t('submit.yourAnswer')}</Text>
               <Text style={styles.description}>{submission.answer}</Text>
             </>
           ) : null}
           {submission.driveLink ? (
             <>
-              <Text style={styles.sectionLabel}>Google Drive</Text>
+              <Text style={styles.sectionLabel}>{t('submit.drive')}</Text>
               <Pressable
                 testID="assignment-drive-open"
                 accessibilityRole="link"
-                accessibilityLabel="Open Google Drive link"
+                accessibilityLabel={t('submit.openDriveA11y')}
                 onPress={() => void Linking.openURL(submission.driveLink)}
                 style={styles.driveRow}
               >
@@ -167,21 +183,19 @@ export function AssignmentSubmitScreen() {
           {overdue ? (
             <View style={styles.lateBanner}>
               <CircleAlert size={scaled(16)} color="#B91C1C" />
-              <Text style={styles.lateText}>
-                The due date has passed. This will be sent as a late submission.
-              </Text>
+              <Text style={styles.lateText}>{t('submit.late')}</Text>
             </View>
           ) : null}
 
-          <Text style={[styles.sectionLabel, styles.firstLabel]}>Your Answer</Text>
+          <Text style={[styles.sectionLabel, styles.firstLabel]}>{t('submit.yourAnswer')}</Text>
           <TextInput
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             testID="assignment-answer"
             value={answer}
             onChangeText={setAnswer}
-            placeholder="Write your answer or a note for your teacher..."
+            placeholder={t('submit.answerPlaceholder')}
             placeholderTextColor="#9CA3AF"
-            accessibilityLabel="Your answer"
+            accessibilityLabel={t('submit.yourAnswerA11y')}
             multiline
             maxLength={MAX_ANSWER}
             textAlignVertical="top"
@@ -191,10 +205,8 @@ export function AssignmentSubmitScreen() {
             {answer.length} / {MAX_ANSWER}
           </Text>
 
-          <Text style={styles.sectionLabel}>Google Drive link</Text>
-          <Text style={styles.driveHint}>
-            Upload your work to Google Drive, share it with your teacher and paste the link here.
-          </Text>
+          <Text style={styles.sectionLabel}>{t('submit.driveLink')}</Text>
+          <Text style={styles.driveHint}>{t('submit.driveHint')}</Text>
           <View style={[styles.driveInput, linkError && styles.driveInputError]}>
             <DriveLogo />
             <TextInput
@@ -202,9 +214,9 @@ export function AssignmentSubmitScreen() {
               testID="assignment-drive-link"
               value={driveLink}
               onChangeText={setDriveLink}
-              placeholder="https://drive.google.com/..."
+              placeholder={t('submit.drivePlaceholder')}
               placeholderTextColor="#9CA3AF"
-              accessibilityLabel="Google Drive link"
+              accessibilityLabel={t('submit.driveLink')}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -213,7 +225,7 @@ export function AssignmentSubmitScreen() {
             {driveLink ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Clear link"
+                accessibilityLabel={t('submit.clearLink')}
                 onPress={() => setDriveLink('')}
                 hitSlop={10}
               >
@@ -221,26 +233,22 @@ export function AssignmentSubmitScreen() {
               </Pressable>
             ) : null}
           </View>
-          {linkError ? (
-            <Text style={styles.linkError}>
-              Enter a Google Drive link (drive.google.com or docs.google.com).
-            </Text>
-          ) : null}
+          {linkError ? <Text style={styles.linkError}>{t('submit.linkError')}</Text> : null}
 
           <Pressable
             testID="assignment-submit"
             accessibilityRole="button"
-            accessibilityLabel={overdue ? 'Submit late' : 'Submit assignment'}
+            accessibilityLabel={overdue ? t('submit.submitLateA11y') : t('submit.submitA11y')}
             accessibilityState={{ disabled: !canSubmit }}
             disabled={!canSubmit}
             onPress={() => submit(assignment.id, answer.trim(), link)}
             style={[styles.submit, !canSubmit && styles.submitDisabled]}
           >
-            <Text style={styles.submitText}>{overdue ? 'Submit Late' : 'Submit Assignment'}</Text>
+            <Text style={styles.submitText}>
+              {overdue ? t('submit.submitLate') : t('submit.title')}
+            </Text>
           </Pressable>
-          {!canSubmit && !linkError ? (
-            <Text style={styles.hint}>Write an answer or add a Drive link to submit.</Text>
-          ) : null}
+          {!canSubmit && !linkError ? <Text style={styles.hint}>{t('submit.hint')}</Text> : null}
         </View>
       )}
     </Screen>

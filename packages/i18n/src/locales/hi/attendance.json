@@ -1,0 +1,39 @@
+{
+  "title": "हाज़िरी",
+  "status": {
+    "present": "उपस्थित",
+    "absent": "अनुपस्थित",
+    "holiday": "छुट्टी",
+    "notMarked": "दर्ज नहीं"
+  },
+  "period": {
+    "daily": "रोज़ाना",
+    "weekly": "साप्ताहिक",
+    "monthly": "मासिक",
+    "yearly": "वार्षिक"
+  },
+  "calendar": {
+    "monthA11y": "महीना: {{month}}",
+    "monthHint": "महीनों की सूची खोलता है",
+    "prevMonth": "पिछला महीना",
+    "nextMonth": "अगला महीना",
+    "dayWithStatus": "{{date}}, {{status}}",
+    "statusTitle": "हाज़िरी की स्थिति",
+    "closeMonthList": "महीनों की सूची बंद करें",
+    "selectMonth": "महीना चुनें"
+  },
+  "insights": {
+    "overall": "कुल हाज़िरी",
+    "legendA11y_one": "{{status}}: {{count}} दिन। चार्ट देखें",
+    "legendA11y_other": "{{status}}: {{count}} दिन। चार्ट देखें",
+    "chartTitle": "{{status}} दिन: {{count}} ({{range}})",
+    "thisWeek": "इस हफ़्ते",
+    "thisYear": "इस शैक्षणिक वर्ष",
+    "weekShort": "ह{{n}}"
+  },
+  "remark": {
+    "good": "बहुत अच्छे, ऐसे ही जारी रखें!",
+    "fair": "ठीक है, लगे रहो!",
+    "low": "हाज़िरी कम है, कृपया सुधार करें"
+  }
+}

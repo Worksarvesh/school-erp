@@ -1,14 +1,16 @@
 import React from 'react';
 import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { Screen, Header, Card, Button, useTheme, StyleSheet, Text } from '@school-erp/ui';
 
 export function ForgotPasswordModal() {
+  const { t } = useTranslation('auth');
   const { colors, spacing, typography } = useTheme();
   const router = useRouter();
 
   return (
     <Screen
-      header={<Header title="Reset Password" showBack onBack={() => router.back()} />}
+      header={<Header title={t('forgot.title')} showBack onBack={() => router.back()} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
     >
@@ -24,7 +26,7 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          School-Admin Managed Recovery
+          {t('forgot.heading')}
         </Text>
         <Text
           style={[
@@ -37,9 +39,7 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          In accordance with school security policies, student passwords are managed directly by
-          your school institution. Self-serve online password resets are not enabled for student
-          accounts.
+          {t('forgot.body')}
         </Text>
 
         <Text
@@ -53,7 +53,7 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          How to get your password reset:
+          {t('forgot.howTo')}
         </Text>
         <Text
           style={[
@@ -66,7 +66,7 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          1. Contact your Class Teacher or School Administrative Office during school hours.
+          {t('forgot.step1')}
         </Text>
         <Text
           style={[
@@ -79,7 +79,7 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          2. Provide your Admission Number and School Roll Number for identity verification.
+          {t('forgot.step2')}
         </Text>
         <Text
           style={[
@@ -91,12 +91,12 @@ export function ForgotPasswordModal() {
             },
           ]}
         >
-          3. Your administrator will issue a temporary password for your account.
+          {t('forgot.step3')}
         </Text>
       </Card>
 
       <Button
-        label="Return to Sign In"
+        label={t('forgot.returnToSignIn')}
         variant="primary"
         size="lg"
         onPress={() => router.back()}

@@ -1,27 +1,31 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native';
 import { Pressable, TextInput, View } from 'react-native';
 import { Button, Screen, useTheme, Text, MAX_FONT_SCALE } from '@school-erp/ui';
 import { useAuthStore } from '@school-erp/mobile-core';
+import { OTP_RESEND_COOLDOWN_SECONDS } from '@school-erp/shared-types';
 import { mockSignInResponse } from '@/mock/auth';
+import { useLanguage } from '@/i18n';
 import { useSession } from '@/state/session';
-import { formatMobile, isCompleteOtp, OTP_LENGTH, OTP_RESEND_SECONDS } from '../validation';
+import { formatMobile, isCompleteOtp, OTP_LENGTH } from '../validation';
 
 const emptyDigits = () => Array.from({ length: OTP_LENGTH }, () => '');
 
 /**
- * Parent one-time code: 6 boxes with auto-advance, a 30 s resend timer, and Verify enabled once
+ * Parent one-time code: 6 boxes with auto-advance, a 40 s resend timer, and Verify enabled once
  * all 6 digits are entered. MOCK: no code is sent and any 6 digits sign in.
  * After sign-in the root layout guard moves the parent to Home (parents never see profile completion).
  */
 export function OtpScreen() {
+  const { t } = useTranslation('auth');
   const router = useRouter();
   const { colors, spacing, radii, typography } = useTheme();
   const { mobile = '' } = useLocalSearchParams<{ mobile?: string }>();
   const setSession = useAuthStore((s) => s.setSession);
   const [digits, setDigits] = useState<string[]>(emptyDigits);
-  const [secondsLeft, setSecondsLeft] = useState(OTP_RESEND_SECONDS);
+  const [secondsLeft, setSecondsLeft] = useState(OTP_RESEND_COOLDOWN_SECONDS);
   const [focused, setFocused] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputs = useRef<(TextInputInstance | null)[]>([]);
@@ -73,7 +77,9 @@ export function OtpScreen() {
   const onResend = () => {
     if (secondsLeft > 0) return;
     setDigits(emptyDigits());
-    setSecondsLeft(OTP_RESEND_SECONDS);
+    // TODO(otp api): parent OTP is mock today. When it calls POST /v1/auth/otp/request, start the
+    // timer at error.retryAfterSeconds on 429 otp_resend_too_soon (the earlier code stays valid).
+    setSecondsLeft(OTP_RESEND_COOLDOWN_SECONDS);
     focusBox(0);
   };
 
@@ -84,6 +90,7 @@ export function OtpScreen() {
       const session = useSession.getState();
       await session.hydrate();
       await session.selectRole('parent');
+      await useLanguage.getState().afterSignIn();
       await setSession(mockSignInResponse('parent'));
     } finally {
       setLoading(false);
@@ -100,7 +107,7 @@ export function OtpScreen() {
         <View style={{ padding: spacing.xl }}>
           <Button
             testID="verify-otp"
-            label="Verify"
+            label={t('otp.verify')}
             size="lg"
             disabled={!complete}
             loading={loading}
@@ -119,7 +126,7 @@ export function OtpScreen() {
             textAlign: 'center',
           }}
         >
-          Enter the code
+          {t('otp.title')}
         </Text>
         <Text
           style={{
@@ -128,12 +135,12 @@ export function OtpScreen() {
             textAlign: 'center',
           }}
         >
-          We sent a {OTP_LENGTH}-digit code to +91 {formatMobile(mobile)}.
+          {t('otp.sentTo', { length: OTP_LENGTH, mobile: formatMobile(mobile) })}
         </Text>
       </View>
 
       <View
-        accessibilityLabel={`One-time code, ${OTP_LENGTH} digits`}
+        accessibilityLabel={t('otp.codeA11y', { length: OTP_LENGTH })}
         style={{
           flexDirection: 'row',
           justifyContent: 'space-between',
@@ -149,9 +156,9 @@ export function OtpScreen() {
               inputs.current[index] = el;
             }}
             testID={`otp-${index}`}
-            accessibilityLabel={`Digit ${index + 1} of ${OTP_LENGTH}`}
+            accessibilityLabel={t('otp.digitA11y', { index: index + 1, length: OTP_LENGTH })}
             value={digit}
-            onChangeText={(t) => onChangeBox(index, t)}
+            onChangeText={(text) => onChangeBox(index, text)}
             onKeyPress={(e) => onKeyPress(index, e)}
             onFocus={() => setFocused(index)}
             keyboardType="number-pad"
@@ -183,7 +190,7 @@ export function OtpScreen() {
           fontSize: typography.fontSizes.xs,
         }}
       >
-        Demo build: any {OTP_LENGTH} digits work.
+        {t('otp.demo', { length: OTP_LENGTH })}
       </Text>
 
       <View
@@ -199,7 +206,7 @@ export function OtpScreen() {
           accessibilityRole="button"
           accessibilityState={{ disabled: secondsLeft > 0 }}
           accessibilityLabel={
-            secondsLeft > 0 ? `Resend code in ${secondsLeft} seconds` : 'Resend code'
+            secondsLeft > 0 ? t('otp.resendInSeconds', { count: secondsLeft }) : t('otp.resend')
           }
           disabled={secondsLeft > 0}
           onPress={onResend}
@@ -212,12 +219,12 @@ export function OtpScreen() {
               fontWeight: typography.fontWeights.medium,
             }}
           >
-            {secondsLeft > 0 ? `Resend code in ${timerLabel}` : 'Resend code'}
+            {secondsLeft > 0 ? t('otp.resendIn', { time: timerLabel }) : t('otp.resend')}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel="Change mobile number"
+          accessibilityLabel={t('otp.changeNumberA11y')}
           onPress={() => router.back()}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
@@ -228,7 +235,7 @@ export function OtpScreen() {
               fontWeight: typography.fontWeights.medium,
             }}
           >
-            Change number
+            {t('otp.changeNumber')}
           </Text>
         </Pressable>
       </View>

@@ -3,13 +3,20 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { ThemeProvider, Screen, StateView, useTheme } from '@school-erp/ui';
+import { ThemeProvider, Screen, StateView, TextStyleAdjustContext, useTheme } from '@school-erp/ui';
+import { I18nextProvider, useTranslation } from 'react-i18next';
 import { queryClient, useAuthStore } from '@school-erp/mobile-core';
 import { landingRouteAfterSignIn, useSession } from '@/state/session';
 import { FONT_ASSETS } from '@/theme/fonts';
+import { i18n, useLanguage } from '@/i18n';
+import { devanagariTextStyle } from '@/i18n/devanagari';
+
+/** Temporary: open straight on Home with no login. Set to false to bring sign-in back. */
+const SKIP_LOGIN = true;
 
 function RootNavigationGate() {
   const { isDark } = useTheme();
+  const { t } = useTranslation();
   const segments = useSegments();
   const router = useRouter();
 
@@ -22,10 +29,12 @@ function RootNavigationGate() {
   // A font load error falls back to the system font instead of blocking the app.
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
   const fontsReady = fontsLoaded || fontError !== null;
+  const languageHydrated = useLanguage((state) => state.isHydrated);
 
   useEffect(() => {
     hydrateSession();
     void useSession.getState().hydrate();
+    void useLanguage.getState().hydrate();
   }, [hydrateSession]);
 
   useEffect(() => {
@@ -33,7 +42,9 @@ function RootNavigationGate() {
 
     const inAuthGroup = segments[0] === '(auth)';
 
-    if (!isAuthenticated && !inAuthGroup) {
+    if (SKIP_LOGIN) {
+      if (inAuthGroup) router.replace('/(tabs)');
+    } else if (!isAuthenticated && !inAuthGroup) {
       router.replace('/(auth)/splash');
     } else if (isAuthenticated && inAuthGroup) {
       // Signed in: students see the profile prompt once, everyone else goes Home.
@@ -43,10 +54,10 @@ function RootNavigationGate() {
     }
   }, [isHydrating, sessionHydrated, isAuthenticated, role, profilePromptSeen, segments, router]);
 
-  if (isHydrating || !sessionHydrated || !fontsReady) {
+  if (isHydrating || !sessionHydrated || !fontsReady || !languageHydrated) {
     return (
       <Screen>
-        <StateView state="loading" title="Starting School Portal..." />
+        <StateView state="loading" title={t('app.starting')} />
       </Screen>
     );
   }
@@ -135,12 +146,17 @@ function RootNavigationGate() {
 }
 
 export default function RootLayout() {
+  const language = useLanguage((state) => state.language);
   return (
-    <QueryClientProvider client={queryClient}>
-      {/* The approved design is light only: ignore the phone/browser dark mode. */}
-      <ThemeProvider initialMode="light">
-        <RootNavigationGate />
-      </ThemeProvider>
-    </QueryClientProvider>
+    <I18nextProvider i18n={i18n}>
+      <TextStyleAdjustContext.Provider value={language === 'en' ? null : devanagariTextStyle}>
+        <QueryClientProvider client={queryClient}>
+          {/* The approved design is light only: ignore the phone/browser dark mode. */}
+          <ThemeProvider initialMode="light">
+            <RootNavigationGate />
+          </ThemeProvider>
+        </QueryClientProvider>
+      </TextStyleAdjustContext.Provider>
+    </I18nextProvider>
   );
 }

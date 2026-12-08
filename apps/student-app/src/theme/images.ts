@@ -67,4 +67,5 @@ export const communityImages = {
   sportsHead: require('../../assets/community/sports_head.png'),
   coordinator: require('../../assets/community/coordinator.png'),
   coach: require('../../assets/community/coach.png'),
+  schoolzaa: require('../../assets/community/schoolzaa.png'),
 } satisfies Record<string, ImageSourcePropType>;

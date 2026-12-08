@@ -9,6 +9,7 @@
  *   school members, and work for platform staff
  * - every table with a school_id column has RLS, and every RLS table returns no rows without
  *   context (or refuses the app role outright) and no other-school rows inside a school context
+ * - except GLOBAL_REFERENCE_TABLES, which the app role may read without context and never write
  *
  * If this file fails after you add a route or table, fix the route or table, not the test.
  */
@@ -48,15 +49,33 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'GET /v1/me/sessions': 'authenticated',
   'DELETE /v1/me/sessions/:sessionId': 'authenticated',
   'POST /v1/me/password': 'authenticated',
+  'PATCH /v1/me/preferences': 'authenticated',
   'GET /v1/me/school-verification-requests': 'authenticated',
   'POST /v1/me/school-verification-requests': 'authenticated',
   'GET /v1/directory/schools': 'authenticated',
+  'GET /v1/school-directory': 'authenticated',
+  'GET /v1/school-directory/states': 'authenticated',
+  'GET /v1/school-directory/states/:stateCode/districts': 'authenticated',
+  'GET /v1/school-directory/states/:stateCode/districts/:district/blocks': 'authenticated',
+  'GET /v1/school-directory/:udiseCode': 'authenticated',
+  'GET /v1/curriculum/textbooks': 'authenticated',
+  'GET /v1/curriculum/textbooks/:bookId': 'authenticated',
+  'GET /v1/curriculum/subjects': 'authenticated',
+  'GET /v1/platform/me': 'platform',
   'GET /v1/platform/school-verification-requests': 'platform',
   'GET /v1/platform/school-verification-requests/:requestId': 'platform',
   'POST /v1/platform/school-verification-requests/:requestId/approve': 'platform',
   'POST /v1/platform/school-verification-requests/:requestId/reject': 'platform',
   'POST /v1/platform/schools': 'platform',
 };
+
+/**
+ * Global read-only reference tables: no school_id, readable by everyone, written only by the owner
+ * role out of band. RLS stays on (SELECT-only policy for the app role) as defense in depth.
+ * Checked below: RLS on, no school_id column, and the app role may SELECT and nothing else.
+ * Adding one here is a security review decision.
+ */
+const GLOBAL_REFERENCE_TABLES = ['school_directory', 'curriculum_textbooks', 'curriculum_chapters'];
 
 // Routes are discovered at collection time so each one gets its own named tests.
 const prisma: PrismaClient = appPrisma(2);
@@ -124,6 +143,17 @@ beforeAll(async () => {
       (gen_random_uuid(), '${SCHOOL_A}', '${ADMIN_A}', 'test.event'),
       (gen_random_uuid(), '${SCHOOL_B}', '${ADMIN_B}', 'test.event'),
       (gen_random_uuid(), NULL, '${ADMIN_A}', 'test.global_event');
+    INSERT INTO school_directory (udise_code, name) VALUES ('TEST0000001', 'Directory School')
+      ON CONFLICT DO NOTHING;
+    INSERT INTO curriculum_textbooks (book_id, board_code, academic_year, curriculum_framework,
+        stage, grade, streams, medium, subject_name, subject_name_original, subject_category,
+        title, source_url, has_chapters) VALUES
+      ('TEST0001', 'TEST', '2026-27', 'Test', 'Foundational', 1, '{General}', 'English', 'Test',
+       'Test', 'Others', 'Isolation Textbook', 'https://example.test/TEST0001.pdf', true)
+      ON CONFLICT DO NOTHING;
+    INSERT INTO curriculum_chapters (id, book_id, sort_order, title) VALUES
+      ('0192f0a4-0000-5000-8000-0000000000e1', 'TEST0001', 1, 'Isolation Chapter')
+      ON CONFLICT DO NOTHING;
   `);
   // School setup, staff and students: one complete set of rows per school.
   for (const [school, admin, n] of [
@@ -321,8 +351,23 @@ describe('database (RLS)', () => {
     }
   });
 
+  it('global reference tables: RLS on, no school_id, app role may SELECT and nothing else', async () => {
+    for (const table of GLOBAL_REFERENCE_TABLES) {
+      expect(rlsTables, table).toContain(table);
+      expect(schoolIdTables, table).not.toContain(table);
+      const { rows } = await owner.query<{ select: boolean; write: boolean }>(
+        `SELECT has_table_privilege('school_erp_app', $1, 'SELECT') AS select,
+           has_table_privilege('school_erp_app', $1, 'INSERT,UPDATE,DELETE,TRUNCATE') AS write`,
+        [`public."${table}"`],
+      );
+      expect(rows[0], table).toEqual({ select: true, write: false });
+      const read = await prisma.$queryRawUnsafe<{ n: number }[]>(count(`"${table}"`));
+      expect(read[0]?.n, table).toBeGreaterThan(0);
+    }
+  });
+
   it('every RLS table returns no rows to a raw query without context', async () => {
-    for (const table of rlsTables) {
+    for (const table of rlsTables.filter((t) => !GLOBAL_REFERENCE_TABLES.includes(t))) {
       const { rows: grant } = await owner.query<{ ok: boolean }>(
         `SELECT has_table_privilege('school_erp_app', $1, 'SELECT') AS ok`,
         [`public."${table}"`],

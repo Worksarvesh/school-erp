@@ -1,0 +1,112 @@
+{
+  "dayLabel": "{{weekday}}, {{day}} {{month}}",
+  "duration": {
+    "hours_one": "{{count}} तास",
+    "hours_other": "{{count}} तास",
+    "minutes": "{{count}} मिनिटे"
+  },
+  "hub": {
+    "title": "परीक्षा",
+    "timetable": "परीक्षा\nवेळापत्रक",
+    "unitTests": "घटक चाचण्या",
+    "results": "निकाल"
+  },
+  "calendar": {
+    "showList": "यादी दाखवा",
+    "showCalendar": "कॅलेंडर दाखवा",
+    "day": "{{day}} {{month}}",
+    "dayWithItems": "{{day}} {{month}}, {{subjects}} {{label}}"
+  },
+  "next": {
+    "label": "पुढील पेपर",
+    "today": "आज",
+    "days_one": "दिवस",
+    "days_other": "दिवस",
+    "a11yToday": "पुढील पेपर {{title}}, {{when}}, आज",
+    "a11yIn_one": "पुढील पेपर {{title}}, {{when}}, {{count}} दिवसात",
+    "a11yIn_other": "पुढील पेपर {{title}}, {{when}}, {{count}} दिवसांत"
+  },
+  "timetable": {
+    "title": "परीक्षा वेळापत्रक",
+    "gridLabel": "परीक्षा",
+    "noneThisMonth": "या महिन्यात परीक्षा नाही",
+    "noneThisDay": "या दिवशी परीक्षा नाही",
+    "marks": "{{marks}} गुण",
+    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}",
+    "noneFound": "वेळापत्रक सापडले नाही",
+    "noneFor": "\"{{name}}\" चे वेळापत्रक अजून नाही.",
+    "typeToFind": "वेळापत्रक पाहण्यासाठी परीक्षेचे नाव लिहा."
+  },
+  "unitTests": {
+    "title": "घटक चाचणी",
+    "gridLabel": "घटक चाचणी",
+    "noneThisMonth": "या महिन्यात घटक चाचणी नाही",
+    "noneThisDay": "या दिवशी घटक चाचणी नाही",
+    "none": "घटक चाचण्या नाहीत",
+    "filters": {
+      "upcoming": "आगामी",
+      "completed": "पूर्ण",
+      "all": "सर्व"
+    },
+    "status": {
+      "completed": "पूर्ण",
+      "upcoming": "आगामी"
+    },
+    "cardA11y": "{{name}}, {{subject}}, {{status}}",
+    "marks": "गुण: {{obtained}} / {{max}}",
+    "maxMarks": "एकूण गुण: {{max}}"
+  },
+  "result": {
+    "title": "निकाल",
+    "tabs": {
+      "unit_test": "घटक चाचणी",
+      "mid_term": "सत्र मध्य",
+      "end_sem": "सत्रांत"
+    },
+    "empty": "अजून निकाल नाही",
+    "chooseA11y": "{{title}}, परीक्षा निवडा",
+    "rollNo": "हजेरी क्र.",
+    "class": "वर्ग",
+    "year": "वर्ष",
+    "overall": "एकूण निकाल",
+    "pass": "उत्तीर्ण",
+    "fail": "अनुत्तीर्ण",
+    "grade": "श्रेणी",
+    "subjectWise": "विषयनिहाय गुण",
+    "subjectCount": "{{n}} विषय",
+    "th": {
+      "subject": "विषय",
+      "maxMarks": "एकूण\nगुण",
+      "obtained": "मिळालेले"
+    },
+    "total": "एकूण बेरीज",
+    "downloadA11y": "निकाल PDF म्हणून डाउनलोड करा",
+    "preparing": "PDF तयार होत आहे...",
+    "download": "PDF डाउनलोड करा",
+    "downloadError": "PDF तयार करता आली नाही. कृपया पुन्हा प्रयत्न करा.",
+    "closeList": "परीक्षा यादी बंद करा",
+    "choose": "परीक्षा निवडा",
+    "academicYear": "शैक्षणिक वर्ष {{year}}",
+    "totalScore": "एकूण गुण",
+    "scoreA11y": "एकूण गुण {{percent}} टक्के",
+    "pdf": {
+      "title": "{{title}} निकाल",
+      "academicYear": "शैक्षणिक वर्ष: {{year}}",
+      "name": "नाव:",
+      "rollNo": "हजेरी क्र.:",
+      "class": "वर्ग:",
+      "totalScore": "एकूण गुण",
+      "status": "स्थिती",
+      "grade": "श्रेणी",
+      "subject": "विषय",
+      "maxMarks": "एकूण गुण",
+      "obtained": "मिळालेले गुण"
+    },
+    "other": "इतर",
+    "examName": "परीक्षेचे नाव",
+    "typeExam": "परीक्षेचे नाव लिहा",
+    "noneFound": "निकाल सापडला नाही",
+    "noneFor": "\"{{name}}\" चा निकाल अजून नाही.",
+    "typeToFind": "निकाल पाहण्यासाठी परीक्षेचे नाव लिहा."
+  }
+}

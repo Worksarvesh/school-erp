@@ -1,0 +1,23 @@
+{
+  "title": "खेळ",
+  "banner": {
+    "title": "शाळेच्या क्रीडा\nसंघात सामील व्हा",
+    "subtitle": "तुमची प्रतिभा ओळखा, आत्मविश्वास वाढवा!",
+    "details": "तपशील पाहा",
+    "detailsA11y": "तपशील पाहा"
+  },
+  "categoriesTitle": "खेळांचे प्रकार",
+  "seeAll": "सर्व पाहा",
+  "eventsTitle": "आगामी क्रीडा कार्यक्रम",
+  "viewAll": "सर्व पाहा",
+  "categories": {
+    "cricket": "क्रिकेट",
+    "football": "फुटबॉल",
+    "basketball": "बास्केटबॉल",
+    "badminton": "बॅडमिंटन",
+    "volleyball": "व्हॉलीबॉल",
+    "tabletennis": "टेबल टेनिस",
+    "athletics": "मैदानी खेळ",
+    "other": "इतर"
+  }
+}

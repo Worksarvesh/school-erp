@@ -1,0 +1,25 @@
+{
+  "title": "फीस",
+  "backHome": "होम पर वापस जाएँ",
+  "pageTitle": "फीस और भुगतान",
+  "pendingBalance": "कुल बकाया राशि",
+  "due": "अंतिम तिथि {{date}}",
+  "allPaid": "सब भुगतान हो गया",
+  "breakdown": "फीस का विवरण",
+  "itemA11y": "{{title}}, {{amount}}, {{status}}",
+  "status": {
+    "paid": "भुगतान हो गया",
+    "pending": "बकाया"
+  },
+  "badge": {
+    "paid": "भुगतान हुआ",
+    "pending": "बकाया"
+  },
+  "history": "हाल का इतिहास",
+  "viewAllA11y": "पूरा इतिहास देखें",
+  "showLessA11y": "कम इतिहास दिखाएँ",
+  "viewAll": "सभी देखें",
+  "viewLess": "कम देखें",
+  "shortDate": "{{day}} {{month}}",
+  "longDate": "{{day}} {{month}} {{year}}"
+}

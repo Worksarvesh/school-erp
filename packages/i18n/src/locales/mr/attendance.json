@@ -1,0 +1,39 @@
+{
+  "title": "हजेरी",
+  "status": {
+    "present": "उपस्थित",
+    "absent": "गैरहजर",
+    "holiday": "सुट्टी",
+    "notMarked": "नोंद नाही"
+  },
+  "period": {
+    "daily": "दैनिक",
+    "weekly": "साप्ताहिक",
+    "monthly": "मासिक",
+    "yearly": "वार्षिक"
+  },
+  "calendar": {
+    "monthA11y": "महिना: {{month}}",
+    "monthHint": "महिन्यांची यादी उघडते",
+    "prevMonth": "मागील महिना",
+    "nextMonth": "पुढील महिना",
+    "dayWithStatus": "{{date}}, {{status}}",
+    "statusTitle": "हजेरीची स्थिती",
+    "closeMonthList": "महिन्यांची यादी बंद करा",
+    "selectMonth": "महिना निवडा"
+  },
+  "insights": {
+    "overall": "एकूण हजेरी",
+    "legendA11y_one": "{{status}}: {{count}} दिवस. चार्ट पहा",
+    "legendA11y_other": "{{status}}: {{count}} दिवस. चार्ट पहा",
+    "chartTitle": "{{status}} दिवस: {{count}} ({{range}})",
+    "thisWeek": "या आठवड्यात",
+    "thisYear": "या शैक्षणिक वर्षात",
+    "weekShort": "आ{{n}}"
+  },
+  "remark": {
+    "good": "छान, असेच चालू ठेवा!",
+    "fair": "बरे आहे, प्रयत्न चालू ठेवा!",
+    "low": "हजेरी कमी आहे, कृपया सुधारणा करा"
+  }
+}

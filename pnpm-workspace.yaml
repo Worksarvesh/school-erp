@@ -7,6 +7,8 @@ allowBuilds:
   # Install-time usage telemetry pulled in by swagger-ui-dist; not needed.
   '@scarf/scarf': false
   esbuild: false
+  # Native file watcher for jest --watch (student-app tests); plain `jest` runs without it.
+  '@parcel/watcher': false
   prisma: true
   workerd: false
 auditConfig:

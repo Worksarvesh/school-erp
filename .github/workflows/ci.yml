@@ -71,6 +71,8 @@ jobs:
         run: pnpm run lint
       - name: Type check
         run: pnpm run typecheck
+      - name: Translation keys (en, hi, mr)
+        run: pnpm --filter @school-erp/i18n run check-keys
 
   test:
     name: Unit and integration tests
@@ -103,6 +105,8 @@ jobs:
       DB_APP_PASSWORD: ci-only-app
       DATABASE_URL: postgresql://school_erp_app:ci-only-app@localhost:5434/school_erp
       MIGRATION_DATABASE_URL: postgresql://school_erp_owner:ci-only-owner@localhost:5434/school_erp
+      TEST_DATABASE_URL: postgresql://school_erp_app:ci-only-app@localhost:5434/school_erp_test
+      TEST_MIGRATION_DATABASE_URL: postgresql://school_erp_owner:ci-only-owner@localhost:5434/school_erp_test
       JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else-000
       OTP_HASH_SECRET: ci-only-otp-hash-secret-not-used-anywhere-else
     steps:

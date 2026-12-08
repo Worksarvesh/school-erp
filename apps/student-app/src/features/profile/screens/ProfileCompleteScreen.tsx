@@ -2,17 +2,33 @@ import { Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { CheckCircle2, Check, GraduationCap, IdCard, Lock } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import {
+  BackHandler,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { BloodGroup, Gender } from '@/mock/student';
 import { BLOOD_GROUPS, mockStudent } from '@/mock/student';
 import { useSession } from '@/state/session';
+import { useValidationText } from '@/i18n';
 import { formatMobile } from '@/features/auth/validation';
 import { DateField, PROFILE, SelectField, TextField } from '../components/ProfileKit';
-import { dobRange, optionalProfileSchema, validateRequiredProfile } from '../progress';
+import {
+  PROFILE_LIMITS,
+  dobRange,
+  optionalProfileSchema,
+  validateRequiredProfile,
+} from '../progress';
 
 const GENDERS = ['Male', 'Female'] as const;
+/** Sample number: digits only, the same in every language. */
+const MOBILE_EXAMPLE = '98765 43210';
 
 /**
  * Profile completion (students only). Shown once after a student's first login; Save and
@@ -22,6 +38,9 @@ const GENDERS = ['Male', 'Female'] as const;
  */
 export function ProfileCompleteScreen() {
   const router = useRouter();
+  const { t } = useTranslation('profile');
+  const { t: tc } = useTranslation('common');
+  const vt = useValidationText();
   const role = useSession((s) => s.role);
   const saved = useSession((s) => s.optionalProfile);
   const s = mockStudent;
@@ -104,13 +123,13 @@ export function ProfileCompleteScreen() {
       <StatusBar style="light" />
       <SafeAreaView edges={['top']} style={styles.top}>
         <Text accessibilityRole="header" style={styles.headerTitle}>
-          Complete your profile
+          {t('complete.title')}
         </Text>
         <View style={styles.progressCard}>
-          <Text style={styles.progressTitle}>Profile {percent}% complete</Text>
+          <Text style={styles.progressTitle}>{t('complete.progress', { percent })}</Text>
           <View
             accessibilityRole="progressbar"
-            accessibilityLabel={`Profile ${percent} percent complete`}
+            accessibilityLabel={t('complete.progressA11y', { percent })}
             accessibilityValue={{ min: 0, max: 100, now: percent }}
             style={styles.track}
           >
@@ -119,20 +138,20 @@ export function ProfileCompleteScreen() {
         </View>
       </SafeAreaView>
 
-      <View style={styles.sheet}>
+      <KeyboardAvoidingView style={styles.sheet} behavior="padding">
         <ScrollView contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
           <View style={styles.sectionRow}>
-            <Text style={styles.sectionTitle}>Required</Text>
+            <Text style={styles.sectionTitle}>{t('complete.required')}</Text>
             <View style={styles.amberTag}>
-              <Text style={styles.amberTagText}>* Mandatory for school records</Text>
+              <Text style={styles.amberTagText}>{t('complete.mandatory')}</Text>
             </View>
           </View>
 
           <TextField
             testID="parent-name"
-            label="Parents' name"
+            label={t('complete.parentName')}
             required
-            placeholder="Enter parents' name"
+            placeholder={t('complete.parentNamePlaceholder')}
             autoCapitalize="words"
             value={parentName}
             onChangeText={(t) => {
@@ -140,15 +159,15 @@ export function ProfileCompleteScreen() {
               setError('parentName');
             }}
             onBlur={() => setError('parentName', requiredErrors.parentName)}
-            error={errors.parentName}
+            error={vt(errors.parentName)}
             suffix={<IdCard size={scaled(22)} color="#94A3B8" />}
           />
           <TextField
             testID="parent-mobile"
-            label="Parents' mobile number"
+            label={t('complete.parentMobile')}
             required
             prefix="+91"
-            placeholder="98765 43210"
+            placeholder={MOBILE_EXAMPLE}
             keyboardType="number-pad"
             maxLength={11}
             value={formatMobile(parentMobile)}
@@ -157,7 +176,7 @@ export function ProfileCompleteScreen() {
               setError('parentMobile');
             }}
             onBlur={() => setError('parentMobile', requiredErrors.parentMobile)}
-            error={errors.parentMobile}
+            error={vt(errors.parentMobile)}
             suffix={
               mobileValid ? <CheckCircle2 size={scaled(22)} color={PROFILE.success} /> : undefined
             }
@@ -167,22 +186,23 @@ export function ProfileCompleteScreen() {
             <View style={styles.col}>
               <SelectField<(typeof GENDERS)[number]>
                 testID="gender"
-                label="Gender"
+                label={t('fields.gender')}
                 required
                 options={GENDERS}
+                optionLabel={(g) => t(`gender.${g}`)}
                 value={gender}
                 onChange={(v) => {
                   setGender(v);
                   setError('gender');
                 }}
-                placeholder="Select"
-                error={errors.gender}
+                placeholder={tc('select.placeholder')}
+                error={vt(errors.gender)}
               />
             </View>
             <View style={styles.col}>
               <DateField
                 testID="dob"
-                label="Date of birth"
+                label={t('fields.dateOfBirth')}
                 required
                 value={dateOfBirth}
                 onChange={(iso) => {
@@ -191,21 +211,27 @@ export function ProfileCompleteScreen() {
                 }}
                 minDate={min}
                 maxDate={max}
-                error={errors.dateOfBirth}
+                error={vt(errors.dateOfBirth)}
               />
             </View>
           </View>
 
           <View style={styles.lockedHeader}>
-            <Text style={styles.lockedTitle}>School details (locked)</Text>
+            <Text style={styles.lockedTitle}>{t('complete.locked')}</Text>
             <View style={styles.verified}>
               <Lock size={scaled(13)} color={PROFILE.muted} />
-              <Text style={styles.verifiedText}>Verified by School</Text>
+              <Text style={styles.verifiedText}>{t('complete.verified')}</Text>
             </View>
           </View>
           <View
             accessible
-            accessibilityLabel={`School details, verified by school, read only. Class ${s.className}, Section ${s.section}, Roll ${s.rollNumber}. ${s.schoolName}. Academic year ${s.academicYear}.`}
+            accessibilityLabel={t('complete.lockedA11y', {
+              className: s.className,
+              section: s.section,
+              roll: s.rollNumber,
+              school: s.schoolName,
+              year: s.academicYear,
+            })}
             style={styles.locked}
           >
             <View style={styles.capCircle}>
@@ -213,24 +239,30 @@ export function ProfileCompleteScreen() {
             </View>
             <View style={styles.flex}>
               <Text style={styles.lockedMain}>
-                Class {s.className}, Section {s.section}, Roll {s.rollNumber}
+                {t('complete.classLine', {
+                  className: s.className,
+                  section: s.section,
+                  roll: s.rollNumber,
+                })}
               </Text>
               <Text style={styles.lockedSub}>{s.schoolName}</Text>
-              <Text style={styles.lockedSub}>• Academic Year {s.academicYear}</Text>
+              <Text style={styles.lockedSub}>
+                {t('complete.yearLine', { year: s.academicYear })}
+              </Text>
             </View>
             <Lock size={scaled(20)} color="#94A3B8" />
           </View>
 
           <View style={[styles.sectionRow, { marginTop: 28 }]}>
-            <Text style={styles.optionalTitle}>Optional (you can skip)</Text>
-            <Text style={styles.canFill}>Can fill later</Text>
+            <Text style={styles.optionalTitle}>{t('complete.optionalTitle')}</Text>
+            <Text style={styles.canFill}>{t('complete.canFillLater')}</Text>
           </View>
           <View style={styles.twoCol}>
             <View style={styles.col}>
               <TextField
                 testID="height"
-                label="Height"
-                placeholder="Optional (e.g. 145 cm)"
+                label={t('complete.height')}
+                placeholder={t('complete.heightPlaceholder')}
                 keyboardType="number-pad"
                 maxLength={3}
                 value={height}
@@ -238,17 +270,17 @@ export function ProfileCompleteScreen() {
                   setHeight(t.replace(/\D/g, ''));
                   setError('height');
                 }}
-                error={errors.height}
+                error={vt(errors.height, PROFILE_LIMITS)}
               />
             </View>
             <View style={styles.col}>
               <SelectField<BloodGroup>
                 testID="blood-group"
-                label="Blood group"
+                label={t('fields.bloodGroup')}
                 options={BLOOD_GROUPS}
                 value={bloodGroup}
                 onChange={setBloodGroup}
-                placeholder="Optional"
+                placeholder={t('optional')}
                 clearable
               />
             </View>
@@ -259,15 +291,15 @@ export function ProfileCompleteScreen() {
           <Pressable
             testID="save-profile"
             accessibilityRole="button"
-            accessibilityLabel="Save and continue"
+            accessibilityLabel={t('complete.save')}
             onPress={onSave}
             style={styles.saveButton}
           >
-            <Text style={styles.saveLabel}>Save and continue</Text>
+            <Text style={styles.saveLabel}>{t('complete.save')}</Text>
             <Check size={scaled(20)} color="#FFFFFF" />
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }

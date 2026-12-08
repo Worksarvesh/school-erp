@@ -6,41 +6,50 @@ export const HEIGHT_MIN_CM = 50;
 export const HEIGHT_MAX_CM = 250;
 export const WEIGHT_MIN_KG = 5;
 export const WEIGHT_MAX_KG = 250;
+/** Values for the {{placeholders}} of the profile validation messages. */
+export const PROFILE_LIMITS = {
+  heightMin: HEIGHT_MIN_CM,
+  heightMax: HEIGHT_MAX_CM,
+  weightMin: WEIGHT_MIN_KG,
+  weightMax: WEIGHT_MAX_KG,
+};
+
+/** Messages are validation.json keys; show them with useValidationText(key, PROFILE_LIMITS). */
 
 /** Optional fields the student may fill. Empty is always valid: these never block saving. */
 export const optionalProfileSchema = z.object({
   height: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^\d{2,3}$/.test(v), 'Enter height in whole centimetres')
+    .refine((v) => v === '' || /^\d{2,3}$/.test(v), 'profile.heightFormat')
     .refine(
       (v) => v === '' || (Number(v) >= HEIGHT_MIN_CM && Number(v) <= HEIGHT_MAX_CM),
-      `Height must be between ${HEIGHT_MIN_CM} and ${HEIGHT_MAX_CM} cm`,
+      'profile.heightRange',
     ),
   weight: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^\d{1,3}$/.test(v), 'Enter weight in whole kilograms')
+    .refine((v) => v === '' || /^\d{1,3}$/.test(v), 'profile.weightFormat')
     .refine(
       (v) => v === '' || (Number(v) >= WEIGHT_MIN_KG && Number(v) <= WEIGHT_MAX_KG),
-      `Weight must be between ${WEIGHT_MIN_KG} and ${WEIGHT_MAX_KG} kg`,
+      'profile.weightRange',
     ),
   bloodGroup: z.enum(BLOOD_GROUPS).optional(),
   studentMobile: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit mobile number'),
+    .refine((v) => v === '' || /^[6-9]\d{9}$/.test(v), 'mobile.invalid'),
   email: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Enter a valid email address'),
-  address: z.string().trim().max(250, 'Address is too long'),
-  emergencyContactName: z.string().trim().max(80, 'Name is too long'),
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'profile.email'),
+  address: z.string().trim().max(250, 'profile.addressTooLong'),
+  emergencyContactName: z.string().trim().max(80, 'profile.nameTooLong'),
   emergencyContactPhone: z
     .string()
     .trim()
-    .refine((v) => v === '' || /^[6-9]\d{9}$/.test(v), 'Enter a valid 10-digit mobile number'),
-  hobbies: z.string().trim().max(200, 'Hobbies text is too long'),
+    .refine((v) => v === '' || /^[6-9]\d{9}$/.test(v), 'mobile.invalid'),
+  hobbies: z.string().trim().max(200, 'profile.hobbiesTooLong'),
 });
 export type OptionalProfileValues = z.infer<typeof optionalProfileSchema>;
 
@@ -90,22 +99,8 @@ export function profileCompletion(
   return Math.round(((schoolFilled + optionalFilled) / total) * 100);
 }
 
-/** "2014-03-12" -> "12 Mar 2014" (fixed English month names; no locale dependence). */
-export function formatDisplayDate(iso: string): string {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
+/** "2014-03-12" -> "12 Mar 2014", with the short month names of the UI language (useFormat). */
+export function formatDisplayDate(iso: string, months: readonly string[]): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return iso;
   const [, year, month, day] = match;
@@ -132,23 +127,20 @@ export function validateRequiredProfile(values: {
 }): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = values.parentName.trim();
-  if (!name) errors.parentName = "Enter your parents' name";
-  else if (!PARENT_NAME_PATTERN.test(name))
-    errors.parentName = 'Use letters only (2-60 characters)';
+  if (!name) errors.parentName = 'profile.parentNameRequired';
+  else if (!PARENT_NAME_PATTERN.test(name)) errors.parentName = 'profile.nameLetters';
 
-  if (!values.parentMobile) errors.parentMobile = "Enter your parents' mobile number";
-  else if (!/^\d{10}$/.test(values.parentMobile))
-    errors.parentMobile = 'Mobile number must be exactly 10 digits';
-  else if (!/^[6-9]/.test(values.parentMobile))
-    errors.parentMobile = 'Mobile number must start with 6, 7, 8 or 9';
+  if (!values.parentMobile) errors.parentMobile = 'profile.parentMobileRequired';
+  else if (!/^\d{10}$/.test(values.parentMobile)) errors.parentMobile = 'profile.mobileDigits';
+  else if (!/^[6-9]/.test(values.parentMobile)) errors.parentMobile = 'profile.mobileStart';
 
-  if (!values.gender) errors.gender = 'Select gender';
+  if (!values.gender) errors.gender = 'profile.genderRequired';
 
-  if (!values.dateOfBirth) errors.dateOfBirth = 'Select date of birth';
+  if (!values.dateOfBirth) errors.dateOfBirth = 'profile.dobRequired';
   else {
     const { min, max } = dobRange();
     if (values.dateOfBirth < min || values.dateOfBirth > max)
-      errors.dateOfBirth = 'Select a valid date of birth';
+      errors.dateOfBirth = 'profile.dobInvalid';
   }
   return errors;
 }
@@ -159,17 +151,16 @@ export type ParentGuardianKey =
 const PAIRS: readonly {
   name: ParentGuardianKey;
   mobile: ParentGuardianKey;
-  who: string;
 }[] = [
-  { name: 'parentName', mobile: 'parentMobile', who: "parent's" },
-  { name: 'motherName', mobile: 'motherMobile', who: "mother's" },
-  { name: 'guardianName', mobile: 'guardianMobile', who: "guardian's" },
+  { name: 'parentName', mobile: 'parentMobile' },
+  { name: 'motherName', mobile: 'motherMobile' },
+  { name: 'guardianName', mobile: 'guardianMobile' },
 ];
 
 /**
- * Frontend checks for the Parent & Guardian screen. A name and its mobile number go together, and
- * at least one such pair (parent, mother or guardian) is mandatory. The `form` key carries the
- * "add at least one" message.
+ * Frontend checks for the Parent & Guardian screen. At least one valid mobile number (parent,
+ * mother or guardian) is mandatory; names are optional and need not have a number. Anything that is
+ * filled in must still be valid. The `form` key carries the "add at least one number" message.
  */
 export function validateParentGuardian(
   values: Record<ParentGuardianKey, string>,
@@ -179,29 +170,17 @@ export function validateParentGuardian(
   for (const pair of PAIRS) {
     const name = values[pair.name].trim();
     const mobile = values[pair.mobile];
-    let ok = true;
     if (name && !PARENT_NAME_PATTERN.test(name)) {
-      errors[pair.name] = 'Use letters only (2-60 characters)';
-      ok = false;
+      errors[pair.name] = 'profile.nameLetters';
     }
     if (mobile) {
-      if (!/^\d{10}$/.test(mobile)) errors[pair.mobile] = 'Mobile number must be exactly 10 digits';
-      else if (!/^[6-9]/.test(mobile))
-        errors[pair.mobile] = 'Mobile number must start with 6, 7, 8 or 9';
-      if (errors[pair.mobile]) ok = false;
+      if (!/^d{10}$/.test(mobile)) errors[pair.mobile] = 'profile.mobileDigits';
+      else if (!/^[6-9]/.test(mobile)) errors[pair.mobile] = 'profile.mobileStart';
+      else complete += 1;
     }
-    if (name && !mobile) {
-      errors[pair.mobile] = `Enter the ${pair.who} mobile number`;
-      ok = false;
-    }
-    if (mobile && !name) {
-      errors[pair.name] = `Enter the ${pair.who} name`;
-      ok = false;
-    }
-    if (ok && name && mobile) complete += 1;
   }
   if (complete === 0 && Object.keys(errors).length === 0) {
-    errors.form = 'Add at least one name with its mobile number';
+    errors.form = 'profile.atLeastOnePair';
   }
   return errors;
 }

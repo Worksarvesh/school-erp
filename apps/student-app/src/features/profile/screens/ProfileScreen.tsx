@@ -1,16 +1,39 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ChevronRight, IdCard, Info, User } from 'lucide-react-native';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import {
+  Check,
+  ChevronRight,
+  GraduationCap,
+  IdCard,
+  Languages,
+  MapPin,
+  ShieldCheck,
+  User,
+  Users,
+} from 'lucide-react-native';
+import { useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@school-erp/i18n';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '@school-erp/mobile-core';
 import { useSession } from '@/state/session';
+import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
 
 const BLUE = '#1D4ED8';
+
+/** One icon per Profile section. */
+const SECTION_ICON: Record<SectionId, typeof User> = {
+  personal: User,
+  parent: Users,
+  contact: MapPin,
+  academic: GraduationCap,
+  safety: ShieldCheck,
+};
 
 /**
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
@@ -20,8 +43,14 @@ export function ProfileScreen() {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const saved = useSession((s) => s.optionalProfile);
-  const summary = profileSummary(saved);
-  const sections = profileSections(saved);
+  const { t } = useTranslation('profile');
+  const { t: tc } = useTranslation('common');
+  const language = useLanguage((s) => s.language);
+  const setLanguage = useLanguage((s) => s.setLanguage);
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const summary = profileSummary(saved, t);
+  const f = useFormat();
+  const sections = profileSections(saved, t, f.monthsShort);
 
   const open = (id: SectionId) =>
     router.push({ pathname: '/profile-section/[section]', params: { section: id } });
@@ -34,14 +63,14 @@ export function ProfileScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
-      <ProfileTopBar title="Profile" onBack={() => router.replace('/(tabs)')} />
+      <ProfileTopBar title={t('title')} onBack={() => router.replace('/(tabs)')} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           <View style={styles.band} />
           <View style={styles.photoRing}>
             <Image
               source={require('../../../../assets/images/profile/photo.png')}
-              accessibilityLabel="Profile photo"
+              accessibilityLabel={t('photo')}
               style={styles.photo}
             />
           </View>
@@ -54,38 +83,91 @@ export function ProfileScreen() {
         </View>
 
         <View style={styles.menu}>
-          {sections.map((section, i) => (
+          {sections.map((section) => (
             <Pressable
               key={section.id}
               testID={`profile-${section.id}`}
               accessibilityRole="button"
               accessibilityLabel={section.title}
               onPress={() => open(section.id)}
-              style={[styles.row, i < sections.length - 1 && styles.rowDivider]}
+              style={[styles.row, styles.rowDivider]}
             >
-              <View style={[styles.iconCircle, section.id === 'parent' && styles.iconCircleGrey]}>
-                {section.id === 'parent' ? (
-                  <Info size={scaled(24)} color="#374151" />
-                ) : (
-                  <User size={scaled(24)} color={BLUE} />
-                )}
+              <View style={styles.iconCircle}>
+                {(() => {
+                  const Icon = SECTION_ICON[section.id];
+                  return <Icon size={scaled(24)} color={BLUE} />;
+                })()}
               </View>
               <Text style={styles.rowLabel}>{section.title}</Text>
               <ChevronRight size={scaled(22)} color="#374151" />
             </Pressable>
           ))}
+          <Pressable
+            testID="profile-language"
+            accessibilityRole="button"
+            accessibilityLabel={`${tc('language.title')}, ${LANGUAGE_NAMES[language]}`}
+            onPress={() => setLanguageOpen(true)}
+            style={styles.row}
+          >
+            <View style={styles.iconCircle}>
+              <Languages size={scaled(24)} color={BLUE} />
+            </View>
+            <Text style={styles.rowLabel}>{tc('language.title')}</Text>
+            <Text style={styles.rowValue}>{LANGUAGE_NAMES[language]}</Text>
+            <ChevronRight size={scaled(22)} color="#374151" />
+          </Pressable>
         </View>
 
         <Pressable
           testID="log-out"
           accessibilityRole="button"
-          accessibilityLabel="Log out"
+          accessibilityLabel={t('logoutA11y')}
           onPress={() => void onLogout()}
           style={styles.logout}
         >
-          <Text style={styles.logoutText}>Log Out</Text>
+          <Text style={styles.logoutText}>{t('logout')}</Text>
         </Pressable>
       </ScrollView>
+
+      <Modal
+        visible={languageOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setLanguageOpen(false)}
+      >
+        <Pressable
+          style={styles.backdrop}
+          accessibilityRole="button"
+          accessibilityLabel={tc('actions.close')}
+          onPress={() => setLanguageOpen(false)}
+        />
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <Text style={styles.sheetTitle}>{tc('language.choose')}</Text>
+          <View accessibilityRole="radiogroup">
+            {SUPPORTED_LANGUAGES.map((lang) => {
+              const active = lang === language;
+              return (
+                <Pressable
+                  key={lang}
+                  testID={`language-option-${lang}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                  onPress={() => {
+                    setLanguageOpen(false);
+                    void setLanguage(lang);
+                  }}
+                  style={styles.sheetOption}
+                >
+                  <Text style={[styles.sheetOptionText, active && styles.sheetOptionActive]}>
+                    {LANGUAGE_NAMES[lang]}
+                  </Text>
+                  {active ? <Check size={scaled(20)} color={BLUE} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -169,8 +251,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircleGrey: { backgroundColor: '#ECECF3' },
   rowLabel: { flex: 1, color: '#111827', fontSize: 18 },
+  rowValue: { color: '#6B7280', fontSize: 15 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)' },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 8,
+  },
+  sheetTitle: { color: '#111827', fontSize: 18, fontWeight: '600', marginBottom: 8 },
+  sheetOption: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F2F6',
+  },
+  sheetOptionText: { color: '#111827', fontSize: 17 },
+  sheetOptionActive: { color: BLUE, fontWeight: '700' },
   logout: { alignSelf: 'center', marginTop: 22, paddingVertical: 12, paddingHorizontal: 20 },
   logoutText: { color: '#DC2626', fontSize: 15, fontWeight: '600' },
 });

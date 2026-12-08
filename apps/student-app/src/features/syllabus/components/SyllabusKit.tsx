@@ -6,15 +6,17 @@ import {
   Check,
   FlaskConical,
   Globe,
-  Leaf,
   Lock,
   Monitor,
+  PenTool,
+  PencilLine,
   Play,
   Search,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import type { ChapterStatus } from '@/mock/syllabus';
@@ -22,11 +24,13 @@ import { fonts } from '@/theme/fonts';
 
 export const SYLLABUS_BLUE = '#2F6FED';
 
+/** Purple used for completed chapters (the app's accent). */
+const INK_PURPLE = '#4B18AA';
+
 /** Icon and pill colours per status, shared by chapters and topics. */
 export const CHAPTER_STATUS: Record<
   ChapterStatus,
   {
-    label: string;
     icon: LucideIcon;
     iconBg: string;
     iconColor: string;
@@ -38,31 +42,28 @@ export const CHAPTER_STATUS: Record<
   }
 > = {
   completed: {
-    label: 'Completed',
-    icon: Leaf,
-    iconBg: '#E3F6EC',
-    iconColor: '#22A06B',
+    icon: PenTool,
+    iconBg: '#EFE9FB',
+    iconColor: INK_PURPLE,
     filled: false,
     pillBg: '#E3F6EC',
     pillFg: '#16A34A',
     pillIcon: Check,
   },
   in_progress: {
-    label: 'In Progress',
-    icon: Play,
-    iconBg: SYLLABUS_BLUE,
-    iconColor: '#FFFFFF',
-    filled: true,
-    pillBg: '#E5EEFE',
-    pillFg: SYLLABUS_BLUE,
+    icon: PencilLine,
+    iconBg: '#EFE9FB',
+    iconColor: INK_PURPLE,
+    filled: false,
+    pillBg: '#EFE9FB',
+    pillFg: INK_PURPLE,
     pillIcon: Play,
   },
   upcoming: {
-    label: 'Upcoming',
-    icon: Play,
-    iconBg: '#4B5563',
-    iconColor: '#FFFFFF',
-    filled: true,
+    icon: BookOpen,
+    iconBg: '#F1F2F5',
+    iconColor: '#6B7280',
+    filled: false,
     pillBg: '#F3F4F6',
     pillFg: '#6B7280',
     pillIcon: Lock,
@@ -70,6 +71,7 @@ export const CHAPTER_STATUS: Record<
 };
 
 export function StatusPill({ status }: { status: ChapterStatus }) {
+  const { t } = useTranslation('syllabus');
   const s = CHAPTER_STATUS[status];
   const PillIcon = s.pillIcon;
   return (
@@ -79,7 +81,7 @@ export function StatusPill({ status }: { status: ChapterStatus }) {
         color={s.pillFg}
         fill={status === 'in_progress' ? s.pillFg : 'transparent'}
       />
-      <Text style={[styles.pillText, { color: s.pillFg }]}>{s.label}</Text>
+      <Text style={[styles.pillText, { color: s.pillFg }]}>{t(`status.${status}`)}</Text>
     </View>
   );
 }
@@ -94,13 +96,13 @@ export interface SubjectStyle {
 
 /** Icon and colours per subject, as in the approved design; other subjects get a fallback. */
 const SUBJECT_STYLES: Record<string, SubjectStyle> = {
-  Mathematics: { icon: Calculator, tile: '#2F6FED', accent: '#2F6FED' },
-  Science: { icon: FlaskConical, tile: '#22B07D', accent: '#22B07D' },
-  English: { icon: BookOpen, tile: '#E8466D', accent: '#E8466D' },
-  'Social Science': { icon: Globe, tile: '#F5871F', accent: '#F5871F' },
-  Computer: { icon: Monitor, tile: '#7C4DDB', accent: '#14B8A6' },
+  Mathematics: { icon: Calculator, tile: '#4B18AA', accent: '#4B18AA' },
+  Science: { icon: FlaskConical, tile: '#4B18AA', accent: '#4B18AA' },
+  English: { icon: BookOpen, tile: '#4B18AA', accent: '#4B18AA' },
+  'Social Science': { icon: Globe, tile: '#4B18AA', accent: '#4B18AA' },
+  Computer: { icon: Monitor, tile: '#4B18AA', accent: '#4B18AA' },
 };
-const FALLBACK_STYLE: SubjectStyle = { icon: BookOpen, tile: '#6366F1', accent: '#6366F1' };
+const FALLBACK_STYLE: SubjectStyle = { icon: BookOpen, tile: '#4B18AA', accent: '#4B18AA' };
 
 export function subjectStyle(name: string): SubjectStyle {
   return SUBJECT_STYLES[name] ?? FALLBACK_STYLE;
@@ -194,12 +196,13 @@ export function SyllabusHeader({
 }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation('common');
   return (
     <View style={styles.header}>
       <Pressable
         testID={`${testID}-back`}
         accessibilityRole="button"
-        accessibilityLabel="Go back"
+        accessibilityLabel={t('actions.goBack')}
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         style={styles.headerButton}
       >
@@ -226,7 +229,7 @@ export function SyllabusHeader({
       <Pressable
         testID={`${testID}-search`}
         accessibilityRole="button"
-        accessibilityLabel={searching ? 'Close search' : 'Search'}
+        accessibilityLabel={searching ? t('search.close') : t('search.open')}
         onPress={onToggleSearch}
         style={styles.headerButton}
       >

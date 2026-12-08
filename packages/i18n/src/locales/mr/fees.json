@@ -1,0 +1,25 @@
+{
+  "title": "फी",
+  "backHome": "होमवर परत जा",
+  "pageTitle": "फी आणि पेमेंट",
+  "pendingBalance": "एकूण बाकी रक्कम",
+  "due": "अंतिम तारीख {{date}}",
+  "allPaid": "सर्व भरले",
+  "breakdown": "फीचा तपशील",
+  "itemA11y": "{{title}}, {{amount}}, {{status}}",
+  "status": {
+    "paid": "भरले",
+    "pending": "बाकी"
+  },
+  "badge": {
+    "paid": "भरले",
+    "pending": "बाकी"
+  },
+  "history": "अलीकडील इतिहास",
+  "viewAllA11y": "संपूर्ण इतिहास पाहा",
+  "showLessA11y": "कमी इतिहास दाखवा",
+  "viewAll": "सर्व पाहा",
+  "viewLess": "कमी पाहा",
+  "shortDate": "{{day}} {{month}}",
+  "longDate": "{{day}} {{month}} {{year}}"
+}

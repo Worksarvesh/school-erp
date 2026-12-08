@@ -1,0 +1,14 @@
+{
+  "title": "Community",
+  "searchList": "Search Messages, groups...",
+  "openA11y": "Open {{title}}",
+  "noChats": "No chats found.",
+  "searchMessages": "Search messages",
+  "searchChat": "Search in this chat...",
+  "members": "{{n}} Members",
+  "noMessagesFound": "No messages found.",
+  "noMessages": "No messages yet.",
+  "downloadA11y": "Download {{name}}",
+  "like": "Like",
+  "unlike": "Remove like"
+}

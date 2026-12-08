@@ -1,0 +1,22 @@
+{
+  "title": "टाइमटेबल",
+  "week": "• आठवडा {{n}}",
+  "head": {
+    "time": "वेळ",
+    "subject": "विषय",
+    "teacher": "शिक्षक"
+  },
+  "now": "आता",
+  "teacher": "शिक्षक: {{name}}",
+  "room": "खोली:",
+  "classes_one": "{{count}} तासिका",
+  "classes_other": "{{count}} तासिका",
+  "breaks_one": "{{count}} ब्रेक",
+  "breaks_other": "{{count}} ब्रेक",
+  "duration": {
+    "minutes": "{{n}} मिनिटे",
+    "oneHour": "1 तास",
+    "hours": "{{n}} तास",
+    "hoursMinutes": "{{h}} ता {{m}} मि"
+  }
+}

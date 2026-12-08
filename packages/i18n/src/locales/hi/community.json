@@ -1,0 +1,14 @@
+{
+  "title": "समुदाय",
+  "searchList": "संदेश, समूह खोजें...",
+  "openA11y": "{{title}} खोलें",
+  "noChats": "कोई चैट नहीं मिली।",
+  "searchMessages": "संदेश खोजें",
+  "searchChat": "इस चैट में खोजें...",
+  "members": "{{n}} सदस्य",
+  "noMessagesFound": "कोई संदेश नहीं मिला।",
+  "noMessages": "अभी कोई संदेश नहीं।",
+  "downloadA11y": "{{name}} डाउनलोड करें",
+  "like": "पसंद करें",
+  "unlike": "पसंद हटाएँ"
+}

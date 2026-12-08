@@ -1,0 +1,107 @@
+{
+  "title": "प्रोफ़ाइल",
+  "photo": "प्रोफ़ाइल फ़ोटो",
+  "logout": "लॉग आउट",
+  "logoutA11y": "लॉग आउट करें",
+  "notRecorded": "दर्ज नहीं",
+  "summary": {
+    "class": "कक्षा : {{className}} {{section}}",
+    "roll": "रोल: {{roll}}"
+  },
+  "gender": {
+    "Male": "पुरुष",
+    "Female": "महिला",
+    "Other": "अन्य"
+  },
+  "fields": {
+    "fullName": "पूरा नाम",
+    "admissionNumber": "प्रवेश संख्या",
+    "dateOfBirth": "जन्म तिथि",
+    "gender": "लिंग",
+    "heightCm": "ऊँचाई (सेमी)",
+    "weightKg": "वज़न (किग्रा)",
+    "hobbies": "शौक",
+    "fatherName": "पिता का नाम",
+    "fatherPhone": "पिता का फ़ोन नं.",
+    "motherName": "माता का नाम",
+    "motherPhone": "माता का फ़ोन नं.",
+    "studentMobile": "छात्र का मोबाइल",
+    "email": "ईमेल",
+    "address": "पता",
+    "school": "स्कूल",
+    "academicYear": "शैक्षणिक वर्ष",
+    "class": "कक्षा",
+    "section": "सेक्शन",
+    "rollNumber": "रोल नंबर",
+    "emergencyName": "आपातकालीन संपर्क का नाम",
+    "emergencyMobile": "आपातकालीन संपर्क मोबाइल",
+    "bloodGroup": "रक्त समूह"
+  },
+  "sections": {
+    "personal": {
+      "title": "व्यक्तिगत जानकारी",
+      "note": "नाम, जन्म तिथि और लिंग आपका स्कूल तय करता है।"
+    },
+    "parent": {
+      "title": "माता-पिता और संरक्षक की जानकारी",
+      "note": "आपके स्कूल में दर्ज। बदलने के लिए स्कूल कार्यालय से संपर्क करें।"
+    },
+    "contact": {
+      "title": "संपर्क और पता",
+      "note": "वैकल्पिक। विद्यार्थी का मोबाइल नंबर माता-पिता वाला भी हो सकता है।"
+    },
+    "academic": {
+      "title": "शैक्षणिक जानकारी",
+      "note": "आपके वर्तमान नामांकन से। केवल पढ़ने के लिए।"
+    },
+    "safety": {
+      "title": "सुरक्षा",
+      "note": "आपात स्थिति में स्कूल इसका उपयोग करता है।"
+    }
+  },
+  "sectionNotFound": "सेक्शन नहीं मिला।",
+  "saveChanges": "बदलाव सहेजें",
+  "saved": "सहेजा गया",
+  "optional": "वैकल्पिक",
+  "pg": {
+    "note": "कम से कम एक मोबाइल नंबर जोड़ें (पिता, माता या अभिभावक)। नाम वैकल्पिक हैं।",
+    "parentName": "पिता का नाम",
+    "parentMobile": "पिता का मोबाइल नंबर",
+    "motherName": "माता का नाम",
+    "motherMobile": "माता का मोबाइल नंबर",
+    "guardianName": "संरक्षक का नाम",
+    "guardianMobile": "संरक्षक का मोबाइल नंबर",
+    "enterName": "नाम लिखें",
+    "mobilePlaceholder": "10 अंकों का मोबाइल नंबर"
+  },
+  "date": {
+    "notSet": "तय नहीं",
+    "select": "तारीख चुनें",
+    "prevMonth": "पिछला महीना",
+    "nextMonth": "अगला महीना",
+    "prevYear": "पिछला वर्ष",
+    "nextYear": "अगला वर्ष",
+    "cancel": "रद्द करें"
+  },
+  "complete": {
+    "title": "अपनी प्रोफ़ाइल पूरी करें",
+    "progress": "प्रोफ़ाइल {{percent}}% पूरी",
+    "progressA11y": "प्रोफ़ाइल {{percent}} प्रतिशत पूरी",
+    "required": "आवश्यक",
+    "mandatory": "* स्कूल रिकॉर्ड के लिए अनिवार्य",
+    "parentName": "पिता का नाम",
+    "parentNamePlaceholder": "पिता का नाम लिखें",
+    "parentMobile": "पिता का मोबाइल नंबर",
+    "locked": "स्कूल विवरण (लॉक)",
+    "verified": "स्कूल द्वारा सत्यापित",
+    "lockedA11y": "स्कूल विवरण, स्कूल द्वारा सत्यापित, केवल पढ़ने के लिए। कक्षा {{className}}, सेक्शन {{section}}, रोल {{roll}}। {{school}}। शैक्षणिक वर्ष {{year}}।",
+    "classLine": "कक्षा {{className}}, सेक्शन {{section}}, रोल {{roll}}",
+    "yearLine": "• शैक्षणिक वर्ष {{year}}",
+    "optionalTitle": "वैकल्पिक (छोड़ सकते हैं)",
+    "canFillLater": "बाद में भरें",
+    "height": "ऊँचाई",
+    "heightPlaceholder": "वैकल्पिक (जैसे 145 सेमी)",
+    "save": "सहेजें और आगे बढ़ें"
+  },
+  "studentMobilePlaceholder": "माता-पिता वाला नंबर भी हो सकता है"
+}

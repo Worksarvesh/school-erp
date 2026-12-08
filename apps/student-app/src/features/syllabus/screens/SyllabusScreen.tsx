@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockSyllabusSubjects, syllabusProgress, type MockSyllabusSubject } from '@/mock/syllabus';
 import { fonts } from '@/theme/fonts';
@@ -22,6 +23,7 @@ export function matchesSubject(subject: MockSyllabusSubject, query: string): boo
  */
 export function SyllabusScreen() {
   const router = useRouter();
+  const { t } = useTranslation('syllabus');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const subjects = mockSyllabusSubjects.filter((s) => matchesSubject(s, query));
@@ -29,11 +31,11 @@ export function SyllabusScreen() {
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
       <SyllabusHeader
-        title="Syllabus"
+        title={t('title')}
         testID="syllabus"
         searching={searching}
         query={query}
-        placeholder="Search subjects or teachers"
+        placeholder={t('searchSubjects')}
         onSearchChange={setQuery}
         onToggleSearch={() => {
           if (searching) setQuery('');
@@ -46,19 +48,19 @@ export function SyllabusScreen() {
           <Image source={homeImages.books} style={styles.books} resizeMode="contain" />
         </View>
         <View style={styles.bannerTextBox}>
-          <Text style={styles.bannerText}>Learn</Text>
-          <Text style={styles.bannerText}>Grow</Text>
-          <Text style={styles.bannerText}>Achieve 💜</Text>
+          <Text style={styles.bannerText}>{t('banner.learn')}</Text>
+          <Text style={styles.bannerText}>{t('banner.grow')}</Text>
+          <Text style={styles.bannerText}>{t('banner.achieve')}</Text>
         </View>
       </View>
 
       <View style={styles.sectionRow}>
-        <Text style={styles.sectionTitle}>Subjects</Text>
-        <Text style={styles.sectionCount}>{subjects.length} Subjects</Text>
+        <Text style={styles.sectionTitle}>{t('subjects')}</Text>
+        <Text style={styles.sectionCount}>{t('subjectCount', { n: subjects.length })}</Text>
       </View>
 
       {subjects.length === 0 ? (
-        <StateView state="empty" title="No subjects found" description="Try another search." />
+        <StateView state="empty" title={t('noSubjects')} description={t('tryAnother')} />
       ) : (
         <View style={styles.list}>
           {subjects.map((s) => {
@@ -70,7 +72,7 @@ export function SyllabusScreen() {
                 key={s.id}
                 testID={`syllabus-subject-${s.id}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${s.name}, ${done} of ${total} chapters, ${percent} percent`}
+                accessibilityLabel={t('subjectA11y', { name: s.name, done, total, percent })}
                 onPress={() => router.push({ pathname: '/syllabus/[id]', params: { id: s.id } })}
                 style={({ pressed }) => [styles.card, pressed && styles.pressed]}
               >
@@ -79,13 +81,11 @@ export function SyllabusScreen() {
                 </View>
                 <View style={styles.cardBody}>
                   <Text style={styles.subject}>{s.name}</Text>
-                  <Text style={styles.teacher}>Teacher: {s.teacher}</Text>
+                  <Text style={styles.teacher}>{t('teacher', { name: s.teacher })}</Text>
                   <View style={styles.bar}>
                     <ProgressBar percent={percent} color={look.accent} />
                   </View>
-                  <Text style={styles.chapters}>
-                    {done} / {total} Chapters
-                  </Text>
+                  <Text style={styles.chapters}>{t('chapters', { done, total })}</Text>
                 </View>
                 <ProgressRing percent={percent} color={look.accent} />
                 <ChevronRight size={scaled(18)} color="#6B7280" />

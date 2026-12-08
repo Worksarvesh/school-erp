@@ -34,6 +34,14 @@ const tooManyAttempts = () =>
     'too_many_requests',
     'Too many attempts, try again later',
   );
+// A new code for the same number within the resend cooldown; the earlier code stays valid.
+const resendTooSoon = (retryAfterSeconds: number) =>
+  new ApiException(
+    HttpStatus.TOO_MANY_REQUESTS,
+    'otp_resend_too_soon',
+    'Wait before asking for a new code',
+    { retryAfterSeconds },
+  );
 // One answer for wrong, expired, missing or used codes, and for disabled accounts.
 const invalidOtp = () =>
   new ApiException(HttpStatus.UNAUTHORIZED, 'invalid_otp', 'Invalid or expired code');
@@ -64,9 +72,12 @@ export class LocalAuthProvider extends AuthProvider {
     if (!phone) {
       throw invalidPhone();
     }
-    if (!this.otpLimiter.tryAcquire(phone)) {
+    const refused = this.otpLimiter.tryAcquire(phone);
+    if (refused) {
       await this.audit.record({ action: 'auth.otp_rate_limited', ip: meta.ip });
-      throw tooManyAttempts();
+      throw refused.reason === 'cooldown'
+        ? resendTooSoon(refused.retryAfterSeconds)
+        : tooManyAttempts();
     }
     // Principals can always register, so a code is issued for every valid number: the answer
     // never depends on whether the number is known.

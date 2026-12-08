@@ -16,6 +16,13 @@ const result = (mustChangePassword: boolean): SignInResult => ({
   user: { id: 'user-1', fullName: 'Aarav Sharma' },
   mustChangePassword,
 });
+const me = (role: string) => ({
+  id: 'user-1',
+  fullName: 'Aarav Sharma',
+  preferredLanguage: 'en',
+  mustChangePassword: false,
+  schools: [{ schoolId: 'school-1', roles: [role] }],
+});
 const auth = { headers: { Authorization: 'Bearer access' } };
 const setSession = () => jest.mocked(useAuthStore.getState().setSession);
 
@@ -23,12 +30,8 @@ beforeEach(() => {
   setSession().mockClear();
   jest.mocked(studentApi.changePassword).mockClear();
   jest.mocked(studentApi.savePreferredLanguage).mockClear();
-  jest.mocked(studentApi.me).mockResolvedValue({
-    id: 'user-1',
-    fullName: 'Aarav Sharma',
-    preferredLanguage: 'en',
-    mustChangePassword: false,
-  });
+  jest.mocked(studentApi.endSession).mockClear();
+  jest.mocked(studentApi.me).mockResolvedValue(me('student'));
   usePendingSignIn.getState().set(null);
 });
 
@@ -62,6 +65,25 @@ describe('finishSignIn', () => {
     expect(studentApi.savePreferredLanguage).toHaveBeenCalledWith('mr', auth);
     expect(setSession()).toHaveBeenCalledWith(toSession(result(false)));
     await useLanguage.getState().setLanguage('en');
+  });
+});
+
+describe('a staff account on the Student App', () => {
+  it('is refused: the server session ends first and nothing is stored', async () => {
+    jest.mocked(studentApi.me).mockResolvedValue(me('teacher'));
+    let ended = false;
+    jest.mocked(studentApi.endSession).mockImplementation(async () => {
+      ended = true;
+    });
+    const refused = finishSignIn(result(true), 'temp12').catch((e: unknown) => {
+      expect(ended).toBe(true); // ended before the caller shows the message
+      return e;
+    });
+    expect(signInError(errorCode(await refused))).toBe('login.notStudent');
+    expect(studentApi.endSession).toHaveBeenCalledWith(auth);
+    expect(setSession()).not.toHaveBeenCalled();
+    expect(usePendingSignIn.getState().pending).toBeNull();
+    expect(studentApi.savePreferredLanguage).not.toHaveBeenCalled();
   });
 });
 

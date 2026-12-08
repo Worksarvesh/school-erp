@@ -51,6 +51,11 @@ export const studentApi = {
   mySyllabi: async (schoolId: string) =>
     (await apiClient.get<MySyllabi>(`/v1/schools/${schoolId}/my-syllabi`)).data,
 
+  /** Ends the session of this token on the server (a sign-in that must not be kept). */
+  endSession: async (config: AxiosRequestConfig) => {
+    await apiClient.post('/v1/auth/logout', undefined, config);
+  },
+
   /** Ends this device's session on the server (best effort), then on the device. */
   signOut: async () => {
     await apiClient.post('/v1/auth/logout').catch(() => undefined);

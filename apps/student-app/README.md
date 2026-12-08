@@ -35,7 +35,8 @@ development.
 2. Login (`src/features/auth/screens/StudentLoginScreen.tsx`): username (e.g. `sch0001s0001`) +
    password with Show/Hide (`POST /v1/auth/login`). A temporary password opens **Set a new
    password** (`(auth)/change-password`) first; the session is stored only after the change.
-   "Forgot Password?" opens Contact School Admin.
+   "Forgot Password?" opens Contact School Admin. A staff account is refused ("This app is for
+   students"): its server session is ended and nothing is stored.
 3. The language picked on the sign-in screen is saved to the account after sign-in; otherwise the
    account's saved language is applied.
 4. Profile completion never blocks Home. Shown once after a student's first login; Skip, Save and

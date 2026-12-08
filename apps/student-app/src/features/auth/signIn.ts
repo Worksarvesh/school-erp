@@ -1,3 +1,4 @@
+import { ApiError } from '@school-erp/api-client';
 import { isLanguage, type Language } from '@school-erp/i18n';
 import { create } from 'zustand';
 import { useAuthStore } from '@school-erp/mobile-core';
@@ -19,7 +20,8 @@ export const usePendingSignIn = create<PendingSignIn>((set) => ({
 }));
 
 /**
- * After a correct password: applies the account's language (or saves the one picked on
+ * After a correct password: refuses an account that is not a student (staff; V1 has only the
+ * Student role), applies the account's language (or saves the one picked on
  * the sign-in screen to the account), then stores the session, unless a new password is needed
  * first. Returns where the sign-in stands.
  */
@@ -28,8 +30,14 @@ export async function finishSignIn(
   currentPassword: string,
 ): Promise<'signed-in' | 'change-password'> {
   const auth = { headers: { Authorization: `Bearer ${result.accessToken}` } };
-  const me = await studentApi.me(auth).catch(() => null);
-  const server = me && isLanguage(me.preferredLanguage) ? me.preferredLanguage : null;
+  const me = await studentApi.me(auth);
+  if (!me.schools.some((s) => s.roles.includes('student'))) {
+    // Nothing is stored; the server session ends before the message shows. If that call fails
+    // (offline), the unused session simply expires.
+    await studentApi.endSession(auth).catch(() => undefined);
+    throw new ApiError(403, { code: 'not_a_student', message: 'This app is for students' });
+  }
+  const server = isLanguage(me.preferredLanguage) ? me.preferredLanguage : null;
   const language = await useLanguage.getState().afterSignIn(server);
   if (language.saveToServer) {
     await studentApi

@@ -10,8 +10,11 @@ import { finishSignIn } from '../signIn';
 import { fieldErrors, studentLoginSchema } from '../validation';
 
 /** Sign-in failure messages (auth.json); one text for a wrong username and a wrong password. */
-export function signInError(code: string): 'login.invalid' | 'login.tooMany' | 'login.network' {
-  if (code === 'too_many_requests' || code === 'otp_resend_too_soon') return 'login.tooMany';
+export function signInError(
+  code: string,
+): 'login.invalid' | 'login.tooMany' | 'login.network' | 'login.notStudent' {
+  if (code === 'not_a_student') return 'login.notStudent';
+  if (code === 'too_many_requests') return 'login.tooMany';
   if (code === 'network') return 'login.network';
   return 'login.invalid';
 }

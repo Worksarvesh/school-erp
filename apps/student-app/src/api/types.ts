@@ -16,6 +16,8 @@ export interface MeResponse {
   fullName: string;
   preferredLanguage: string;
   mustChangePassword: boolean;
+  /** Active memberships; a Student App account has the `student` role in one. */
+  schools: { schoolId: string; roles: string[] }[];
 }
 
 /** How the guardian saved on the student record is related to them. */

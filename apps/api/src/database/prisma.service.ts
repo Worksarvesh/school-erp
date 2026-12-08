@@ -15,7 +15,17 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     if (!connectionString) {
       throw new Error('DATABASE_URL is not set. See docs/local-setup.md.');
     }
-    const pool = new pg.Pool({ connectionString });
+    const pool = new pg.Pool({
+      connectionString,
+      // Supabase free plan: the pooler keeps 15 server connections per role; 10 leaves room for a
+      // second API process or a test run on the same role.
+      max: 10,
+      // Opening a connection to a remote pooler costs several round trips (TCP, TLS, SCRAM); pg's
+      // default drops idle connections after 10 s, so after any short pause each request paid that.
+      idleTimeoutMillis: 5 * 60_000,
+      // Notice a connection the network dropped silently, instead of hanging on it.
+      keepAlive: true,
+    });
     if (requestTimingEnabled()) {
       instrumentPool(pool);
     }

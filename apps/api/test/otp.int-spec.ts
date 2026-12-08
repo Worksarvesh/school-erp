@@ -239,3 +239,32 @@ describe('storage and secrets', () => {
     }
   });
 });
+
+describe('OTP_PROVIDER=disabled (public staging: password sign-in only)', () => {
+  it('both OTP routes answer 501 not_enabled; no challenge is made, not even for a known number', async () => {
+    const before = process.env.OTP_PROVIDER;
+    process.env.OTP_PROVIDER = 'disabled';
+    let disabled: NestExpressApplication | undefined;
+    const challenges = async () =>
+      (await owner.query<{ n: number }>('SELECT count(*)::int AS n FROM otp_challenges')).rows[0]!
+        .n;
+    const challengesBefore = await challenges();
+    try {
+      disabled = await createTestApp(prisma);
+      const send = () => request(disabled!.getHttpServer());
+      for (const phone of [KNOWN_PHONE, freshPhone()]) {
+        const issued = await send().post('/v1/auth/otp/request').send({ phone }).expect(501);
+        expect(issued.body.error.code).toBe('not_enabled');
+        const checked = await send()
+          .post('/v1/auth/otp/verify')
+          .send({ phone, code: CODE })
+          .expect(501);
+        expect(checked.body.error.code).toBe('not_enabled');
+      }
+      expect(await challenges()).toBe(challengesBefore);
+    } finally {
+      process.env.OTP_PROVIDER = before;
+      await disabled?.close();
+    }
+  });
+});

@@ -94,6 +94,25 @@ describe('loadAppConfig: OTP (startup validation)', () => {
     expect(() => loadAppConfig({ ...BASE, OTP_PROVIDER: 'email' })).toThrow(/OTP_PROVIDER/);
   });
 
+  it('allows the disabled provider (no OTP, password sign-in only) in staging, never production', () => {
+    for (const APP_ENV of ['development', 'test', 'staging']) {
+      const config = loadAppConfig({ ...BASE, APP_ENV, OTP_PROVIDER: 'disabled' });
+      expect(config.otpProvider).toBe('disabled');
+      expect(config.otpFixedCode).toBe('');
+    }
+    expect(
+      loadAppConfig({
+        ...BASE,
+        APP_ENV: 'staging',
+        NODE_ENV: 'production',
+        OTP_PROVIDER: 'disabled',
+      }).otpProvider,
+    ).toBe('disabled');
+    expect(() =>
+      loadAppConfig({ ...BASE, APP_ENV: 'production', OTP_PROVIDER: 'disabled' }),
+    ).toThrow(/not allowed in production/);
+  });
+
   it('accepts a custom 6-digit fixed code and refuses anything else', () => {
     expect(loadAppConfig({ ...BASE, OTP_FIXED_CODE: '123456' }).otpFixedCode).toBe('123456');
     for (const OTP_FIXED_CODE of ['12345', '1234567', '12345a']) {
@@ -121,6 +140,17 @@ describe('startup summary and Swagger', () => {
   it('serves Swagger in development only', () => {
     expect(swaggerEnabled(loadAppConfig(BASE))).toBe(true);
     expect(swaggerEnabled(loadAppConfig({ ...BASE, APP_ENV: 'test' }))).toBe(false);
+  });
+
+  it('staging (the public test server): Swagger off, and the startup line says so', () => {
+    const config = loadAppConfig({
+      ...BASE,
+      APP_ENV: 'staging',
+      NODE_ENV: 'production',
+      OTP_PROVIDER: 'disabled',
+    });
+    expect(swaggerEnabled(config)).toBe(false);
+    expect(startupSummary(config)).toContain('APP_ENV=staging OTP_PROVIDER=disabled swagger=off');
   });
 
   it('names the environment, OTP provider and Swagger, and no secret or code', () => {

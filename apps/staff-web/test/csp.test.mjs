@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { contentSecurityPolicy, pageScripts } from '../scripts/csp.mjs';
+import { buildPage } from '../scripts/page.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-const page = read('../dist/index.html'); // the built page (npm run build), patches applied
+const { page } = buildPage(); // what the build writes to dist/index.html, from the current design
 const bridge = read('../src/bridge.js');
 const csp = contentSecurityPolicy(page, bridge);
 const directive = (name) => csp.split('; ').find((d) => d.startsWith(`${name} `));

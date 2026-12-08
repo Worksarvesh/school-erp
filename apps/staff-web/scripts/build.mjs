@@ -24,31 +24,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JS_PATCHES } from '../src/patches.mjs';
 import { contentSecurityPolicy } from './csp.mjs';
+import { buildPage } from './page.mjs';
 import { i18nData } from './i18n-data.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, '..');
-const design = resolve(app, '../../design/school-app-v2.html');
 // Noto Sans Devanagari for Hindi and Marathi (the student app uses the same package).
 const fontDir = resolve(app, 'node_modules/@expo-google-fonts/noto-sans-devanagari');
 const FONT_WEIGHTS = { 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' };
-
-const count = (hay, needle) => hay.split(needle).length - 1;
-
-function applyPatches(src) {
-  let page = src;
-  for (const p of JS_PATCHES) {
-    const n = count(page, p.find);
-    const want = p.count ?? 1;
-    if (n !== want) {
-      throw new Error(
-        `school-app-v2.html: patch "${p.name}" expects ${want} match(es), found ${n}`,
-      );
-    }
-    page = page.split(p.find).join(p.replace);
-  }
-  return page;
-}
 
 // Empty a folder but keep it: on Windows a folder that a shell or the server has open can't be removed.
 function clean(dir) {
@@ -58,16 +41,7 @@ function clean(dir) {
   mkdirSync(dir, { recursive: true });
 }
 
-const original = readFileSync(design, 'utf8');
-// The design file uses CRLF line endings; the patches are written with LF. Line endings don't
-// change how the page renders or runs.
-const source = original.replace(/\r\n/g, '\n');
-const firstScript = '<body>\n<div class="app" id="app"></div>\n\n<script>';
-if (count(source, firstScript) !== 1) throw new Error('school-app-v2.html: page body not found');
-const page = applyPatches(source).replace(
-  firstScript,
-  '<body>\n<div class="app" id="app"></div>\n\n<script src="i18n.js"></script>\n<script src="bridge.js"></script>\n<script>',
-);
+const { original, page } = buildPage();
 
 const i18nJs = `window.I18N_DATA = ${JSON.stringify(i18nData())};\n${readFileSync(join(app, 'src/i18n.js'), 'utf8')}`;
 const writeI18n = (dir) => {

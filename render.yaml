@@ -1,0 +1,60 @@
+# Staging on Render (free plan, Singapore), for device testing: docs/device-testing.md.
+# Two web services from this pnpm monorepo. No Dockerfile. The deploy never runs migrations
+# (prisma migrate deploy is run by hand, docs/device-testing.md step 4).
+# Every secret is `sync: false`: Render asks for the value when the Blueprint is created; nothing
+# secret is in this file. Variables and their values: docs/environments.md "Staging on Render".
+services:
+  - type: web
+    name: school-erp-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/api
+    # Only the API and the workspace packages it needs (not the Expo apps). devDependencies are
+    # needed for the build (Nest CLI, Prisma), so NODE_ENV=production is set only at start.
+    buildCommand: npx -y pnpm@12.16.1 install --frozen-lockfile --filter api... && npx -y pnpm@12.16.1 run build
+    startCommand: NODE_ENV=production node dist/main
+    healthCheckPath: /v1
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: APP_ENV
+        value: staging
+      - key: OTP_PROVIDER
+        value: disabled
+      # Render's own proxy is the only hop in front of the API (see docs/environments.md).
+      - key: TRUST_PROXY
+        value: '1'
+      - key: API_PORT
+        value: '10000'
+      - key: DATABASE_URL
+        sync: false
+      # The staff-web https URL. Not strictly needed (staff-web proxies /v1 on its own origin and the
+      # phones are native apps), but an explicit allow-list beats none.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: OTP_HASH_SECRET
+        sync: false
+
+  - type: web
+    name: school-erp-staff-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/staff-web
+    buildCommand: npx -y pnpm@12.16.1 install --frozen-lockfile --filter staff-web... && node scripts/build.mjs
+    startCommand: node scripts/serve.mjs
+    healthCheckPath: /
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # Render terminates TLS in front of this server.
+      - key: HSTS
+        value: '1'
+      # The API service's https URL, e.g. https://school-erp-api.onrender.com
+      - key: API_URL
+        sync: false

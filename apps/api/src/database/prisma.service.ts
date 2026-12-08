@@ -29,7 +29,12 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     if (requestTimingEnabled()) {
       instrumentPool(pool);
     }
-    super({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
+    super({
+      adapter: new PrismaPg(pool, { disposeExternalPool: true }),
+      // The remote pooler sometimes stalls for 2-5 s; Prisma's defaults (wait 2 s for a connection,
+      // 5 s per transaction) turned such a stall into a 500. A stall now only makes a request slower.
+      transactionOptions: { maxWait: 5_000, timeout: 15_000 },
+    });
   }
 
   async onModuleDestroy(): Promise<void> {

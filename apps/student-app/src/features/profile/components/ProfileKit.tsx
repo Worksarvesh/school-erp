@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
 import { formatDisplayDate } from '../progress';
 
@@ -356,7 +357,13 @@ export function DateField({
 
 const styles = StyleSheet.create({
   block: { marginBottom: 16 },
-  label: { color: PROFILE.label, fontSize: 13, marginBottom: 8, marginLeft: 4 },
+  label: {
+    color: PROFILE.text,
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
   asterisk: { color: PROFILE.required, fontWeight: '700' },
   pill: {
     flexDirection: 'row',
@@ -375,7 +382,8 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     color: PROFILE.text,
-    fontSize: 15,
+    fontSize: 16,
+    fontFamily: fonts.medium,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
   valueText: { paddingVertical: 14 },

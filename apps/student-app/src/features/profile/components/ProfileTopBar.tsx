@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { fonts } from '@/theme/fonts';
 
 /** White top bar with a back arrow and a centred violet title (approved Profile design). */
 export function ProfileTopBar({ title, onBack }: { title: string; onBack: () => void }) {
@@ -45,8 +46,8 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     color: '#4B18AA',
-    fontSize: 24,
+    fontSize: 22,
     lineHeight: 28,
-    fontWeight: '800',
+    fontFamily: fonts.bold,
   },
 });

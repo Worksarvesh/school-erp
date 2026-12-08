@@ -82,5 +82,6 @@
     "daysLeft_other": "{{count}} दिन बाकी",
     "overdue_one": "{{count}} दिन की देरी",
     "overdue_other": "{{count}} दिन की देरी"
-  }
+  },
+  "allChapters": "सभी अध्याय"
 }

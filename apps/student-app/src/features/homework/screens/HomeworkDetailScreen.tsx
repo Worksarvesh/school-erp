@@ -6,7 +6,7 @@ import { Screen, Card, Button, StateView, useTheme, StyleSheet, Text } from '@sc
 import type { HomeworkDto } from '@school-erp/api-client';
 import { ProfileTopBar } from '../../profile/components/ProfileTopBar';
 import { PagesCarousel } from '../components/PagesCarousel';
-import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { MockStudentServices } from '../../../core/mocks/mock-services';
 
 /** Larger status chip than the shared Badge (its biggest size is still small for this screen). */
 function Pill({ label, bg, color }: { label: string; bg: string; color: string }) {
@@ -19,7 +19,7 @@ function Pill({ label, bg, color }: { label: string; bg: string; color: string }
 
 /**
  * Homework detail: pages carousel, then subject, status, title, description, assigned by,
- * assigned date and due date, and a "Done" button that marks the homework completed (on screen
+ * assigned date and due date, and a "Done" button that marks the homework completed (in memory
  * only for now). MOCK data only.
  */
 export function HomeworkDetailScreen() {
@@ -39,7 +39,11 @@ export function HomeworkDetailScreen() {
     }
   }, [params.id]);
 
-  const markDone = () => setDetail((d) => (d ? { ...d, status: 'completed' } : d));
+  const markDone = () => {
+    if (!detail) return;
+    MockStudentServices.markHomeworkDone(detail.id);
+    setDetail({ ...detail, status: 'completed' });
+  };
   const back = () => (router.canGoBack() ? router.back() : router.replace('/homework'));
   const header = <ProfileTopBar title={t('detail.title')} onBack={back} />;
 

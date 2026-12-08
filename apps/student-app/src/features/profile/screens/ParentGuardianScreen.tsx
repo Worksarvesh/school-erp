@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useValidationText } from '@/i18n';
@@ -73,51 +73,54 @@ export function ParentGuardianScreen() {
     <SafeAreaView edges={['top']} style={styles.root}>
       <StatusBar style="dark" />
       <ProfileTopBar title={t('sections.parent.title')} onBack={back} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.note}>{t('pg.note')}</Text>
-        {GROUPS.map((g) => (
-          <View key={g.name}>
-            <TextField
-              label={t(`pg.${g.name}`)}
-              placeholder={t('pg.enterName')}
-              value={values[g.name]}
-              onChangeText={(t) => setValue(g.name, t)}
-              error={vt(errors[g.name])}
-            />
-            <TextField
-              label={t(`pg.${g.mobile}`)}
-              placeholder={t('pg.mobilePlaceholder')}
-              prefix="+91"
-              keyboardType="number-pad"
-              maxLength={10}
-              value={values[g.mobile]}
-              onChangeText={(t) => setValue(g.mobile, t)}
-              error={vt(errors[g.mobile])}
-            />
-          </View>
-        ))}
-        {errors.form ? <Text style={styles.formError}>{vt(errors.form)}</Text> : null}
-        <Pressable
-          testID="save-section"
-          accessibilityRole="button"
-          accessibilityLabel={t('saveChanges')}
-          onPress={onSave}
-          style={styles.save}
-        >
-          <Text style={styles.saveText}>{t('saveChanges')}</Text>
-        </Pressable>
-        {done ? (
-          <Text accessibilityLiveRegion="polite" style={styles.saved}>
-            {t('saved')}
-          </Text>
-        ) : null}
-      </ScrollView>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={styles.note}>{t('pg.note')}</Text>
+          {GROUPS.map((g) => (
+            <View key={g.name}>
+              <TextField
+                label={t(`pg.${g.name}`)}
+                placeholder={t('pg.enterName')}
+                value={values[g.name]}
+                onChangeText={(t) => setValue(g.name, t)}
+                error={vt(errors[g.name])}
+              />
+              <TextField
+                label={t(`pg.${g.mobile}`)}
+                placeholder={t('pg.mobilePlaceholder')}
+                prefix="+91"
+                keyboardType="number-pad"
+                maxLength={10}
+                value={values[g.mobile]}
+                onChangeText={(t) => setValue(g.mobile, t)}
+                error={vt(errors[g.mobile])}
+              />
+            </View>
+          ))}
+          {errors.form ? <Text style={styles.formError}>{vt(errors.form)}</Text> : null}
+          <Pressable
+            testID="save-section"
+            accessibilityRole="button"
+            accessibilityLabel={t('saveChanges')}
+            onPress={onSave}
+            style={styles.save}
+          >
+            <Text style={styles.saveText}>{t('saveChanges')}</Text>
+          </Pressable>
+          {done ? (
+            <Text accessibilityLiveRegion="polite" style={styles.saved}>
+              {t('saved')}
+            </Text>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  flex: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 },
   note: { color: PROFILE.muted, fontSize: 13, lineHeight: 19, marginBottom: 18 },
   formError: { color: PROFILE.error, fontSize: 13, marginBottom: 8, marginLeft: 4 },

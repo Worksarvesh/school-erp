@@ -8,8 +8,8 @@ describe('V1 feature flag (off by default)', () => {
     expect(Object.values(FEATURES).every((on) => !on)).toBe(true);
   });
 
-  it('shows Home, Academic and Profile tabs only', () => {
-    expect(TABS.map((t) => t.name)).toEqual(['index', 'academic', 'profile']);
+  it('shows Home and Profile tabs only (Academic left the bar on main)', () => {
+    expect(TABS.map((t) => t.name)).toEqual(['index', 'profile']);
   });
 
   it('hides the Assignments, Sports and Puzzle tiles and keeps Syllabus and Exam', () => {

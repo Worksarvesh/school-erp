@@ -25,13 +25,13 @@ export interface SubjectStyle {
 
 /** Icon and colours per subject, as in the approved design; other subjects get a fallback. */
 const SUBJECT_STYLES: Record<string, SubjectStyle> = {
-  Mathematics: { icon: Calculator, tile: '#2F6FED' },
-  Science: { icon: FlaskConical, tile: '#22B07D' },
-  English: { icon: BookOpen, tile: '#E8466D' },
-  'Social Science': { icon: Globe, tile: '#F5871F' },
-  Computer: { icon: Monitor, tile: '#7C4DDB' },
+  Mathematics: { icon: Calculator, tile: '#4B18AA' },
+  Science: { icon: FlaskConical, tile: '#4B18AA' },
+  English: { icon: BookOpen, tile: '#4B18AA' },
+  'Social Science': { icon: Globe, tile: '#4B18AA' },
+  Computer: { icon: Monitor, tile: '#4B18AA' },
 };
-const FALLBACK_STYLE: SubjectStyle = { icon: BookOpen, tile: '#6366F1' };
+const FALLBACK_STYLE: SubjectStyle = { icon: BookOpen, tile: '#4B18AA' };
 
 export function subjectStyle(name: string): SubjectStyle {
   return SUBJECT_STYLES[name] ?? FALLBACK_STYLE;

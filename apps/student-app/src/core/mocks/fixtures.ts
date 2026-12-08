@@ -129,7 +129,7 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-2',
-    subjectName: 'Chemistry',
+    subjectName: 'Science',
     title: 'Chapter 9 Chemical Reactions',
     description: 'Read Chapter 9 and answer the review questions at the end of the chapter.',
     assignedDate: '2026-11-12',
@@ -139,7 +139,7 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-3',
-    subjectName: 'Geometry',
+    subjectName: 'Mathematics',
     title: 'Read 5-1 - Do all "Got it"',
     description: 'Read lesson 5-1 and complete every "Got it?" problem in your notebook.',
     assignedDate: '2026-11-13',
@@ -149,7 +149,7 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-4',
-    subjectName: 'Chemistry',
+    subjectName: 'Science',
     title: 'Chapter 9 Chemical Reactions WS II',
     description: 'Complete worksheet II on balancing chemical equations.',
     assignedDate: '2026-11-16',
@@ -159,9 +159,9 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-5',
-    subjectName: 'Health',
-    title: 'Supplies Due',
-    description: 'Bring the health class supplies listed on the class notice.',
+    subjectName: 'General Knowledge',
+    title: 'Current Affairs Notes',
+    description: 'Note five current affairs headlines from this week.',
     assignedDate: '2026-11-14',
     dueDate: '2026-11-17',
     status: 'completed',
@@ -169,7 +169,7 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-6',
-    subjectName: 'Chemistry',
+    subjectName: 'Science',
     title: 'Chapter 9 Problems',
     description: 'Solve problems 1-20 from the Chapter 9 problem set.',
     assignedDate: '2026-11-17',
@@ -179,7 +179,7 @@ export const mockHomeworkList: HomeworkDto[] = [
   },
   {
     id: 'hw-7',
-    subjectName: 'Geometry',
+    subjectName: 'Mathematics',
     title: 'Read 6 Capture',
     description: 'Read chapter 6 and capture the key theorems in your notes.',
     assignedDate: '2026-11-18',

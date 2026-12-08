@@ -1,5 +1,13 @@
 {
   "title": "Safety",
   "quickDial": "Quick Dial",
-  "callA11y": "Call {{name}}"
+  "callA11y": "Call {{name}}",
+  "emergency": "Emergency",
+  "emergencyList": "Police, Fire, Ambulance",
+  "emergencyA11y": "Emergency numbers",
+  "numbers": {
+    "police": "Police",
+    "fire": "Fire",
+    "ambulance": "Ambulance"
+  }
 }

@@ -24,9 +24,9 @@
     "addressTooLong": "पता बहुत लंबा है",
     "nameTooLong": "नाम बहुत लंबा है",
     "hobbiesTooLong": "शौक का विवरण बहुत लंबा है",
-    "parentNameRequired": "अपने माता-पिता का नाम लिखें",
+    "parentNameRequired": "अपने पिता का नाम लिखें",
     "nameLetters": "केवल अक्षर लिखें (2-60 अक्षर)",
-    "parentMobileRequired": "अपने माता-पिता का मोबाइल नंबर लिखें",
+    "parentMobileRequired": "अपने पिता का मोबाइल नंबर लिखें",
     "mobileDigits": "मोबाइल नंबर ठीक 10 अंकों का होना चाहिए",
     "mobileStart": "मोबाइल नंबर 6, 7, 8 या 9 से शुरू होना चाहिए",
     "genderRequired": "लिंग चुनें",
@@ -42,6 +42,6 @@
       "mother": "माता का नाम लिखें",
       "guardian": "संरक्षक का नाम लिखें"
     },
-    "atLeastOnePair": "कम से कम एक नाम उसके मोबाइल नंबर के साथ जोड़ें"
+    "atLeastOnePair": "कम से कम एक मोबाइल नंबर जोड़ें"
   }
 }

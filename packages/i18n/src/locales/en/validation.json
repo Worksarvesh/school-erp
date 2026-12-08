@@ -24,9 +24,9 @@
     "addressTooLong": "Address is too long",
     "nameTooLong": "Name is too long",
     "hobbiesTooLong": "Hobbies text is too long",
-    "parentNameRequired": "Enter your parents' name",
+    "parentNameRequired": "Enter your father's name",
     "nameLetters": "Use letters only (2-60 characters)",
-    "parentMobileRequired": "Enter your parents' mobile number",
+    "parentMobileRequired": "Enter your father's mobile number",
     "mobileDigits": "Mobile number must be exactly 10 digits",
     "mobileStart": "Mobile number must start with 6, 7, 8 or 9",
     "genderRequired": "Select gender",
@@ -42,6 +42,6 @@
       "mother": "Enter the mother's name",
       "guardian": "Enter the guardian's name"
     },
-    "atLeastOnePair": "Add at least one name with its mobile number"
+    "atLeastOnePair": "Add at least one mobile number"
   }
 }

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { ChevronLeft } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Screen, Header, Card, Badge, StateView, useTheme, StyleSheet, Text } from '@school-erp/ui';
+import { Screen, Card, Badge, StateView, useTheme, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { fonts } from '@/theme/fonts';
 import type { NoticeDto } from '@school-erp/api-client';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 import { useFormat } from '@/i18n';
@@ -15,6 +17,7 @@ export function NoticeDetailScreen() {
   const { t } = useTranslation('notices');
   const f = useFormat();
   const params = useLocalSearchParams<{ id: string }>();
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/notices'));
 
   const [notice, setNotice] = useState<NoticeDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,7 +32,7 @@ export function NoticeDetailScreen() {
 
   if (loading) {
     return (
-      <Screen header={<Header title={t('detail.title')} showBack onBack={() => router.back()} />}>
+      <Screen header={<NoticeBar title={t('detail.title')} onBack={back} />}>
         <StateView state="loading" title={t('detail.loading')} />
       </Screen>
     );
@@ -37,7 +40,7 @@ export function NoticeDetailScreen() {
 
   if (!notice) {
     return (
-      <Screen header={<Header title={t('detail.title')} showBack onBack={() => router.back()} />}>
+      <Screen header={<NoticeBar title={t('detail.title')} onBack={back} />}>
         <StateView
           state="error"
           title={t('detail.notFound')}
@@ -50,7 +53,7 @@ export function NoticeDetailScreen() {
 
   return (
     <Screen
-      header={<Header title={t('detail.details')} showBack onBack={() => router.back()} />}
+      header={<NoticeBar title={t('detail.details')} onBack={back} />}
       scrollable
       contentContainerStyle={{ padding: spacing.base }}
     >
@@ -127,4 +130,47 @@ const styles = StyleSheet.create({
   },
   title: {},
   metaBox: {},
+});
+
+/** Same top bar as the Notices list: boxed back button and the title. */
+function NoticeBar({ title, onBack }: { title: string; onBack: () => void }) {
+  const { t } = useTranslation('common');
+  return (
+    <View style={bar.bar}>
+      <Pressable
+        testID="notice-back"
+        accessibilityRole="button"
+        accessibilityLabel={t('actions.goBack')}
+        onPress={onBack}
+        style={bar.button}
+      >
+        <ChevronLeft size={scaled(22)} color="#111827" />
+      </Pressable>
+      <Text accessibilityRole="header" style={bar.title}>
+        {title}
+      </Text>
+    </View>
+  );
+}
+
+const bar = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#F6F4FC',
+  },
+  button: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8E4F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { color: '#111827', fontSize: 17, fontFamily: fonts.bold },
 });

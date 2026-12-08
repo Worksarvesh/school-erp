@@ -12,6 +12,9 @@ import { FONT_ASSETS } from '@/theme/fonts';
 import { i18n, useLanguage } from '@/i18n';
 import { devanagariTextStyle } from '@/i18n/devanagari';
 
+/** Temporary: open straight on Home with no login. Set to false to bring sign-in back. */
+const SKIP_LOGIN = true;
+
 function RootNavigationGate() {
   const { isDark } = useTheme();
   const { t } = useTranslation();
@@ -37,7 +40,9 @@ function RootNavigationGate() {
 
     const inAuthGroup = segments[0] === '(auth)';
 
-    if (!isAuthenticated && !inAuthGroup) {
+    if (SKIP_LOGIN) {
+      if (inAuthGroup) router.replace('/(tabs)');
+    } else if (!isAuthenticated && !inAuthGroup) {
       router.replace('/(auth)/splash');
     } else if (isAuthenticated && inAuthGroup) {
       // Signed in: the profile prompt once, then Home.

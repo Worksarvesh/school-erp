@@ -51,7 +51,7 @@
     },
     "contact": {
       "title": "Contact & Address",
-      "note": "Optional. Keeping these up to date helps your school reach you."
+      "note": "Optional. Student mobile can be the same as your parent's number."
     },
     "academic": {
       "title": "Academic Information",
@@ -67,9 +67,9 @@
   "saved": "Saved",
   "optional": "Optional",
   "pg": {
-    "note": "Add at least one name with its mobile number. A name and its mobile number go together.",
-    "parentName": "Parent's name",
-    "parentMobile": "Parent's mobile number",
+    "note": "Add at least one mobile number (father, mother or guardian). Names are optional.",
+    "parentName": "Father's name",
+    "parentMobile": "Father's mobile number",
     "motherName": "Mother's name",
     "motherMobile": "Mother's mobile number",
     "guardianName": "Guardian's name",
@@ -92,9 +92,9 @@
     "progressA11y": "Profile {{percent}} percent complete",
     "required": "Required",
     "mandatory": "* Mandatory for school records",
-    "parentName": "Parents' name",
-    "parentNamePlaceholder": "Enter parents' name",
-    "parentMobile": "Parents' mobile number",
+    "parentName": "Father's name",
+    "parentNamePlaceholder": "Enter father's name",
+    "parentMobile": "Father's mobile number",
     "locked": "School details (locked)",
     "verified": "Verified by School",
     "lockedA11y": "School details, verified by school, read only. Class {{className}}, Section {{section}}, Roll {{roll}}. {{school}}. Academic year {{year}}.",
@@ -114,5 +114,6 @@
   "error": {
     "title": "Could not load your profile",
     "body": "Check your internet and try again."
-  }
+  },
+  "studentMobilePlaceholder": "Can be same as parent's number"
 }

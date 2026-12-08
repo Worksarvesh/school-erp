@@ -151,17 +151,16 @@ export type ParentGuardianKey =
 const PAIRS: readonly {
   name: ParentGuardianKey;
   mobile: ParentGuardianKey;
-  who: 'parent' | 'mother' | 'guardian';
 }[] = [
-  { name: 'parentName', mobile: 'parentMobile', who: 'parent' },
-  { name: 'motherName', mobile: 'motherMobile', who: 'mother' },
-  { name: 'guardianName', mobile: 'guardianMobile', who: 'guardian' },
+  { name: 'parentName', mobile: 'parentMobile' },
+  { name: 'motherName', mobile: 'motherMobile' },
+  { name: 'guardianName', mobile: 'guardianMobile' },
 ];
 
 /**
- * Frontend checks for the Parent & Guardian screen. A name and its mobile number go together, and
- * at least one such pair (parent, mother or guardian) is mandatory. The `form` key carries the
- * "add at least one" message.
+ * Frontend checks for the Parent & Guardian screen. At least one valid mobile number (parent,
+ * mother or guardian) is mandatory; names are optional and need not have a number. Anything that is
+ * filled in must still be valid. The `form` key carries the "add at least one number" message.
  */
 export function validateParentGuardian(
   values: Record<ParentGuardianKey, string>,
@@ -171,25 +170,14 @@ export function validateParentGuardian(
   for (const pair of PAIRS) {
     const name = values[pair.name].trim();
     const mobile = values[pair.mobile];
-    let ok = true;
     if (name && !PARENT_NAME_PATTERN.test(name)) {
       errors[pair.name] = 'profile.nameLetters';
-      ok = false;
     }
     if (mobile) {
-      if (!/^\d{10}$/.test(mobile)) errors[pair.mobile] = 'profile.mobileDigits';
+      if (!/^d{10}$/.test(mobile)) errors[pair.mobile] = 'profile.mobileDigits';
       else if (!/^[6-9]/.test(mobile)) errors[pair.mobile] = 'profile.mobileStart';
-      if (errors[pair.mobile]) ok = false;
+      else complete += 1;
     }
-    if (name && !mobile) {
-      errors[pair.mobile] = `profile.mobileFor.${pair.who}`;
-      ok = false;
-    }
-    if (mobile && !name) {
-      errors[pair.name] = `profile.nameFor.${pair.who}`;
-      ok = false;
-    }
-    if (ok && name && mobile) complete += 1;
   }
   if (complete === 0 && Object.keys(errors).length === 0) {
     errors.form = 'profile.atLeastOnePair';

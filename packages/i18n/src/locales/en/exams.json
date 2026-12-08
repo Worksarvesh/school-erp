@@ -32,7 +32,10 @@
     "noneThisMonth": "No exams this month",
     "noneThisDay": "No exam on this day",
     "marks": "{{marks}} Marks",
-    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}"
+    "cardA11y": "{{subject}}, {{kind}}, {{day}} {{month}}",
+    "noneFound": "No timetable found",
+    "noneFor": "There is no timetable for \"{{name}}\" yet.",
+    "typeToFind": "Type the exam name to look for its timetable."
   },
   "unitTests": {
     "title": "Unit Test",
@@ -98,6 +101,12 @@
       "subject": "Subject",
       "maxMarks": "Max Marks",
       "obtained": "Obtained"
-    }
+    },
+    "other": "Other",
+    "examName": "Exam name",
+    "typeExam": "Type exam name",
+    "noneFound": "No result found",
+    "noneFor": "There is no result for \"{{name}}\" yet.",
+    "typeToFind": "Type the exam name to look for its result."
   }
 }

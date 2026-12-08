@@ -96,7 +96,14 @@ export const MockStudentServices = {
   },
 
   getHomeworkList: async (): Promise<HomeworkDto[]> => {
-    return delay(mockHomeworkList);
+    return delay([...mockHomeworkList]);
+  },
+
+  /** Kept in memory only: resets when the app reloads. */
+  markHomeworkDone: (id: string): void => {
+    const i = mockHomeworkList.findIndex((h) => h.id === id);
+    const found = mockHomeworkList[i];
+    if (found) mockHomeworkList[i] = { ...found, status: 'completed' };
   },
 
   getHomeworkDetail: async (id: string): Promise<HomeworkDto | null> => {

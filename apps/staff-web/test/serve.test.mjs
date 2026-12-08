@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import { test } from 'node:test';
 import { createStaffServer } from '../scripts/serve.mjs';
 
@@ -92,5 +93,29 @@ test('static files carry the security headers; the page also its CSP (M5)', asyn
     assert.equal(js.headers['content-security-policy'], undefined);
   } finally {
     await new Promise((r) => staff.close(r));
+  }
+});
+
+test('an https API_URL is reached over TLS (the hosted API), not refused as a protocol', async () => {
+  // A raw socket stands in for the API: the first byte a TLS client sends is 0x16 (handshake).
+  const firstBytes = [];
+  const api = createNetServer((socket) => {
+    socket.once('data', (d) => {
+      firstBytes.push(d[0]);
+      socket.destroy();
+    });
+  }).listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  const staff = createStaffServer({
+    root: new URL('../dist', import.meta.url).pathname,
+    api: new URL(`https://127.0.0.1:${api.address().port}`),
+  }).listen(0, '127.0.0.1');
+  await once(staff, 'listening');
+  try {
+    const res = await get(staff.address().port, '/v1/auth/options');
+    assert.equal(res.statusCode, 502); // the fake API ends the handshake: unreachable, no crash
+    assert.deepEqual(firstBytes, [0x16]);
+  } finally {
+    await Promise.all([api, staff].map((s) => new Promise((r) => s.close(r))));
   }
 });

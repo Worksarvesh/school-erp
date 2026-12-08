@@ -102,7 +102,7 @@ beforeAll(async () => {
       ${member(SCHOOL_A, U.student, 'student')},
       ${member(SCHOOL_A, U.student2, 'student')},
       ${member(SCHOOL_A, U.parent, 'parent')},
-      ${member(SCHOOL_B, U.adminB, 'school_admin')};
+      ${member(SCHOOL_B, U.adminB, 'principal')}; -- B's setup writer (direct writes are Principal-only)
     INSERT INTO academic_years (id, school_id, name, starts_on, ends_on, status, updated_at) VALUES
       ('${YEAR}', '${SCHOOL_A}', '2026-27', '2026-04-01', '2027-03-31', 'active', now()),
       ('${YEAR_B}', '${SCHOOL_B}', '2026-27', '2026-04-01', '2027-03-31', 'active', now());
@@ -177,7 +177,7 @@ afterAll(async () => {
 });
 
 describe('school profile', () => {
-  it('starts empty, saves for an Admin, is audited', async () => {
+  it('starts empty, saves for the Principal (not the Admin), is audited', async () => {
     expect((await as('teacher').get('/profile').expect(200)).body).toEqual({
       board: null,
       boardState: null,
@@ -185,7 +185,7 @@ describe('school profile', () => {
       minorityStatus: null,
       minorityDetail: null,
     });
-    const saved = await as('admin')
+    const saved = await as('principal')
       .put('/profile', {
         board: 'state_board',
         boardState: 'Maharashtra',
@@ -194,11 +194,12 @@ describe('school profile', () => {
       })
       .expect(200);
     expect(saved.body).toMatchObject({ board: 'state_board', minorityDetail: 'Gujarati' });
+    await as('admin').put('/profile', { board: 'cbse', minorityStatus: 'none' }).expect(403);
     expect(await auditCount('school.profile_updated')).toBe(1);
   });
 
   it('refuses invalid combinations and other roles', async () => {
-    const bad = await as('admin').put('/profile', { board: 'other', minorityStatus: 'none' });
+    const bad = await as('principal').put('/profile', { board: 'other', minorityStatus: 'none' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.code).toBe('invalid_profile');
     await as('teacher').put('/profile', { board: 'cbse', minorityStatus: 'none' }).expect(403);
@@ -224,28 +225,35 @@ describe('mediums', () => {
   });
 
   it('a new section gets the only medium automatically', async () => {
-    const res = await as('admin')
+    const res = await as('principal')
       .post('/sections', { academicYearId: YEAR, classId: CLASS_8, name: 'C' })
       .expect(201);
     expect(res.body.schoolMediumId).toBe(semiMarathi);
   });
 
   it('refuses semi-English English, a duplicate, an unknown language, a teacher', async () => {
-    const en = await as('admin').post('/mediums', { languageCode: 'english', semiEnglish: true });
+    const en = await as('principal').post('/mediums', {
+      languageCode: 'english',
+      semiEnglish: true,
+    });
     expect([en.status, en.body.error.code]).toEqual([400, 'invalid_medium']);
-    await as('admin').post('/mediums', { languageCode: 'marathi', semiEnglish: true }).expect(409);
-    await as('admin').post('/mediums', { languageCode: 'klingon' }).expect(400);
+    await as('principal')
+      .post('/mediums', { languageCode: 'marathi', semiEnglish: true })
+      .expect(409);
+    await as('principal').post('/mediums', { languageCode: 'klingon' }).expect(400);
     await as('teacher').post('/mediums', { languageCode: 'hindi' }).expect(403);
   });
 
   it('with two mediums, sections keep theirs; PATCH moves one', async () => {
-    marathi = (await as('admin').post('/mediums', { languageCode: 'marathi' }).expect(201)).body.id;
-    punjabi = (await as('admin').post('/mediums', { languageCode: 'punjabi' }).expect(201)).body.id;
-    const c = await as('admin')
+    marathi = (await as('principal').post('/mediums', { languageCode: 'marathi' }).expect(201)).body
+      .id;
+    punjabi = (await as('principal').post('/mediums', { languageCode: 'punjabi' }).expect(201)).body
+      .id;
+    const c = await as('principal')
       .post('/sections', { academicYearId: YEAR, classId: CLASS_8, name: 'D' })
       .expect(201);
     expect(c.body.schoolMediumId).toBeNull();
-    const moved = await as('admin')
+    const moved = await as('principal')
       .patch(`/sections/${S8B}`, { schoolMediumId: marathi })
       .expect(200);
     expect(moved.body.schoolMediumId).toBe(marathi);
@@ -259,16 +267,16 @@ describe('mediums', () => {
 
   it("refuses another school's medium on a section", async () => {
     const b = await as('adminB', SCHOOL_B).post('/mediums', { languageCode: 'hindi' }).expect(201);
-    const res = await as('admin').patch(`/sections/${S8B}`, { schoolMediumId: b.body.id });
+    const res = await as('principal').patch(`/sections/${S8B}`, { schoolMediumId: b.body.id });
     expect(res.status).toBe(400);
-    await as('admin').delete(`/mediums/${b.body.id}`).expect(404);
+    await as('principal').delete(`/mediums/${b.body.id}`).expect(404);
   });
 
   it('409 medium_in_use while a section uses it; removes an unused one, audited', async () => {
-    const res = await as('admin').delete(`/mediums/${marathi}`);
+    const res = await as('principal').delete(`/mediums/${marathi}`);
     expect([res.status, res.body.error.code]).toEqual([409, 'medium_in_use']);
-    const extra = await as('admin').post('/mediums', { languageCode: 'urdu' }).expect(201);
-    await as('admin').delete(`/mediums/${extra.body.id}`).expect(204);
+    const extra = await as('principal').post('/mediums', { languageCode: 'urdu' }).expect(201);
+    await as('principal').delete(`/mediums/${extra.body.id}`).expect(204);
     expect(await auditCount('academics.medium_removed')).toBe(1);
   });
 });
@@ -431,7 +439,7 @@ describe('syllabus', () => {
       sourceUrl: 'https://books.ebalbharati.in/pdfs/TS2003.pdf',
       chapterCount: 0,
     });
-    const publish = await as('admin').post(`/syllabi/${res.body.id}/publish`);
+    const publish = await as('principal').post(`/syllabi/${res.body.id}/publish`);
     expect([publish.status, publish.body.error.code]).toEqual([400, 'syllabus_empty']);
   });
 
@@ -527,7 +535,7 @@ describe('syllabus', () => {
 describe('students see published syllabi only', () => {
   it('nothing published yet: none_published', async () => {
     // The student is in 8-A (semi-English Marathi); give 8-A the Marathi syllabus medium.
-    await as('admin').patch(`/sections/${S8A}`, { schoolMediumId: marathi }).expect(200);
+    await as('principal').patch(`/sections/${S8A}`, { schoolMediumId: marathi }).expect(200);
     expect((await as('student').get('/my-syllabi').expect(200)).body).toEqual({
       reason: 'none_published',
       items: [],
@@ -535,7 +543,7 @@ describe('students see published syllabi only', () => {
   });
 
   it('published: the student reads chapters; draft ones stay hidden', async () => {
-    await as('admin').post(`/syllabi/${syllabusId}/publish`).expect(200);
+    await as('principal').post(`/syllabi/${syllabusId}/publish`).expect(200);
     expect(await auditCount('syllabus.published')).toBe(1);
     const res = await as('student').get('/my-syllabi').expect(200);
     expect(res.body.reason).toBeNull();
@@ -546,9 +554,9 @@ describe('students see published syllabi only', () => {
   });
 
   it('unpublished again: hidden', async () => {
-    await as('admin').post(`/syllabi/${syllabusId}/unpublish`).expect(200);
+    await as('principal').post(`/syllabi/${syllabusId}/unpublish`).expect(200);
     expect((await as('student').get('/my-syllabi').expect(200)).body.reason).toBe('none_published');
-    await as('admin').post(`/syllabi/${syllabusId}/publish`).expect(200);
+    await as('principal').post(`/syllabi/${syllabusId}/publish`).expect(200);
   });
 
   it('other callers: reasons, never another student', async () => {
@@ -582,11 +590,15 @@ describe('isolation between schools', () => {
 
 describe('medium removal and delete', () => {
   it('409 while a syllabus uses the medium; delete the syllabus, audited', async () => {
-    await as('admin').patch(`/sections/${S8A}`, { schoolMediumId: semiMarathi }).expect(200);
-    await as('admin').patch(`/sections/${S8B}`, { schoolMediumId: semiMarathi }).expect(200);
-    const res = await as('admin').delete(`/mediums/${marathi}`);
+    await as('principal').patch(`/sections/${S8A}`, { schoolMediumId: semiMarathi }).expect(200);
+    await as('principal').patch(`/sections/${S8B}`, { schoolMediumId: semiMarathi }).expect(200);
+    const res = await as('principal').delete(`/mediums/${marathi}`);
     expect([res.status, res.body.error.code]).toEqual([409, 'medium_in_use']);
     const list = await as('admin').get(`/syllabi?schoolMediumId=${marathi}`).expect(200);
+    // A published syllabus is unpublished first; drafts are deleted directly (also by the Admin).
+    const gone = await as('admin').delete(`/syllabi/${syllabusId}`);
+    expect([gone.status, gone.body.error.code]).toEqual([409, 'syllabus_published']);
+    await as('principal').post(`/syllabi/${syllabusId}/unpublish`).expect(200);
     for (const s of list.body.items as { id: string }[]) {
       await as('admin').delete(`/syllabi/${s.id}`).expect(204);
     }
@@ -596,6 +608,6 @@ describe('medium removal and delete', () => {
       [syllabusId],
     );
     expect(rows[0]!.n).toBe(0);
-    await as('admin').delete(`/mediums/${marathi}`).expect(204);
+    await as('principal').delete(`/mediums/${marathi}`).expect(204);
   });
 });

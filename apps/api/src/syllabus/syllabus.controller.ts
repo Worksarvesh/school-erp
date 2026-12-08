@@ -41,7 +41,7 @@ export class SyllabiController {
   }
 
   @Post()
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   create(@CurrentTenant() tenant: TenantContext, @Body() body: CreateSyllabusDto) {
     return this.syllabi.create(tenant, body);
   }
@@ -54,7 +54,7 @@ export class SyllabiController {
 
   @Delete(':syllabusId')
   @HttpCode(204)
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   remove(@CurrentTenant() tenant: TenantContext, @Param('syllabusId', id) syllabusId: string) {
     return this.syllabi.remove(tenant, syllabusId);
   }
@@ -62,7 +62,7 @@ export class SyllabiController {
   /** Copies a catalogue book's clean chapters. 409 syllabus_has_chapters unless replace is true. */
   @Post(':syllabusId/import')
   @HttpCode(200)
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   importBook(
     @CurrentTenant() tenant: TenantContext,
     @Param('syllabusId', id) syllabusId: string,
@@ -86,7 +86,7 @@ export class SyllabiController {
   }
 
   @Post(':syllabusId/chapters')
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   addChapter(
     @CurrentTenant() tenant: TenantContext,
     @Param('syllabusId', id) syllabusId: string,
@@ -97,7 +97,7 @@ export class SyllabiController {
 
   /** The full ordered list of chapter ids. */
   @Put(':syllabusId/chapters/order')
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   reorder(
     @CurrentTenant() tenant: TenantContext,
     @Param('syllabusId', id) syllabusId: string,
@@ -107,7 +107,7 @@ export class SyllabiController {
   }
 
   @Patch(':syllabusId/chapters/:chapterId')
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   updateChapter(
     @CurrentTenant() tenant: TenantContext,
     @Param('syllabusId', id) syllabusId: string,
@@ -119,7 +119,7 @@ export class SyllabiController {
 
   @Delete(':syllabusId/chapters/:chapterId')
   @HttpCode(204)
-  @RequirePermission('academics.manage')
+  @RequirePermission('syllabus.edit')
   deleteChapter(
     @CurrentTenant() tenant: TenantContext,
     @Param('syllabusId', id) syllabusId: string,

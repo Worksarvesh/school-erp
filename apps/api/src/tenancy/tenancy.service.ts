@@ -5,13 +5,73 @@ import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Role } from '../generated/prisma/enums.js';
+import { AuditService } from '../audit/audit.service.js';
+import { dbCall } from '../common/db-errors.js';
 import type { PermissionKey } from './permissions.js';
+import {
+  normalizeProfile,
+  PROFILE_SELECT,
+  type SaveSchoolProfileDto,
+} from './school-profile.dto.js';
+import type { TenantContext } from './tenant-request.js';
 
 export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 
 @Injectable()
 export class TenancyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Board and minority status. With `outer`, inside that transaction (an approved setup change). */
+  async saveProfile(
+    tenant: TenantContext,
+    dto: SaveSchoolProfileDto,
+    outer?: Prisma.TransactionClient,
+  ) {
+    const data = normalizeProfile(dto);
+    const write = async (tx: Prisma.TransactionClient) => {
+      const saved = await tx.school.update({
+        where: { id: tenant.schoolId },
+        data: { ...data, updatedBy: tenant.userId },
+        select: PROFILE_SELECT,
+      });
+      // Board and minority status describe the school, not a person: safe in audit metadata.
+      await this.audit.recordIn(tx, {
+        action: 'school.profile_updated',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'school',
+        targetId: tenant.schoolId,
+        newValue: {
+          board: saved.board,
+          boardState: saved.boardState,
+          minorityStatus: saved.minorityStatus,
+        },
+      });
+      return saved;
+    };
+    return outer
+      ? write(outer)
+      : dbCall(() => withSchoolContext(this.prisma, tenant.schoolId, write));
+  }
+
+  /**
+   * The Admin workspaces under `schoolId` where the user has an active membership (none when
+   * `schoolId` is itself a workspace: they never nest). Read in the user's own context.
+   */
+  async myWorkspacesUnder(userId: string, schoolId: string) {
+    const rows = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findMany({
+        where: { userId, status: 'active', school: { parentSchoolId: schoolId } },
+        distinct: ['schoolId'],
+        orderBy: { schoolId: 'asc' },
+        select: { school: { select: { id: true, name: true } } },
+      }),
+    );
+    return rows.map((r) => r.school);
+  }
 
   /**
    * Does the user have an active membership in the school whose role grants `permission`, or an

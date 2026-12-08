@@ -5,11 +5,19 @@ import type { ApprovalType } from '../generated/prisma/enums.js';
 import { TeacherAssignmentChangeDto } from '../staff/assignments.dto.js';
 import { CreateStaffDto } from '../staff/staff.dto.js';
 import { CreateStudentDto } from '../students/students.dto.js';
+import {
+  AcademicYearChange,
+  SETUP_CHANGE_NAMES,
+  SETUP_CHANGES,
+  type SetupChange,
+  type SetupChangeName,
+} from './setup-changes.js';
 
 /** Largest payload accepted, as JSON text. */
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 
-/** The six class and section changes of Academic setup (prototype CHG_OP). */
+/** The six class and section changes of the prototype (CHG_OP): requests sent with only these
+ * names (no `change`) predate applying setup changes and still only record the decision. */
 export const SETUP_OPS = ['addClass', 'addSec', 'editClass', 'delClass', 'editSec', 'delSec'];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,6 +47,8 @@ export type ValidPayload =
   | { kind: 'staff'; dto: CreateStaffDto }
   | { kind: 'student'; dto: CreateStudentDto }
   | { kind: 'assignment'; dto: TeacherAssignmentChangeDto }
+  | { kind: 'setup'; dto: SetupChange }
+  | { kind: 'year'; dto: AcademicYearChange }
   | { kind: 'record'; data: Record<string, unknown> };
 
 /** Checks a request's payload for its type; throws 400 with the problems found. */
@@ -72,6 +82,19 @@ export function validatePayload(
       ]);
     }
     return { kind: 'assignment', dto };
+  }
+  // Setup changes and academic years with their data are applied on approval; older requests
+  // without it only record the decision.
+  if (type === 'setup_change' && 'change' in payload) {
+    const name = payload.change as SetupChangeName;
+    if (!SETUP_CHANGE_NAMES.includes(name)) {
+      throw invalid([`payload.change must be one of: ${SETUP_CHANGE_NAMES.join(', ')}`]);
+    }
+    const cls = SETUP_CHANGES[name] as new () => object;
+    return { kind: 'setup', dto: check(cls, payload) as unknown as SetupChange };
+  }
+  if (type === 'academic_year' && 'startsOn' in payload) {
+    return { kind: 'year', dto: check(AcademicYearChange, payload) };
   }
   const problems = Object.entries(REQUIRED[type] ?? {})
     .filter(([key, ok]) => !ok(payload[key]))

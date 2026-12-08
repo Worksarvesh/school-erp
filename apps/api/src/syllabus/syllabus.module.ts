@@ -14,5 +14,6 @@ import { SyllabusService } from './syllabus.service.js';
   imports: [AcademicsModule, StudentsModule, CurriculumModule],
   controllers: [SyllabiController, SyllabusSuggestionsController, MySyllabiController],
   providers: [SyllabusService],
+  exports: [SyllabusService],
 })
 export class SyllabusModule {}

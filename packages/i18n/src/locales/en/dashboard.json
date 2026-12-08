@@ -1,6 +1,5 @@
 {
   "classLabel": "Class {{className}}-{{section}}",
-  "chooseChild": "Choose child",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "Good Morning",
@@ -12,7 +11,8 @@
   "notificationsUnread_other": "Notifications, {{count}} unread",
   "hero": {
     "title": "Ready to Learn? ⭐",
-    "subtitle": "Assignments, and upcoming events with your personalized dashboard."
+    "subtitle": "Assignments, and upcoming events with your personalized dashboard.",
+    "subtitleNoAssignments": "Homework, results and upcoming events with your personalized dashboard."
   },
   "quick": {
     "timetable": "Time Table",
@@ -28,5 +28,9 @@
     "notices": "School Notices",
     "career": "Career Guidance",
     "events": "Events"
+  },
+  "error": {
+    "title": "Could not load your details",
+    "body": "Check your internet and try again."
   }
 }

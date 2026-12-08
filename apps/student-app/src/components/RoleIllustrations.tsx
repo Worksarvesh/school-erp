@@ -1,33 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaled } from '@school-erp/ui';
 
-/**
- * Vector stand-in for the Parents artwork (the Student card is an empty lavender box in the design). To use the real images, replace the
- * `illustration` props in RoleSelectScreen with <Image source={require('...')} />.
- */
-export function ParentsIllustration() {
-  return (
-    <Svg width={scaled(76)} height={scaled(76)} viewBox="0 0 76 76">
-      <Rect width={scaled(76)} height={scaled(76)} fill="#E8F0FF" />
-      {/* father */}
-      <Path d="M6 76c0-13 6-20 15-20s15 7 15 20z" fill="#3B6FE0" />
-      <Circle cx={21} cy={38} r={9} fill="#E9B890" />
-      <Path d="M12 36c0-7 5-11 10-11s9 4 9 9c-4-1-8-3-10-6-2 4-5 7-9 8z" fill="#2B2B2B" />
-      {/* mother */}
-      <Path d="M40 76c0-13 6-20 15-20s15 7 15 20z" fill="#F08AA8" />
-      <Circle cx={55} cy={38} r={9} fill="#F2C3A0" />
-      <Path
-        d="M45 38c0-8 4-13 10-13s10 5 10 13c0 4-1 8-2 10 0-6-3-10-8-10s-8 4-8 10c-1-2-2-6-2-10z"
-        fill="#4A2E1F"
-      />
-      {/* child */}
-      <Path d="M28 76c0-8 4-12 10-12s10 4 10 12z" fill="#FFC857" />
-      <Circle cx={38} cy={56} r={6} fill="#F5C9A6" />
-      <Path d="M32 55c0-5 3-7 6-7s6 2 6 6c-3 0-5-1-6-3-1 2-3 4-6 4z" fill="#3B2A20" />
-    </Svg>
-  );
-}
-
 /** Vector stand-in for the school help-desk artwork (replace with the real image when available). */
 export function HelpDeskIllustration() {
   return (

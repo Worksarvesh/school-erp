@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
@@ -10,16 +10,14 @@ import { AUTH } from '../components/AuthKit';
 
 /**
  * Contact School Admin. No self-service password reset by design: resets are done by the school.
- * Opened from "Forgot Password?", and also shown to parents whose mobile number has no account
- * (reason=no-account). Always white, whatever the device theme (approved design).
+ * Opened from "Forgot Password?". Always white, whatever the device theme (approved design).
  */
 export function ContactAdminScreen() {
   const { t } = useTranslation('auth');
   const router = useRouter();
-  const { reason } = useLocalSearchParams<{ reason?: string }>();
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(auth)/login'));
 
-  const body = reason === 'no-account' ? t('contact.noAccountBody') : t('contact.resetBody');
+  const body = t('contact.resetBody');
 
   return (
     <SafeAreaView style={styles.root}>

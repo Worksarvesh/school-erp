@@ -35,7 +35,10 @@
     "rollNumber": "रोल नंबर",
     "emergencyName": "आपातकालीन संपर्क का नाम",
     "emergencyMobile": "आपातकालीन संपर्क मोबाइल",
-    "bloodGroup": "रक्त समूह"
+    "bloodGroup": "रक्त समूह",
+    "guardianName": "माता-पिता / अभिभावक का नाम",
+    "guardianPhone": "माता-पिता / अभिभावक का मोबाइल",
+    "relation": "रिश्ता"
   },
   "sections": {
     "personal": {
@@ -102,6 +105,15 @@
     "height": "ऊँचाई",
     "heightPlaceholder": "वैकल्पिक (जैसे 145 सेमी)",
     "save": "सहेजें और आगे बढ़ें"
+  },
+  "relation": {
+    "father": "पिता",
+    "mother": "माता",
+    "guardian": "अभिभावक"
+  },
+  "error": {
+    "title": "आपकी प्रोफ़ाइल लोड नहीं हो सकी",
+    "body": "इंटरनेट जाँचें और फिर कोशिश करें।"
   },
   "studentMobilePlaceholder": "माता-पिता वाला नंबर भी हो सकता है"
 }

@@ -18,10 +18,27 @@ const flat = (o, prefix = '', out = new Map()) => {
 };
 const staffText = (lang) =>
   flat(JSON.parse(readFileSync(join(locales, lang, 'staff.json'), 'utf8')));
+const languages = (lang) => JSON.parse(readFileSync(join(locales, lang, 'languages.json'), 'utf8'));
+
+/**
+ * Medium (language) names, [English, translation], "Semi-English" first. src/i18n.js applies them
+ * only inside [data-i18n-medium], so a subject the school named "Hindi" stays as named.
+ */
+function mediumNames(lang) {
+  const en = languages('en');
+  const tr = languages(lang);
+  return [
+    [en.semiEnglish, tr.semiEnglish],
+    ...Object.entries(en.names).map(([code, name]) => {
+      if (!tr.names[code]) throw new Error(`languages.json: ${lang} has no "${code}"`);
+      return [name, tr.names[code]];
+    }),
+  ];
+}
 
 export function i18nData() {
   const en = staffText('en');
-  return Object.fromEntries(
+  const pairs = Object.fromEntries(
     ['hi', 'mr'].map((lang) => {
       const tr = staffText(lang);
       return [
@@ -33,4 +50,5 @@ export function i18nData() {
       ];
     }),
   );
+  return { ...pairs, mediums: { hi: mediumNames('hi'), mr: mediumNames('mr') } };
 }

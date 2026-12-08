@@ -26,7 +26,7 @@ function pgCode(error: unknown): string | undefined {
 /**
  * Turns the database's own checks into client errors with a safe message:
  * unique violation -> 409, foreign key (unknown or other-school reference) -> 400,
- * check violation -> 400. Anything else is rethrown (generic 500, logged with the request id).
+ * check violation -> 400, insufficient privilege -> 403. Anything else is rethrown (generic 500, logged with the request id).
  */
 export function mapDbError(error: unknown, messages: { conflict?: string } = {}): never {
   const prisma = prismaCode(error);
@@ -47,6 +47,14 @@ export function mapDbError(error: unknown, messages: { conflict?: string } = {})
   }
   if (prisma === 'P2004' || pg === '23514') {
     throw new ApiException(HttpStatus.BAD_REQUEST, 'invalid_value', 'A value is not allowed');
+  }
+  if (pg === '42501') {
+    // A database permission check (school_actor_has_permission) refused the caller.
+    throw new ApiException(
+      HttpStatus.FORBIDDEN,
+      'forbidden',
+      'You do not have permission for this',
+    );
   }
   if (prisma === 'P2025') {
     throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'Not found');

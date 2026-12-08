@@ -235,8 +235,8 @@ export class ApprovalsService {
 
   /**
    * One-time sign-in details for the account an approved staff or student request created. Only
-   * the requester asks for them (a new temporary password each time, audited as a reset): the
-   * approval itself never shows a password to the approver and none is stored.
+   * the requester asks for them, once (a new temporary password, audited as a reset); a second
+   * call is 409. The approval itself never shows a password to the approver and none is stored.
    */
   async credentials(tenant: TenantContext, id: string) {
     const row = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
@@ -255,18 +255,49 @@ export class ApprovalsService {
         'Sign-in details are available once the request is approved',
       );
     }
-    const reason = 'Account approved';
-    if (row.type === 'student_admission') {
-      return this.students.resetPassword(tenant, row.appliedRef, reason);
+    const issue =
+      row.type === 'student_admission'
+        ? this.students.resetPassword.bind(this.students)
+        : row.type === 'teacher_addition' || row.type === 'non_teaching_staff_addition'
+          ? this.staff.resetPassword.bind(this.staff)
+          : null;
+    if (!issue) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'no_account',
+        'This request does not add an account',
+      );
     }
-    if (row.type === 'teacher_addition' || row.type === 'non_teaching_staff_addition') {
-      return this.staff.resetPassword(tenant, row.appliedRef, reason);
+    // The database refuses the reset without this permission; say so as 403, not a 500.
+    if (
+      (await this.tenancy.checkAccess(tenant.schoolId, tenant.userId, 'credentials.reset')) !==
+      'allowed'
+    ) {
+      throw forbidden('Ask the Principal or an Admin to reset this account’s password');
     }
-    throw new ApiException(
-      HttpStatus.CONFLICT,
-      'no_account',
-      'This request does not add an account',
+    // Once only: later, the account's password is reset through the normal audited path.
+    const claimed = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+      tx.approvalRequest.updateMany({
+        where: { id, credentialsIssuedAt: null },
+        data: { credentialsIssuedAt: new Date() },
+      }),
     );
+    if (claimed.count !== 1) {
+      throw new ApiException(
+        HttpStatus.CONFLICT,
+        'already_issued',
+        'Sign-in details for this account were already given out. Reset the password instead.',
+      );
+    }
+    try {
+      return await issue(tenant, row.appliedRef, 'Account approved');
+    } catch (error) {
+      // Nothing was issued: let the requester try again.
+      await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+        tx.approvalRequest.update({ where: { id }, data: { credentialsIssuedAt: null } }),
+      );
+      throw error;
+    }
   }
 
   // Decisions ---------------------------------------------------------------------------------------

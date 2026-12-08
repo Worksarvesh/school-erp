@@ -2,8 +2,12 @@
   "name": "@school-erp/config",
   "version": "0.0.0",
   "private": true,
-  "description": "Shared TypeScript configuration for all workspaces",
+  "description": "Shared TypeScript configuration and the release build URL check for all workspaces",
   "files": [
-    "tsconfig.base.json"
-  ]
+    "tsconfig.base.json",
+    "release-env.cjs"
+  ],
+  "scripts": {
+    "test": "node --test release-env.test.cjs"
+  }
 }

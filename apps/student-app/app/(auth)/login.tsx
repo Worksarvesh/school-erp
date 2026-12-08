@@ -1,6 +1,6 @@
 import React from 'react';
-import { RoleAwareLoginScreen } from '../../src/features/auth/screens/RoleAwareLoginScreen';
+import { StudentLoginScreen } from '../../src/features/auth/screens/StudentLoginScreen';
 
 export default function LoginRoute() {
-  return <RoleAwareLoginScreen />;
+  return <StudentLoginScreen />;
 }

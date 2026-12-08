@@ -54,14 +54,6 @@
   "date": {
     "long": "{{weekday}}, {{month}} {{day}}"
   },
-  "subjects": {
-    "mathematics": "Mathematics",
-    "science": "Science",
-    "english": "English",
-    "socialScience": "Social Science",
-    "computer": "Computer",
-    "generalKnowledge": "General Knowledge"
-  },
   "search": {
     "open": "Search",
     "close": "Close search"

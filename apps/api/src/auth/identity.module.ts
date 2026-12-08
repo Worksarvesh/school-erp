@@ -20,7 +20,10 @@ export function jwtOptions(config: Pick<AppConfig, 'jwtAccessSecret'>): JwtModul
   };
 }
 
-/** Token verification and "who is calling". Used by every guard; has no database access. */
+/**
+ * Token verification and "who is calling". Used by every guard; one database lookup per request
+ * (the session is still live; see JwtIdentityResolver).
+ */
 @Module({
   imports: [JwtModule.registerAsync({ inject: [APP_CONFIG], useFactory: jwtOptions })],
   providers: [

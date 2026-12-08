@@ -54,12 +54,14 @@ export class CredentialsService {
 
   /**
    * Replaces a temporary password with one the user chose. Only while must_change_password is
-   * set: any other password change needs step-up verification (not built yet).
+   * set: any other password change needs step-up verification (not built yet). Every other session
+   * of the user ends in the same transaction; `keepSessionId` (the caller's own) stays signed in.
    */
   async changeTemporaryPassword(
     userId: string,
     currentPassword: string,
     newPassword: string,
+    keepSessionId: string,
   ): Promise<TemporaryPasswordChange> {
     const credential = await withUserContext(this.prisma, userId, (tx) =>
       tx.credential.findUnique({
@@ -74,13 +76,17 @@ export class CredentialsService {
       return 'wrong_password';
     }
     const passwordHash = await this.passwords.hash(newPassword);
-    await withUserContext(this.prisma, userId, (tx) =>
-      tx.credential.update({
+    await withUserContext(this.prisma, userId, async (tx) => {
+      await tx.credential.update({
         where: { userId },
         data: { passwordHash, mustChangePassword: false, passwordChangedAt: new Date() },
         select: { userId: true },
-      }),
-    );
+      });
+      await tx.session.updateMany({
+        where: { userId, revokedAt: null, id: { not: keepSessionId } },
+        data: { revokedAt: new Date(), revokedReason: 'password_changed' },
+      });
+    });
     return 'changed';
   }
 }

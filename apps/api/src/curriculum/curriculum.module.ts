@@ -8,5 +8,6 @@ import { CurriculumService } from './curriculum.service.js';
   imports: [IdentityModule],
   controllers: [CurriculumController],
   providers: [CurriculumService],
+  exports: [CurriculumService],
 })
 export class CurriculumModule {}

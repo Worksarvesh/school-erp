@@ -638,4 +638,44 @@ function ttTheme(){var r=getComputedStyle(document.documentElement),g=function(k
 var TT_APP_CSS='${TT_APP_CSS}';
 function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:6px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}'+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script></body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
   },
+  // ---------- school profile, mediums and syllabus (docs/api/school-syllabus.md): the design's
+  // actions are handled by BR.act1; these hand its textbook list, chapter loading and drag order to the API.
+  {
+    name: 'syllabus: suggested textbooks come from the API',
+    find: 'function sylBooks(c,sb,m){var md=medById(m);',
+    replace: 'function sylBooks(c,sb,m){if(BR.live)return BR.sylBooks(c,sb,m);var md=medById(m);',
+  },
+  {
+    name: 'syllabus: a textbook by id from the API',
+    find: 'function bookById(id){return CATB',
+    replace: 'function bookById(id){if(BR.live)return BR.book(id);return CATB',
+  },
+  {
+    name: 'syllabus screen: load its chapters when it opens',
+    find: 'var ms=clsMeds(c);if(ms.indexOf(S.seg.sym)<0)S.seg.sym=ms[0];var m=S.seg.sym,',
+    replace:
+      'var ms=clsMeds(c);if(ms.indexOf(S.seg.sym)<0)S.seg.sym=ms[0];if(BR.live)BR.sylOpen(c,stv,sb,S.seg.sym);var m=S.seg.sym,',
+  },
+  {
+    name: 'syllabus: chapter order after a drag is saved through the API',
+    find: "cur.y.ch=ord.map(function(i){return cur.y.ch[i]});render(true);toast('Chapter order saved')}",
+    replace:
+      "if(BR.live)return BR.sylOrder(cur.y,ord);cur.y.ch=ord.map(function(i){return cur.y.ch[i]});render(true);toast('Chapter order saved')}",
+  },
+  {
+    name: 'principal academic setup: the school profile line from the API',
+    find: "d:'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'",
+    replace:
+      "d:BR.live?BR.profLine():'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'",
+  },
+  // Security hardening M5 (2026-12-08): bridge.js escapes "&" and "'" in API text as &#38; and &#39;.
+  // esc() leaves exactly those two entities as they are, so "D'Souza" or "Arts & Crafts" never shows
+  // as an entity; every other "&" (and < > ") is escaped as before. The embedded pages esc() puts
+  // into srcdoc contain neither entity, so they reach their frames byte for byte as before.
+  {
+    name: "esc(): API text's &#38; and &#39; stay as they are",
+    find: 'function esc(s){return String(s).replace(/[&<>"]/g,',
+    replace: 'function esc(s){return String(s).replace(/&(?!#3[89];)|[<>"]/g,',
+    count: 2,
+  },
 ];

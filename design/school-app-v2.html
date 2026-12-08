@@ -282,6 +282,12 @@ select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 .srw:last-child{border-bottom:0}
 .srw .row{flex:1;min-width:0;border-bottom:0!important}
 .srw .del{margin-right:12px;flex:none}
+/* syllabus chapters: drag handle, two row buttons */
+.sylch .dh{flex:none;align-self:stretch;display:grid;place-items:center;padding:0 2px 0 12px;color:var(--mut);cursor:grab;touch-action:none}
+.sylch .srw.drag{background:var(--hov)}
+.sylch .del{margin-right:4px}
+.sylch .del:last-child{margin-right:12px}
+a.bt{text-decoration:none}
 /* Academic year calendar: custom picker, past dates blocked; Ends on picks month + year */
 .cw{position:relative}
 .calt{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer}
@@ -749,6 +755,7 @@ function __unpatchEL(){delete document.addEventListener;delete window.addEventLi
 __patchEL(false);
 /* ============ icons ============ */
 var P={
+ grip:'<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
  home:'<path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
  grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
@@ -1871,7 +1878,7 @@ function chgApply(x){var d=x.d;
   if(d.cap)Object.keys(d.cap).forEach(function(z){SECCAP[nc+'|'+z]=d.cap[z]});
   fsMark('cls')}
  else if(x.op==='addSec'){if(CLS12.indexOf(d.c)<0)return 'the class no longer exists';if(SEC(d.c).some(function(z){return z.toLowerCase()===d.v.toLowerCase()}))return 'section '+d.v+' already exists';
-  var cur=SEC(d.c).slice(),st=secStream(d.v),at2=-1;cur.forEach(function(z,j){if(st&&secStream(z)===st)at2=j});if(at2>-1)cur.splice(at2+1,0,d.v);else cur.push(d.v);SECX[d.c]=cur}
+  var cur=SEC(d.c).slice(),st=secStream(d.v),at2=-1;cur.forEach(function(z,j){if(st&&secStream(z)===st)at2=j});if(at2>-1)cur.splice(at2+1,0,d.v);else cur.push(d.v);SECX[d.c]=cur;if(d.m&&medById(d.m))SECMED[d.c+'|'+d.v]=d.m}
  else if(x.op==='editClass'){if(CLS12.indexOf(d.c)<0)return 'the class no longer exists';if(CLS12.some(function(c){return c!==d.c&&CLN(c).toLowerCase()===d.nm.toLowerCase()}))return d.nm+' already exists';
   if(d.sl){var gone=SEC(d.c).filter(function(z){return d.sl.indexOf(z)<0&&STU.some(function(y){return y.c===d.c&&y.s===z})});if(gone.length)return 'section '+gone[0]+' now has students';
    SEC(d.c).forEach(function(z){if(d.sl.indexOf(z)<0)delete SETUP.stim[d.c+'|'+z]});SECX[d.c]=d.sl.slice()}
@@ -1931,7 +1938,7 @@ var ADM_FRESH=false,SET_K='vps-acad-'+SCHOOL.code,SETUP0=null;
 function fsSave(){if(ADM_FRESH)return setupPersist();try{localStorage.setItem(FS_K,JSON.stringify(FS))}catch(_){}}
 function fsMark(k){if(FS.pending&&!FS[k]){FS[k]=true;fsSave()}}
 function fsAfterLogin(role){if(role==='admin'&&FS.pending){S.tab='home';S.stack=['setup']}}
-function setupPersist(){if(!ADM_FRESH)return;try{localStorage.setItem(SET_K,JSON.stringify({school:SCHOOL.code,year:SCHOOL.year,cls:CLS12,cname:CNAME,cpos:CPOS,secx:SECX,csubj:CSUBJ,csubjs:CSUBJS,subjNew:SUBJ_NEW,custom:SUBJ_CUSTOM,xstr:XSTR,seccap:SECCAP,setup:SETUP,fs:FS,tt:TT,ttm:TTM,ttcfg:TTCFG,tabs:TABS,chg:chgMine(),stu:STU.map(recAp),tch:TCH.map(recAp)}))}catch(_){}}
+function setupPersist(){if(!ADM_FRESH)return;try{localStorage.setItem(SET_K,JSON.stringify({school:SCHOOL.code,year:SCHOOL.year,cls:CLS12,cname:CNAME,cpos:CPOS,secx:SECX,csubj:CSUBJ,csubjs:CSUBJS,subjNew:SUBJ_NEW,custom:SUBJ_CUSTOM,xstr:XSTR,seccap:SECCAP,setup:SETUP,fs:FS,tt:TT,ttm:TTM,ttcfg:TTCFG,tabs:TABS,prof:PROF,meds:MEDS,secmed:SECMED,sylb:SYLB,chg:chgMine(),stu:STU.map(recAp),tch:TCH.map(recAp)}))}catch(_){}}
 /* a pending student or teacher is saved with its approval request, so the request is still there after a reload */
 function recAp(x){var a=x.pend===1&&APPROVALS.find(function(r){return r.rec===x&&r.status==='pending'});return a?Object.assign({},x,{ap:{id:a.id,date:a.date,tag:a.tag,type:a.type,scope:a.scope,cls:a.cls,detail:a.detail}}):x}
 function recLoad(L,tag){var o=(L||[]).map(function(x){var y=Object.assign({},x);delete y.ap;return y});o.forEach(function(x,j){x.i=j;var ap=L[j].ap;if(x.pend===1&&ap)APPROVALS.unshift(Object.assign({tag:tag,by:'Kavita Joshi',role:'Admin',date:nowAt(),status:'pending',docs:'—',fresh:1},ap,{rec:x}))});return o}
@@ -1948,29 +1955,31 @@ function admMode(fresh){if(!CLS0){CLS0=CLS12.slice();STU0=STU.slice();TCH0=TCH.s
   SUBJ_CUSTOM.length=0;(d.custom||[]).forEach(function(x){SUBJ_CUSTOM.push(x);if(SUBJ.indexOf(x)<0)SUBJ.push(x)});
   objSet(SETUP,d.setup||JSON.parse(JSON.stringify(SETUP0)));timInit();FS=d.fs||{pending:true};SCHOOL.year=d.year||SCHOOL_YEAR0;
   objSet(TT,d.tt);objSet(TTM,d.ttm);if(d.ttcfg)TTCFG=d.ttcfg;if(d.tabs)objSet(TABS,d.tabs);Object.keys(TTM).forEach(function(k){if(TTM[k].st==='sent'&&!APPROVALS.some(function(x){return x.id===TTM[k].apr}))TTM[k]={st:'draft'}});
+  objSet(PROF,d.prof||{board:'',bstate:'',bother:'',min:'',mdet:''});MEDS=d.meds||[];objSet(SECMED,d.secmed);objSet(SYLB,d.sylb);delete S.prf;
   chgLoad(d.chg||[]);STU=recLoad(d.stu,'Admission');TCH=recLoad(d.tch,'Staff');setupPersist()}
- else{CLS0.forEach(function(c){CLS12.push(c)});objSet(SETUP,JSON.parse(JSON.stringify(SETUP0)));timInit();SCHOOL.year=SCHOOL_YEAR0;STU=STU0.slice();STU.forEach(function(x,j){x.i=j});TCH=TCH0.slice();TCH.forEach(function(x,j){x.i=j});FS={pending:false,year:true,days:true,cls:true,onb:true};try{localStorage.setItem(FS_K,JSON.stringify(FS))}catch(_){}}}
+ else{objSet(PROF,JSON.parse(JSON.stringify(PROF0)));MEDS=JSON.parse(JSON.stringify(MEDS0));objSet(SECMED);objSet(SYLB,JSON.parse(JSON.stringify(SYLB0)));delete S.prf;CLS0.forEach(function(c){CLS12.push(c)});objSet(SETUP,JSON.parse(JSON.stringify(SETUP0)));timInit();SCHOOL.year=SCHOOL_YEAR0;STU=STU0.slice();STU.forEach(function(x,j){x.i=j});TCH=TCH0.slice();TCH.forEach(function(x,j){x.i=j});FS={pending:false,year:true,days:true,cls:true,onb:true};try{localStorage.setItem(FS_K,JSON.stringify(FS))}catch(_){}}}
 /* Setup checks: a class (or each stream of Class 11/12) needs at least one subject */
 function subjGaps(){var g=[];CLS12.forEach(function(c){var sts=streamsOf(c);if(sts.length)sts.forEach(function(s){if(!subjFor(c,s).length)g.push([c,s])});else if(!subjFor(c).length)g.push([c,''])});return g}
 function setupIssues(){var L=[],cp=chgMine(),pn=cp.filter(function(x){return x.status==='pending'}).length,rj=cp.filter(function(x){return x.status==='rejected'}).length;
  if(!SETUP.start||!SETUP.end)L.push('Choose the academic year start and end dates.');else if(yrStat()[1]==='Completed')L.push('The academic year has already ended. Choose current dates.');
- if(!FS.days)L.push('Save working days and timings.');if(!SETUP.stf.length)L.push('Add at least one staff timing.');
+ if(!PROF.board)L.push('Save the school profile: board and minority status.');if(!MEDS.length)L.push('Add at least one medium in the school profile.');if(!FS.days)L.push('Save working days and timings.');if(!SETUP.stf.length)L.push('Add at least one staff timing.');
  if(!CLS12.length)L.push('Add at least one class and get it approved.');subjGaps().forEach(function(g){L.push(CLN(g[0])+(g[1]?' ('+stLabel(g[1])+')':'')+' has no subjects.')});
  if(pn)L.push(pn+' class or section request'+(pn>1?'s are':' is')+' waiting for Principal approval.');if(rj)L.push(rj+' rejected request'+(rj>1?'s need':' needs')+' to be edited and sent again, or withdrawn.');return L}
-function fsSteps(){return [['year','Academic year','Check the start and end, then save','setyear',!!FS.year&&!!SETUP.start],['days','Working days and timings','School days, student and staff timings','setdays',!!FS.days&&SETUP.stf.length>0],
+function fsSteps(){return [['prof','School profile','Board, mediums and minority status','setprof',!!FS.prof&&!!PROF.board&&MEDS.length>0],['year','Academic year','Check the start and end, then save','setyear',!!FS.year&&!!SETUP.start],['days','Working days and timings','School days, student and staff timings','setdays',!!FS.days&&SETUP.stf.length>0],
  ['cls','Classes and sections','Classes, sections and Class 11–12 streams','setclasses',CLS12.length>0],['subj','Subjects','Choose the subjects of each class','setsubjall',CLS12.length>0&&!subjGaps().length]]}
 function fsDone(k){if(!FS.pending)return false;var x=fsSteps().find(function(y){return y[0]===k});return !!(x&&x[4])}
-function fsCard(){if(!FS.pending)return '';var n=fsSteps().filter(function(x){return x[4]}).length;
- return '<div class="card pad" style="border-color:color-mix(in srgb,var(--ac) 45%,var(--line));margin-bottom:14px"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px"><h3 style="font-size:16px;font-weight:700">Welcome! Set up your school first</h3><b style="font-size:12.5px;white-space:nowrap;color:var(--ac)">'+n+' of 4 done</b></div>'
-  +'<div class="bar2" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="'+n+'"><i style="width:'+(n*25)+'%"></i></div>'
-  +'<p class="faint" style="margin-top:8px">Finish the four steps below, then review and complete. Your progress is saved, and you can change these later.</p></div>'}
+function fsCard(){if(!FS.pending)return '';var n=fsSteps().filter(function(x){return x[4]}).length,N=fsSteps().length;
+ return '<div class="card pad" style="border-color:color-mix(in srgb,var(--ac) 45%,var(--line));margin-bottom:14px"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px"><h3 style="font-size:16px;font-weight:700">Welcome! Set up your school first</h3><b style="font-size:12.5px;white-space:nowrap;color:var(--ac)">'+n+' of '+N+' done</b></div>'
+  +'<div class="bar2" role="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="'+N+'" aria-valuenow="'+n+'"><i style="width:'+Math.round(n*100/N)+'%"></i></div>'
+  +'<p class="faint" style="margin-top:8px">Finish the five steps below, then review and complete. Your progress is saved, and you can change these later.</p></div>'}
 V['setup']=function(){delete S.seg.sd;delete S.seg.sy;delete S.seg.cal;var none=!CLS12.length,ys=yrStat(),cp=chgMine(),pn=cp.filter(function(x){return x.status==='pending'}).length,rj=cp.filter(function(x){return x.status==='rejected'}).length,nt=SETUP.tim.length,ns=SETUP.stf.length;
  return {title:'Academic setup',sub:SETUP.start?'Year '+SCHOOL.year+' · '+ys[1]:'Academic year not set',dock:FS.pending?'<div class="btns"><button class="bt" data-go="setreview">'+ic('chk','s')+'Review & complete setup</button></div>':'',body:fsCard()+card([
+  row({ico:'home',done:fsDone('prof'),t:'School profile',d:PROF.board?boardLine()+' · '+(MEDS.length?mdH(MEDS.map(medName).join(', ')):'<span class="warn">No medium yet</span>'):'Board, mediums and minority status',go:'setprof'}),
   row({ico:'cal',done:fsDone('year'),t:'Academic year',d:SETUP.start?holD(SETUP.start)+' to '+holD(SETUP.end):'Choose the start and end dates',end:st(SETUP.newYear?'wait':ys[0],SETUP.newYear?'New year pending':ys[1]),go:'setyear'}),
   row({ico:'clock',done:fsDone('days'),t:'Working days and timings',d:daysLine(),go:'setdays'}),
   row({ico:'layers',done:fsDone('cls'),t:'Classes and sections',d:(none?'No approved classes yet':CLN(CLS12[0])+' to '+CLN(CLS12[CLS12.length-1]))+(pn?' · '+pn+' waiting for approval':'')+(rj?' · <span class="bad">'+rj+' rejected</span>':''),end:secCount()+'<small>sections</small>',go:'setclasses'}),
   row({ico:'book',done:fsDone('subj'),t:'Subjects',d:none?'Add classes first':subjGaps().length?subjGaps().length+' class'+(subjGaps().length>1?'es':'')+' without subjects':'Every class has subjects',go:'setsubjall'})])
- +(FS.pending?'':'<button class="bt ol w" data-go="setreview">'+ic('list','s')+'View setup summary</button>')}};
+ +noMedWarn()+(FS.pending?'':'<button class="bt ol w" data-go="setreview">'+ic('list','s')+'View setup summary</button>')}};
 /* Class tiles in Academic setup: press and drag with a finger or mouse to change the class order (CLS12).
    A short tap still selects the class; the click right after a drag is ignored. */
 var CDR=null,CDR_T=0;
@@ -2142,6 +2151,7 @@ V['setsec']=function(k){var p=k.split('-'),c=+p[0],s=p.slice(1).join('-'),st=sec
  return {title:CLN(c)+'-'+s,sub:(st?stLabel(st)+' stream · ':'')+n+' student'+(n===1?'':'s'),body:
  ms([[String(n),'Students'],[secRoom(c,s),'Room'],[String(L.length),'Subjects']])
  +(function(){var T=secTim(c,s);return card([row({ico:'clock',t:'Timing · '+esc(T.t.n),d:timLine(T.t)+' · '+(T.src==='section'?'set for this section':T.src==='class'?'same as '+CLN(c):'school default')+'. Students in this section follow it.',go:'settimcls'})])})()
+ +secMedRow(c,s)
  +sec('Subjects'+(st?' · '+stLabel(st):''))
  +(L.length?card([row({ico:'book',t:L.length+' subject'+(L.length===1?'':'s'),d:L.map(esc).join(', '),end:'<small>Manage</small>',go:'setsubj:'+sk})])
   :card([row({ico:'book',t:'0 subjects',d:'Tap to add subjects for '+CLN(c)+(st?' '+stLabel(st):''),end:'<small class="warn">Add</small>',go:'setsubj:'+sk})]))
@@ -2154,7 +2164,7 @@ V['setsubj']=function(k){var p=String(k).split('|'),c=+p[0],sts=streamsOf(c),st=
  return {title:'Subjects, '+CLN(c),sub:(st?stLabel(st)+' stream · ':'')+L.length+' subject'+(L.length===1?'':'s'),body:
  (sts.length?'<div class="tabs">'+sts.map(function(x){return '<button class="'+(x===st?'on':'')+'" data-act="sst:'+c+'|'+x+'">'+esc(stLabel(x))+' ('+subjFor(c,x).length+')</button>'}).join('')+'</div>':'')
  +'<button class="bt w" data-act="subAdd:'+key+'">'+ic('plus','s')+'Add subjects</button>'
- +(L.length?'<div class="card">'+L.map(function(sb){return '<div class="srw"><div class="row"><span class="ava sq">'+ic('book','s')+'</span><div class="rm"><h3>'+esc(sb)+'</h3></div></div><button class="del" data-act="subRm:'+esc(key+'~'+sb)+'" aria-label="Remove '+esc(sb)+'" title="Remove '+esc(sb)+'">'+ic('trash','s')+'</button></div>'}).join('')+'</div>'
+ +(L.length?'<div class="card">'+L.map(function(sb){return '<div class="srw"><button class="row" data-go="sylset:'+esc(c+'~'+st+'~'+sb)+'"><span class="ava sq">'+ic('book','s')+'</span><div class="rm"><h3>'+esc(sb)+'</h3><p>'+sylLine(c,st,sb)+'</p></div><span class="ch">'+ic('ch','s')+'</span></button><button class="del" data-act="subRm:'+esc(key+'~'+sb)+'" aria-label="Remove '+esc(sb)+'" title="Remove '+esc(sb)+'">'+ic('trash','s')+'</button></div>'}).join('')+'</div>'
   :'<div class="card empty" style="padding:22px 16px;text-align:center"><b style="display:block;font-size:15px;color:var(--ink);margin-bottom:4px">No subjects yet</b>Add the subjects taught in '+CLN(c)+(st?', '+esc(stLabel(st))+' stream':'')+'.</div>')
  +'<p class="note">'+(st?'These subjects apply to every '+esc(stLabel(st))+' section of '+CLN(c)+'.':'Subjects apply to every section of '+CLN(c)+'.')+'</p>'}};
 /* Subjects step of the checklist: every class (and stream) with its subject count */
@@ -2162,10 +2172,170 @@ V['setsubjall']=function(){var R2=[];CLS12.forEach(function(c){var sts=streamsOf
   R2.push(row({av:CNAME[c]?CNAME[c].slice(0,2):String(c),t:CLN(c)+(st?' · '+esc(stLabel(st)):''),d:L.length?L.map(esc).join(', '):'<span class="warn">No subjects yet</span>',end:L.length+'<small>subjects</small>',go:'setsubj:'+c+(st?'|'+st:'')}))})});
  return {title:'Subjects',sub:'Choose the subjects of each class',body:CLS12.length?card(R2)+'<p class="note">Only the subjects you add are used for a class. Class 11 and 12 subjects are set per stream.</p>'
   :'<div class="card empty">Add classes first, then choose their subjects.</div><button class="bt w" data-go="setclasses">'+ic('layers','s')+'Go to classes</button>'}};
+/* ============ School profile, mediums and the school's own syllabus (Academic setup) ============
+   PROF: board (state_board | cbse | icse | other), bstate (Maharashtra), bother (board name for Other), min (none | linguistic | religious), mdet.
+   MEDS: the school's mediums [{id,l:language code,se:semi-English}]. Semi-English: Mathematics and Science from English-medium books.
+   SECMED: section medium {'classId|section': medium id}. A school with one medium gives it to every section.
+   SYLB: syllabus per class subject and medium {'c|stream|subject|mediumId': {st:'draft'|'pub', src:book id or '', ch:[{t,no,sc}]}}.
+   CATB: sample of the textbook catalogue (Maharashtra State Board). Book chapters copy into the school's syllabus, then the copy is the school's own. */
+/* The 10 Maharashtra mediums first, then the rest A-Z, then Other */
+var MLANG=[['marathi','Marathi'],['english','English'],['hindi','Hindi'],['urdu','Urdu'],['gujarati','Gujarati'],['sindhi','Sindhi'],['kannada','Kannada'],['telugu','Telugu'],['tamil','Tamil'],['bengali','Bengali'],['assamese','Assamese'],['kashmiri','Kashmiri'],['konkani','Konkani'],['malayalam','Malayalam'],['manipuri','Manipuri'],['nepali','Nepali'],['odia','Odia'],['punjabi','Punjabi'],['sanskrit','Sanskrit'],['other','Other']];
+/* School subject -> catalogue subjects it also matches (the API's SUBJECT_ALIASES). Semi-English: only subjects that match Mathematics or Science use English-medium books. */
+var SUBJ_ALIAS={'social science':['History','History and Civics','History and Political Science','Geography'],'social studies':['History','History and Civics','History and Political Science','Geography'],
+ 'science':['General Science','Science and Technology'],'general science':['Science','Science and Technology'],'science and technology':['Science','General Science'],
+ 'evs':['Environmental Studies','The World Around Us'],'environmental studies':['The World Around Us'],'maths':['Mathematics'],'math':['Mathematics']},SEMI_SUBJ=['Mathematics','Science'],BOARDS=[['state_board','State board'],['cbse','CBSE'],['icse','ICSE'],['other','Other']],MINS=[['none','Not a minority school'],['linguistic','Linguistic minority'],['religious','Religious minority']];
+var PROF0={board:'state_board',bstate:'Maharashtra',bother:'',min:'none',mdet:''},MEDS0=[{id:'m1',l:'marathi',se:true},{id:'m2',l:'english',se:false}];
+var PROF=JSON.parse(JSON.stringify(PROF0)),MEDS=JSON.parse(JSON.stringify(MEDS0)),SECMED={},SYLB={};
+var CH_EM=['Rational and irrational numbers','Parallel lines and transversal','Indices and cube root','Altitudes and medians of a triangle','Expansion formulae','Factorisation of algebraic expressions','Variation','Quadrilateral: constructions and types','Discount and commission','Division of polynomials','Statistics','Equations in one variable','Congruence of triangles','Compound interest','Area','Surface area and volume','Circle: chord and arc'],
+ CH_MM=['परिमेय व अपरिमेय संख्या','समांतर रेषा व छेदिका','घातांक व घनमूळ','त्रिकोणाचे शिरोलंब व मध्यगा','विस्तार सूत्रे','बैजिक राशींचे अवयव','चलन','चौकोन : रचना व प्रकार','सूट व कमिशन','बहुपदींचा भागाकार','सांख्यिकी','एका चलातील समीकरणे','त्रिकोणांची एकरूपता','चक्रवाढ व्याज','क्षेत्रफळ','पृष्ठफळ व घनफळ','वर्तुळ : जीवा व कंस'],
+ CH_ES=['Living world and classification of microbes','Health and diseases','Force and pressure','Current electricity and magnetism','Inside an atom','Composition of matter','Metals and nonmetals','Pollution','Disaster management','Cell and cell organelles','Human body and organ system','Introduction to acid and base','Chemical change and chemical bond','Measurement and effects of heat','Sound','Reflection of light','Man made materials','Ecosystems','Life cycle of stars'],
+ CH_ML=['माझ्या देशावर माझे प्रेम आहे','गोप्या','माय मराठी','आभाळमाया','बालसाहित्यिक','स्वप्न विकणारा माणूस','पाणपोई','माझे शिक्षक','बीज पेरले गेले'];
+/* sub: catalogue subject name, cat: its category, m: medium, t: title as printed, ch: readable chapters ([] when the chapter list could not be read) */
+/* tp: topics per chapter as the textbook list gives them (index = chapter) */
+var TP_EM=[['Rational numbers','Irrational numbers','Number line'],['Parallel lines','Transversal','Angles formed by a transversal'],['Laws of indices','Cube','Cube root'],[],['(a+b)³','(a−b)³','Factors']];
+var CATB=[{id:'B8EM',sub:'Mathematics',cat:'Mathematics',m:'English',t:'Mathematics',ch:CH_EM,tp:TP_EM},{id:'B8MM',sub:'Mathematics',cat:'Mathematics',m:'Marathi',t:'गणित',ch:CH_MM},
+ {id:'B8ES',sub:'General Science',cat:'Science',m:'English',t:'General Science',ch:CH_ES},{id:'B8MS',sub:'General Science',cat:'Science',m:'Marathi',t:'सामान्य विज्ञान',ch:[]},
+ {id:'B8MH',sub:'History and Civics',cat:'History',m:'Marathi',t:'इतिहास व नागरिकशास्त्र',ch:[]},{id:'B8ML',sub:'Marathi',cat:'Languages',m:'Marathi',t:'बालभारती',ch:CH_ML},
+ {id:'B8EE',sub:'English',cat:'Languages',m:'English',t:'English Balbharati',ch:[]},{id:'B8HM',sub:'Mathematics',cat:'Mathematics',m:'Hindi',t:'गणित',ch:[]},
+ {id:'B8MG',sub:'Geography',cat:'Geography',m:'Marathi',t:'भूगोल',ch:['पृथ्वीचे अंतरंग','आर्द्रता व ढग','सागरी प्रवाह','भूमी उपयोजन','लोकसंख्या'],tp:[['पृथ्वीचे अंतरंग','भूकवच'],['आर्द्रता','ढगांचे प्रकार']]}];
+var CATM=['English','Marathi','Hindi','Urdu','Gujarati','Kannada','Sindhi','Telugu','Tamil','Bengali'];
+function bookCh(b){return b.ch.map(function(t,i){return {t:t,no:String(i+1),sc:'',tp:((b.tp||[])[i]||[]).slice()}})}
+SYLB['8||Mathematics|m1']={st:'pub',src:'B8EM',ch:CH_EM.map(function(t,i){return {t:t,no:String(i+1),sc:'',tp:(TP_EM[i]||[]).slice()}})};
+SYLB['8||Science|m1']={st:'draft',src:'B8ES',ch:CH_ES.slice(0,12).map(function(t,i){return {t:t,no:String(i+1),sc:'',tp:[]}})};
+var SYLB0=JSON.parse(JSON.stringify(SYLB));
+function langName(l){var x=MLANG.find(function(z){return z[0]===l});return x?x[1]:l}
+function medById(id){return MEDS.find(function(m){return m.id===id})}
+function medName(m){return m?(m.se?'Semi-English '+langName(m.l):langName(m.l)):''}
+/* Medium names inside [data-i18n-medium] are translated in Hindi and Marathi (a fixed list); subject names never are */
+function mdH(h){return '<span data-i18n-medium>'+h+'</span>'}
+function boardLine(p){p=p||PROF;return p.board==='state_board'?(p.bstate||'')+' State Board':p.board==='other'?(p.bother||'Other board'):p.board==='cbse'?'CBSE':p.board==='icse'?'ICSE':''}
+function minLine(p){p=p||PROF;var x=MINS.find(function(z){return z[0]===p.min});return x?x[1]+(p.mdet&&p.min!=='none'?' · '+p.mdet:''):''}
+function secMed(c,s){var k=c+'|'+s;if(SECMED[k]&&medById(SECMED[k]))return SECMED[k];if(MEDS.length===1)return MEDS[0].id;if(k in SECMED)return '';if(!ADM_FRESH&&medById('m1'))return /C$/.test(s)&&medById('m2')?'m2':'m1';return ''}
+/* Sections without a medium (only possible with two or more mediums); c limits it to one class */
+function noMedSecs(c){var L=[];if(MEDS.length<2)return L;(c?[c]:CLS12).forEach(function(k){SEC(k).forEach(function(s){if(!secMed(k,s))L.push([k,s])})});return L}
+function noMedWarn(c){var L=noMedSecs(c);if(!L.length)return '';
+ return '<div class="flag">'+ic('alert','s')+'<div><b>'+(L.length===1?'1 section has no medium':L.length+' sections have no medium')+'</b><br>Its students see no syllabus until you choose one.</div></div>'
+  +card(L.slice(0,6).map(function(z){return row({ico:'book',t:CLN(z[0])+'-'+z[1],d:'Medium not set',end:'<small class="warn">Choose</small>',go:'secmed:'+z[0]+'-'+z[1]})}))+(L.length>6?'<p class="note">And '+(L.length-6)+' more.</p>':'')}
+function medUse(id){var n=0;CLS12.forEach(function(c){SEC(c).forEach(function(s){if(secMed(c,s)===id)n++})});return n}
+function sylUse(id){return Object.keys(SYLB).some(function(k){return k.split('|')[3]===id})}
+/* mediums taught in a class: its sections' mediums, else every medium of the school */
+function clsMeds(c){var o=[];SEC(c).forEach(function(s){var m=secMed(c,s);if(m&&o.indexOf(m)<0)o.push(m)});return o.length?o:MEDS.map(function(m){return m.id})}
+function sylKey(c,st,sb,m){return c+'|'+(st||'')+'|'+sb+'|'+m}
+function sylLine(c,st,sb){var ms=clsMeds(c),L=ms.map(function(m){return SYLB[sylKey(c,st,sb,m)]}),pub=L.filter(function(y){return y&&y.st==='pub'}).length;
+ if(!MEDS.length)return 'Syllabus: add a medium first';
+ if(ms.length>1)return pub+' of '+ms.length+' mediums published';var y=L[0];
+ return !y?'No syllabus yet':(y.st==='pub'?'Syllabus published':'Syllabus in draft')+' · '+y.ch.length+' chapter'+(y.ch.length===1?'':'s')}
+/* Catalogue books for a class subject in one medium: exact or alias matches first (marked), then the rest of the grade in that medium. Only the Maharashtra State Board has a catalogue. */
+function nn(s){return (String(s).toLowerCase().replace(/&/g,' and ').match(/[a-z0-9]+/g)||[]).join(' ')}
+function subNames(sb){var o=nn(sb);return [o].concat((SUBJ_ALIAS[o]||[]).map(nn))}
+function subMatch(sb,cs){return subNames(sb).indexOf(nn(cs))>-1}
+function semiSubj(sb){var n=subNames(sb);return SEMI_SUBJ.some(function(x){return n.indexOf(nn(x))>-1})}
+function sylBooks(c,sb,m){var md=medById(m);if(PROF.board!=='state_board'||PROF.bstate!=='Maharashtra')return {why:'board'};if(!md||c>12)return {why:'medium'};
+ var base=langName(md.l),bm=md.se&&semiSubj(sb)?'English':base,L=CATB.filter(function(b){return b.m===bm});
+ if(CATM.indexOf(bm)<0||!L.length)return {why:'medium',lang:bm};
+ return {L:L.filter(function(b){return subMatch(sb,b.sub)}).concat(L.filter(function(b){return !subMatch(sb,b.sub)}))}}
+function bookById(id){return CATB.find(function(b){return b.id===id})}
+function sylSugg(k){var p=k.split('~'),c=+p[0],sb=p.slice(2).join('~'),m=S.seg.sym,r=sylBooks(c,sb,m),y=SYLB[sylKey(c,p[1],sb,m)];
+ if(r.why==='board')return '<div class="flag info">'+ic('info','s')+'<div><b>No textbook suggestions for this board</b><br>Suggestions come from the Maharashtra State Board textbook list. Add the chapters yourself.</div></div>';
+ if(r.why==='medium')return '<div class="flag info">'+ic('info','s')+'<div data-i18n-medium><b>No textbooks for this medium</b><br>'+(r.lang?'The textbook list has no '+esc(r.lang)+' medium books for this class.':'The textbook list has no books for this class.')+' Add the chapters yourself.</div></div>';
+ return sec('Suggested textbooks')+r.L.map(function(b,i){return '<div class="card pad" style="margin-bottom:10px"><div style="display:flex;gap:12px;align-items:flex-start"><span class="ava sq">'+ic('book','s')+'</span><div style="min-width:0;flex:1"><h3 style="font-size:14.5px;font-weight:600" data-i18n-skip>'+esc(b.t)+'</h3><p class="faint" style="font-size:12.5px;margin-top:2px" data-i18n-medium>'+b.m+' medium · '+(b.ch.length?b.ch.length+' chapters':'No readable chapters')+'</p></div>'+(subMatch(sb,b.sub)?st('ok','Best match'):'')+'</div>'
+  +'<div class="two" style="margin-top:12px"><a class="bt ol w" style="margin:0" href="https://books.ebalbharati.in/pdfs/'+b.id+'.pdf" target="_blank" rel="noopener">'+ic('doc','s')+'Open PDF</a><button class="bt w" style="margin:0" data-act="sylUse:'+b.id+'"'+(y&&y.src===b.id?' disabled':'')+'>'+ic('tick','s')+(y&&y.src===b.id?'In use':'Use this book')+'</button></div></div>'}).join('')}
+V['setprof']=function(){var P=S.prf||(S.prf=JSON.parse(JSON.stringify(PROF)));
+ return {title:'School profile',sub:'Board, mediums and minority status',body:
+ '<label class="lbl">Board<span class="req">*</span></label><div class="chips wrap">'+BOARDS.map(function(x){return '<button class="chip'+(P.board===x[0]?' on':'')+'" data-act="prB:'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'
+ +(P.board==='state_board'?field('State<span class="req">*</span>','<select class="in" id="prBS"><option value="Maharashtra" selected>Maharashtra</option></select>'):'')
+ +(P.board==='other'?field('Board name<span class="req">*</span>',input(P.bother,'e.g. IB, Cambridge','text','prBO')):'')
+ +sec('Mediums')+(MEDS.length?'<div class="card">'+MEDS.map(function(m){var n=medUse(m.id);return '<div class="srw"><div class="row"><span class="ava sq">'+ic('book','s')+'</span><div class="rm"><h3 data-i18n-medium>'+medName(m)+'</h3><p>'+n+' section'+(n===1?'':'s')+'</p></div></div><button class="del" data-i18n-medium data-act="medDel:'+m.id+'" aria-label="Remove '+medName(m)+'" title="Remove '+medName(m)+'">'+ic('trash','s')+'</button></div>'}).join('')+'</div>'
+  :'<div class="card empty">No medium yet. Add the languages your school teaches in.</div>')
+ +'<button class="bt ol w" data-act="medAdd">'+ic('plus','s')+'Add medium</button>'
+ +'<p class="note">Semi-English: Mathematics and Science are taught from English-medium textbooks, every other subject in the medium’s language.</p>'
+ +(MEDS.length>1?'<p class="note">Each section studies in one medium. Choose it on the section’s page.</p>':MEDS.length?'<p class="note">Every section studies in this medium.</p>':'')
+ +sec('Minority status')+'<div class="chips wrap">'+MINS.map(function(x){return '<button class="chip'+(P.min===x[0]?' on':'')+'" data-act="prM:'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'
+ +(P.min==='linguistic'||P.min==='religious'?field('Minority community',input(P.mdet,'e.g. Gujarati, Sindhi, Urdu','text','prMD'),true):'')
+ +'<p class="note">Minority status is kept in the school’s records. It does not change which textbooks are suggested.</p>',
+ dock:'<div class="btns"><button class="bt" data-act="prSave">'+ic('tick','s')+'Save profile</button></div>'}};
+/* Section medium picker: only when the school has more than one medium */
+V['secmed']=function(k){var p=k.split('-'),c=+p[0],s=p.slice(1).join('-'),cur=secMed(c,s);
+ return {title:'Medium, '+CLN(c)+'-'+s,sub:'Choose the medium this section studies in',body:card(MEDS.map(function(m){return '<button class="row" data-act="secMedSet:'+k+'~'+m.id+'"><span class="ava sq">'+ic(cur===m.id?'tick':'book','s')+'</span><div class="rm"><h3 data-i18n-medium>'+medName(m)+'</h3>'+(m.se?'<p>Mathematics and Science in English</p>':'')+'</div>'+(cur===m.id?'<span class="rt">'+st('ok','Selected')+'</span>':'')+'</button>'}))
+ +'<p class="note">The section’s syllabus follows its medium.</p>'}};
+function secMedRow(c,s){if(MEDS.length<2)return '';var m=medById(secMed(c,s));
+ return card([m?row({ico:'book',t:'Medium · '+mdH(medName(m)),d:'Students in this section study in this medium.',go:'secmed:'+c+'-'+s}):row({ico:'book',t:'Medium not set',d:'Choose the medium this section studies in.',end:'<small class="warn">Choose</small>',go:'secmed:'+c+'-'+s})])}
+function medPick(){return MEDS.length>1?field('Medium','<select class="in" id="asecM" data-i18n-medium>'+MEDS.map(function(m){return '<option value="'+m.id+'">'+medName(m)+'</option>'}).join('')+'</select>'):''}
+/* Syllabus of one class subject: suggested textbooks, the school's own chapter list (add, rename, delete, drag to reorder), draft or published */
+V['sylset']=function(k){var p=k.split('~'),c=+p[0],stv=p[1]||'',sb=p.slice(2).join('~');
+ if(CLS12.indexOf(c)<0){S.stack.pop();return V[curKey()]?V[curKey()]():V['setup']()}
+ var ttl='Syllabus, '+esc(sb),sub=CLN(c)+(stv?' · '+esc(stLabel(stv)):'');
+ if(!MEDS.length)return {title:ttl,sub:sub,body:'<div class="card empty">Add the school’s mediums first. A syllabus is set for each medium.</div><button class="bt w" data-go="setprof">'+ic('book','s')+'Go to school profile</button>'};
+ var ms=clsMeds(c);if(ms.indexOf(S.seg.sym)<0)S.seg.sym=ms[0];var m=S.seg.sym,y=SYLB[sylKey(c,stv,sb,m)],n=y?y.ch.length:0,bk=y&&y.src?bookById(y.src):null;
+ return {title:ttl,sub:sub+' · '+mdH(medName(medById(m))),body:
+ (ms.length>1?'<div class="tabs">'+ms.map(function(x){return '<button class="'+(x===m?'on':'')+'" data-i18n-medium data-act="sym:'+x+'">'+medName(medById(x))+'</button>'}).join('')+'</div>':'')+noMedWarn(c)
+ +(y&&y.st==='pub'?'<div class="flag info">'+ic('info','s')+'<div><b>Published</b><br>Students in this class and medium can see these chapters.</div></div>'
+  :'<div class="flag info" style="border-left-color:var(--c4)">'+ic('info','s')+'<div><b>Draft</b><br>Students see the syllabus after you publish it.</div></div>')
+ +(bk?sec('Textbook')+'<div class="card pad" style="margin-bottom:10px"><div style="display:flex;gap:12px;align-items:flex-start"><span class="ava sq">'+ic('book','s')+'</span><div style="min-width:0;flex:1"><h3 style="font-size:14.5px;font-weight:600" data-i18n-skip>'+esc(bk.t)+'</h3><p class="faint" style="font-size:12.5px;margin-top:2px" data-i18n-medium>'+bk.m+' medium · '+(bk.ch.length?bk.ch.length+' chapters':'No readable chapters')+'</p></div></div>'
+   +'<div class="two" style="margin-top:12px"><a class="bt ol w" style="margin:0" href="https://books.ebalbharati.in/pdfs/'+bk.id+'.pdf" target="_blank" rel="noopener">'+ic('doc','s')+'Open PDF</a><button class="bt ol w" style="margin:0" data-go="sylbooks:'+esc(k)+'">'+ic('swap','s')+'Use another book</button></div></div>'
+   +(bk.ch.length?'':'<div class="flag">'+ic('alert','s')+'<div><b>This book has no readable chapters</b><br>Its chapter list could not be read. Open the PDF and add the chapters yourself.</div></div>')
+  :n?'<button class="bt ol w" data-go="sylbooks:'+esc(k)+'">'+ic('book','s')+'Choose a textbook</button>':sylSugg(k))
+ +sec('Chapters · '+n)
+ +(n?'<div class="card sylch">'+y.ch.map(function(x,i){return '<div class="srw" data-chid="'+i+'"><span class="dh" aria-label="Drag to reorder" title="Drag to reorder">'+ic('grip','s')+'</span><div class="row" style="padding-left:4px"><span class="ava sq">'+(i+1)+'</span><div class="rm"><h3 data-i18n-skip>'+esc(x.t)+'</h3>'+chSub(x,i)+'</div></div><button class="del" data-act="chEd:'+i+'" aria-label="Rename chapter" title="Rename chapter">'+ic('pen','s')+'</button><button class="del" data-act="chDel:'+i+'" aria-label="Delete chapter" title="Delete chapter">'+ic('trash','s')+'</button></div>'}).join('')+'</div>'
+  :'<div class="card empty">No chapters yet. Use a suggested textbook or add the chapters yourself.</div>')
+ +'<button class="bt ol w" data-act="chAdd">'+ic('plus','s')+'Add chapter</button>'
+ +(n>1?'<p class="note">Drag a chapter by its handle to change the order.</p>':''),
+ dock:y&&y.st==='pub'?'<div class="btns"><button class="bt ol" data-act="sylPub:0">Move to draft</button></div>':'<div class="btns"><button class="bt" data-act="sylPub:1"'+(n?'':' disabled')+'>'+ic('upload','s')+'Publish syllabus</button></div>'}};
+V['sylbooks']=function(k){var p=k.split('~'),c=+p[0],sb=p.slice(2).join('~');return {title:'Choose a textbook',sub:CLN(c)+' · '+esc(sb)+' · '+mdH(medName(medById(S.seg.sym))),body:sylSugg(k)}};
+function sylCur(){var k=curKey(),p=k.split(':'),q=p.slice(1).join(':').split('~');if(p[0]!=='sylset'&&p[0]!=='sylbooks')return null;var c=+q[0],key=sylKey(c,q[1]||'',q.slice(2).join('~'),S.seg.sym);
+ return {key:key,y:SYLB[key]||(SYLB[key]={st:'draft',src:'',ch:[]})}}
+/* Under a chapter: its part, "No. x" only when the printed number differs from its position, and its topic count */
+function chSub(x,i){var tp=(x.tp||[]).length,L=[];if(x.sc)L.push('<span data-i18n-skip>'+esc(x.sc)+'</span>');if(x.no&&x.no!==String(i+1))L.push('<span data-i18n-skip>No. '+esc(x.no)+'</span>');if(tp)L.push(tp===1?'1 topic':tp+' topics');
+ return L.length?'<p>'+L.join(' · ')+'</p>':''}
+function chFields(x){x=x||{};return field('Chapter name<span class="req">*</span>',input(x.t,'e.g. Rational numbers','text','chT'))+'<div class="two">'+field('Chapter no.',input(x.no,'e.g. 5','text','chN'),true)+field('Part or section',input(x.sc,'e.g. Part 1','text','chS'),true)+'</div>'
+ +field('Topics',textarea((x.tp||[]).join('\n'),'One topic per line','chP'),true)+'<p class="note" style="margin-top:-4px">One topic per line. Students see them under the chapter.</p>'}
+function chRead(){var t=$('#chT');if(!t.value.trim()){t.classList.add('err');t.focus();toast('Enter the chapter name');return null}
+ return {t:t.value.trim(),no:$('#chN').value.trim(),sc:$('#chS').value.trim(),tp:$('#chP').value.split('\n').map(function(v){return v.trim()}).filter(Boolean)}}
+function sylAct(a){var z;
+ if(a.indexOf('prB:')===0||a.indexOf('prM:')===0){var P=S.prf;if(!P)return;prKeep(P);if(a.indexOf('prB:')===0)P.board=a.slice(4);else P.min=a.slice(4);return render(true)}
+ if(a==='prSave'){var P2=S.prf||PROF;prKeep(P2);if(!P2.board)return toast('Choose the board');if(P2.board==='other'&&!P2.bother.trim()){var bo=$('#prBO');if(bo){bo.classList.add('err');bo.focus()}return toast('Enter the board name')}
+  if(!P2.min)return toast('Choose the minority status');if(!MEDS.length)return toast('Add at least one medium');
+  PROF.board=P2.board;PROF.bstate=P2.board==='state_board'?'Maharashtra':'';PROF.bother=P2.board==='other'?P2.bother.trim():'';PROF.min=P2.min;PROF.mdet=P2.min==='none'?'':P2.mdet.trim();
+  delete S.prf;fsMark('prof');S.stack.pop();render();return toast('School profile saved')}
+ if(a==='medAdd')return sheet('<h2>Add medium</h2><p class="sub">A language your school teaches in.</p>'+field('Language','<select class="in" id="mdL" data-i18n-medium><option value="" selected disabled>Choose a language</option>'+MLANG.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join('')+'</select>')
+  +'<div class="card pad" id="mdSeW" style="margin-top:12px"><label style="display:flex;align-items:center;gap:12px;cursor:pointer"><span style="flex:1"><b style="font-weight:600;display:block">Semi-English</b><small class="faint">Mathematics and Science from English-medium textbooks</small></span><input type="checkbox" class="sysw" id="mdSe"></label></div>'
+  +'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="medAddOk">Add medium</button></div>');
+ if(a==='medAddOk'){var l=$('#mdL').value,se=$('#mdSe').checked&&l!=='english';if(!l){$('#mdL').classList.add('err');return toast('Choose a language')}if(MEDS.some(function(m){return m.l===l&&!!m.se===se})){return toast('The school already has this medium')}
+  MEDS.push({id:'m'+Date.now().toString(36),l:l,se:se});closeSheet();render(true);return toast(medName(MEDS[MEDS.length-1])+' added',1)}
+ if(a.indexOf('medDel:')===0){var id=a.slice(7),n=medUse(id);if(MEDS.length>1&&n)return toast('Can’t remove: '+n+' section'+(n===1?' uses':'s use')+' this medium. Move them first');
+  if(sylUse(id))return toast('Can’t remove: a syllabus uses this medium. Delete it first');if(MEDS.length===1&&CLS12.some(function(c){return SEC(c).length}))return toast('Can’t remove: every section uses this medium. Add another one first');
+  var md=medById(id);MEDS=MEDS.filter(function(m){return m.id!==id});Object.keys(SECMED).forEach(function(k){if(SECMED[k]===id)delete SECMED[k]});render(true);return toast(medName(md)+' removed',1)}
+ if(a.indexOf('secMedSet:')===0){z=a.slice(10).split('~');var q=z[0].split('-');SECMED[q[0]+'|'+q.slice(1).join('-')]=z[1];S.stack.pop();render(true);return toast('Medium saved')}
+ if(a.indexOf('sym:')===0){S.seg.sym=a.slice(4);return render(true)}
+ var cur=sylCur();if(!cur)return;var y=cur.y;
+ if(a.indexOf('sylUse:')===0){var bid=a.slice(7);if(y.ch.length)return sheet('<h2>Use this textbook?</h2><p class="sub">The '+y.ch.length+' chapters in this syllabus will be replaced by the book’s chapters.</p><div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="sylUseOk:'+bid+'">Replace chapters</button></div>');a='sylUseOk:'+bid}
+ if(a.indexOf('sylUseOk:')===0){var b=bookById(a.slice(9));y.src=b.id;y.ch=bookCh(b);closeSheet();if(curKey().indexOf('sylbooks:')===0)S.stack.pop();render();
+  /* no toast for a book without chapters: its flag says so, and a toast would cover Add chapter */
+  if(b.ch.length)toast(b.ch.length+' chapters copied');return}
+ if(a==='chAdd')return sheet('<h2>Add chapter</h2><p class="sub">It is added at the end. Drag it to change the order.</p>'+chFields()+'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="chAddOk">Add chapter</button></div>');
+ if(a==='chAddOk'){var x=chRead();if(!x)return;y.ch.push(x);closeSheet();render(true);return toast('Chapter added')}
+ if(a.indexOf('chEd:')===0){var i=+a.slice(5);return sheet('<h2>Edit chapter</h2>'+chFields(y.ch[i])+'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="chEdOk:'+i+'">Save</button></div>')}
+ if(a.indexOf('chEdOk:')===0){var x2=chRead();if(!x2)return;y.ch[+a.slice(7)]=x2;closeSheet();render(true);return toast('Chapter saved')}
+ if(a.indexOf('chDel:')===0){var j=+a.slice(6);return sheet('<h2>Delete this chapter?</h2><p class="sub" data-i18n-skip>'+esc(y.ch[j].t)+'</p><div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt dg" data-act="chDelOk:'+j+'">Delete chapter</button></div>')}
+ if(a.indexOf('chDelOk:')===0){y.ch.splice(+a.slice(8),1);if(!y.ch.length&&y.st==='pub')y.st='draft';closeSheet();render(true);return toast('Chapter deleted')}
+ if(a.indexOf('sylPub:')===0){if(a==='sylPub:1'){if(!y.ch.length)return toast('Add at least one chapter before publishing');y.st='pub';render(true);return toast('Syllabus published. Students can see it now')}
+  y.st='draft';render(true);return toast('Syllabus moved to draft')}}
+function prKeep(P){var bo=$('#prBO'),md=$('#prMD');if(bo)P.bother=bo.value;if(md)P.mdet=md.value}
+/* Chapters: press the handle and drag to change the order (same gesture as the class tiles) */
+var CHD=null;
+document.addEventListener('pointerdown',function(e){var h=e.target.closest&&e.target.closest('.sylch .dh');if(!h||e.button>0)return;e.preventDefault();CHD={b:h.closest('[data-chid]'),on:false};CHD.b.classList.add('drag')});
+document.addEventListener('pointermove',function(e){if(!CHD)return;CHD.on=true;e.preventDefault();var el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest('.sylch [data-chid]');
+ if(t&&t!==CHD.b){var ch=[].slice.call(t.parentNode.children);t.parentNode.insertBefore(CHD.b,ch.indexOf(t)>ch.indexOf(CHD.b)?t.nextSibling:t)}},{passive:false});
+function chdEnd(){if(!CHD)return;var d=CHD;CHD=null;d.b.classList.remove('drag');var cur=sylCur();if(!cur)return;
+ var ord=[].map.call(d.b.parentNode.querySelectorAll('[data-chid]'),function(x){return +x.dataset.chid});if(ord.every(function(v,i){return v===i}))return;
+ cur.y.ch=ord.map(function(i){return cur.y.ch[i]});render(true);toast('Chapter order saved')}
+document.addEventListener('pointerup',chdEnd);document.addEventListener('pointercancel',chdEnd);
+document.addEventListener('change',function(e){if(e.target.id==='mdL'){e.target.classList.remove('err');var en=e.target.value==='english',w=$('#mdSeW'),cb=$('#mdSe');if(cb){cb.disabled=en;if(en)cb.checked=false}if(w){w.style.opacity=en?.5:'';w.title=en?'Not for English medium':''}}});
 /* Review & complete: summary of the whole setup, each part with Edit. Finishing needs at least one class and subjects for every class and stream. */
 V['setreview']=function(){var iss=setupIssues(),cp=chgMine(),ys=yrStat(),ed=function(go){return '<button class="lk" data-go="'+go+'" style="font-size:13px">Edit</button>'},hd=function(t,go){return '<div class="sec"><h2>'+t+'</h2>'+ed(go)+'</div>'},miss=function(t){return '<span class="bad">'+t+'</span>'};
  return {title:'Review & complete',sub:'Academic year '+SCHOOL.year,body:
  (iss.length?'<div class="flag">'+ic('alert','s')+'<div><b>Incomplete, fix these before finishing:</b><br>'+iss.map(esc).join('<br>')+'</div></div>':FS.pending?'<div class="flag info">'+ic('info','s')+'<div>Everything is ready and approved. Check the summary, then complete setup.</div></div>':'')
+ +hd('School profile','setprof')+kv({'Board':PROF.board?esc(boardLine()):miss('Not set'),'Mediums':MEDS.length?mdH(MEDS.map(medName).join(', ')):miss('None yet'),'Minority status':PROF.min?esc(minLine()):miss('Not set')})
  +hd('Academic year','setyear')+kv({'Starts':SETUP.start?holD(SETUP.start):miss('Not set'),'Ends':SETUP.end?holD(SETUP.end):miss('Not set'),'Status':SETUP.newYear?st('wait','New year pending'):st(ys[0],ys[1])})
  +hd('Working days','setdays')+kv({'School days':daysLine(),'Saved':FS.days?st('ok','Yes'):miss('Not saved yet')})
  +hd('Student timings','setdays')+card(SETUP.tim.map(function(t,i){var u=timUsers(t.id);return row({ico:'clock',t:esc(t.n)+(i?'':' · default'),d:timLine(t)+' · '+(i?(u.length?'Used by '+u.join(', '):'<span class="warn">Not assigned to any class yet</span>'):'Every class and section without another timing'+(u.length?'; also set on '+u.join(', '):'')),go:'settimcls'})}))
@@ -2960,7 +3130,7 @@ aFromHash();
 
 /* ============ interactions ============ */
 var tT;
-function toast(m){var t=$('#toast');if(!t)return;t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('show')},2000)}
+function toast(m,md){var t=$('#toast');if(!t)return;t.textContent=m;t.toggleAttribute('data-i18n-medium',!!md);t.classList.add('show');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('show')},2000)}
 function sheet(h,pop){$('#sh').innerHTML=h;var b=$('#bk');b.classList.toggle('pop',!!pop);b.hidden=false;requestAnimationFrame(function(){b.classList.add('show')})}
 function closeSheet(){var b=$('#bk');if(!b)return;b.classList.remove('show');setTimeout(function(){b.hidden=true},220)}
 function go(g){
@@ -2971,6 +3141,7 @@ function go(g){
 }
 function act(a,el){
  if(a==='back'){if(S.stack.length)S.stack.pop();else S.tab=ROLES[S.role].tabs[0][0];return render()}
+ var sr=sylAct(a);if(sr!==undefined||/^(pr[BM]:|prSave$|medAdd|medDel:|secMedSet:|sym:|sylUse|ch(Add|Ed|Del)|sylPub:)/.test(a))return sr;
  if(a==='login'){S.role=S.pick;S.tab='home';S.stack=[];fsAfterLogin(S.role);return render()}
  if(a.indexOf('toast:')===0){var p=a.slice(6).split('|');if(p[1]==='back'){S.stack.pop();render()}closeSheet();return toast(p[0])}
  if(a==='close')return closeSheet();
@@ -3091,9 +3262,9 @@ function act(a,el){
  if(a.indexOf('addSec:')===0&&streamsOf(+a.slice(7)).length){var scS=+a.slice(7),sts=streamsOf(scS);
   return sheet('<h2>Add section to '+CLN(scS)+'</h2><p class="sub">Current sections: '+SEC(scS).join(', ')+'</p><div style="display:flex;flex-direction:column;gap:12px">'
    +field('Stream','<select class="in" id="asecSt" style="margin:0">'+sts.map(function(x){return '<option value="'+esc(x)+'">'+esc(stLabel(x))+'</option>'}).join('')+STREAMS.filter(function(x){return sts.indexOf(x)<0}).map(function(x){return '<option value="'+x+'">+ New stream: '+esc(stLabel(x))+'</option>'}).join('')+'</select>')
-   +field('Section',input(nextLetter(scS,sts[0]),'e.g. A','text','asecN'))+'</div><div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="addSecSave:'+scS+'">Send for approval</button></div>')}
+   +field('Section',input(nextLetter(scS,sts[0]),'e.g. A','text','asecN'))+'</div>'+medPick()+'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="addSecSave:'+scS+'">Send for approval</button></div>')}
  if(a.indexOf('addSec:')===0){var sc0=+a.slice(7),cur=SEC(sc0),last=cur[cur.length-1]||'',nx=/^[A-Y]$/.test(last)?String.fromCharCode(last.charCodeAt(0)+1):'';
-  return sheet('<h2>Add section to '+CLN(sc0)+'</h2><p class="sub">Current sections: '+cur.join(', ')+'</p>'+field('Section name',input(nx,'e.g. '+(nx||'E'),'text','asecN'))+'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="addSecSave:'+sc0+'">Send for approval</button></div>')}
+  return sheet('<h2>Add section to '+CLN(sc0)+'</h2><p class="sub">Current sections: '+cur.join(', ')+'</p>'+field('Section name',input(nx,'e.g. '+(nx||'E'),'text','asecN'))+medPick()+'<div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt" data-act="addSecSave:'+sc0+'">Send for approval</button></div>')}
  if(a.indexOf('addSecSave:')===0){var sc1=+a.slice(11),e=$('#asecN'),v=e.value.replace(/-/g,'').trim();if(v.length===1)v=v.toUpperCase();
   var stE=$('#asecSt'),stN='';if(stE){stN=stE.value==='__new'?$('#asecSN').value.replace(/-/g,'').trim().replace(/\s+/g,' '):stE.value;
    if(!stN){$('#asecSN').classList.add('err');$('#asecSN').focus();return toast('Enter the stream name')}stN=stN.charAt(0).toUpperCase()+stN.slice(1);
@@ -3101,7 +3272,7 @@ function act(a,el){
   if(!v){e.classList.add('err');e.focus();return toast('Enter the section name')}
   if(SEC(sc1).some(function(x){return x.toLowerCase()===v.toLowerCase()})){e.classList.add('err');e.focus();return toast('Section '+v+' already exists in '+CLN(sc1))}
   if(chgPend(function(x){return x.op==='addSec'&&x.d.c===sc1&&x.d.v.toLowerCase()===v.toLowerCase()}).length){e.classList.add('err');return toast('Section '+v+' is already waiting for approval')}
-  closeSheet();return chgSend('addSec',{c:sc1,v:v})}
+  var mE=$('#asecM');closeSheet();return chgSend('addSec',mE?{c:sc1,v:v,m:mE.value}:{c:sc1,v:v})}
  if(a.indexOf('addStuTo:')===0){var p2=a.slice(9).split('-'),c3=+p2[0];S.seg.asC=CLN(c3);S.seg.asS=p2.slice(1).join('-');S.seg.asN='';S.stack.push('admit');return render()}
  if(a==='commSoon')return toast('Coming soon');
  if(a==='cgNew'){S.seg.cg={id:'',n:'',allT:0,allN:0,mem:[],who:'admin',snd:[],q:''};return go('cgnew')}
@@ -3923,7 +4094,7 @@ V['admin.fees']=function(){var c=S.seg.fee||'General';
  +kv({'Status':st('wait','Waiting for Principal or VP'),'Submitted':'25 Nov, 4:30 pm','Request':'<span class="inf">APR-2511-0377</span>'})
  +'<p class="note">Fees are collected at the school office. Online payment is not part of this version.</p>'}};
 
-V['setup']=function(){return {title:'Academic setup',sub:'Year '+SCHOOL.year+', active',body:card([row({t:'Academic year',d:'1 Apr 2026 to 31 Mar 2027',end:st('ok','Active')}),row({t:'Working days',d:'Monday to Saturday, 2nd Saturday off'}),row({t:'Classes',d:'Nursery to 12',end:'36<small>sections</small>'})])
+V['setup']=function(){return {title:'Academic setup',sub:'Year '+SCHOOL.year+', active',body:card([row({t:'Academic year',d:'1 Apr 2026 to 31 Mar 2027',end:st('ok','Active')}),row({t:'Working days',d:'Monday to Saturday, 2nd Saturday off'}),row({t:'School profile',d:'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'}),row({t:'Classes',d:'Nursery to 12',end:'36<small>sections</small>'})])
  +sec('Class 8')+card([row({av:'A',t:'8-A',d:'Class teacher: Rupali Dongre',end:'40/42'}),row({av:'B',t:'8-B',d:'Class teacher: Rahul Deshmukh',end:'25/42'}),row({av:'C',t:'8-C',d:'Class teacher: Kiran Nandeshwar',end:'38/42'})])
  +sec('Subjects, class 8')+'<div class="card pad" style="line-height:1.6">English, Hindi, Marathi, Mathematics, Science, Social Science, Computer, Physical education</div>'
  +'<div class="flag info">'+ic('info','s')+'<div>Starting a new academic year needs Principal approval.</div></div>'}};
@@ -4393,7 +4564,7 @@ aFromHash();
 
 /* ============ interactions ============ */
 var tT;
-function toast(m){var t=$('#toast');if(!t)return;t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('show')},2000)}
+function toast(m,md){var t=$('#toast');if(!t)return;t.textContent=m;t.toggleAttribute('data-i18n-medium',!!md);t.classList.add('show');clearTimeout(tT);tT=setTimeout(function(){t.classList.remove('show')},2000)}
 function sheet(h){$('#sh').innerHTML=h;var b=$('#bk');b.hidden=false;requestAnimationFrame(function(){b.classList.add('show')})}
 function naSet(o){var w=$('#na'),m=$('#main'),app=$('#app');if(!w)return;var d=$('#na-dim');if(!d){d=document.createElement('div');d.id='na-dim';d.className='na-dim';app.appendChild(d)}
  if(o){var mr=m.getBoundingClientRect(),br=w.getBoundingClientRect();m.scrollTo({top:m.scrollTop+br.top-mr.top-12,behavior:'smooth'});var p=$('#na-pop'),bh=w.querySelector('.na-bar').offsetHeight;p.style.maxHeight=Math.max(160,m.clientHeight-bh-40)+'px'}

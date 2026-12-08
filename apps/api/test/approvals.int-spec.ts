@@ -341,6 +341,43 @@ describe('applying an approval', () => {
       'staff.created',
       'staff.password_reset',
     ]);
+
+    // L1: once only. A second call neither shows nor resets anything.
+    const again = await as('admin').post(`/${rid}/credentials`).expect(409);
+    expect(again.body.error.code).toBe('already_issued');
+    expect(again.body).not.toHaveProperty('credentials');
+    expect(await auditActions(res.body.appliedRef)).toEqual([
+      'staff.created',
+      'staff.password_reset',
+    ]);
+  });
+
+  it('a requester who no longer holds credentials.reset gets 403, not 500, and nothing is used up', async () => {
+    const rid = await send('admin', {
+      type: 'student_admission',
+      title: 'Student admission',
+      payload: { fullName: 'Isha Gawande', admissionNumber: 'ADM-L1-1', sectionId: SECTION_8B },
+    });
+    await as('principal').post(`/${rid}/approve`).expect(200);
+    // The Admin is moved to teaching before collecting the details (L1).
+    const demote = (from: string, to: string) =>
+      owner.query(
+        `UPDATE school_memberships SET role = $3 WHERE school_id = $1 AND user_id = $2 AND role = $4`,
+        [SCHOOL_A, U.admin, to, from],
+      );
+    await demote('school_admin', 'teacher');
+    try {
+      const res = await as('admin').post(`/${rid}/credentials`).expect(403);
+      expect(res.body.error.code).toBe('forbidden');
+    } finally {
+      await demote('teacher', 'school_admin');
+    }
+    const { rows } = await owner.query(
+      `SELECT credentials_issued_at FROM approval_requests WHERE id = $1`,
+      [rid],
+    );
+    expect(rows).toEqual([{ credentials_issued_at: null }]);
+    await as('admin').post(`/${rid}/credentials`).expect(200);
   });
 
   it('a failed apply rolls back and leaves the request pending', async () => {
@@ -381,6 +418,7 @@ describe('applying an approval', () => {
     expect(rows).toEqual([{ id: s.body.appliedRef }]);
     const cred = await as('admin').post(`/${stu}/credentials`).expect(200);
     expect(cred.body.credentials.username).toMatch(/^SCH9301S\d{4}$/);
+    await as('admin').post(`/${stu}/credentials`).expect(409);
 
     const { rows: d } = await owner.query<{ id: string }>(`
       INSERT INTO staff_designations (id, school_id, name, updated_at)

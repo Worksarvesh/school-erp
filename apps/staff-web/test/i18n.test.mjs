@@ -98,3 +98,42 @@ test('the Devanagari font rules are on only in Hindi and Marathi', () => {
   w.I18N.set('en');
   assert.equal(sheet.disabled, true);
 });
+
+// Medium (language) names are a fixed list: translated wherever the design marks a medium name
+// ([data-i18n-medium]), for every language of the shared list. Subject names are school data and
+// stay as named, even "Hindi".
+const enLanguages = JSON.parse(
+  readFileSync(new URL('../../../packages/i18n/src/locales/en/languages.json', import.meta.url)),
+);
+const NAMES = Object.values(enLanguages.names);
+
+for (const lang of ['hi', 'mr']) {
+  test(`${lang}: no medium name shows in English; subject names stay as named`, async () => {
+    const medium = (t) => `<p data-i18n-medium>${t}</p>`;
+    const html =
+      NAMES.map(
+        (n) =>
+          medium(n) +
+          medium(`Semi-English ${n}`) +
+          medium(`${n} medium · 5 chapters`) +
+          medium(`Class 8 · Semi-English ${n}`),
+      ).join('') +
+      medium('Semi-English Marathi, English') +
+      `<select data-i18n-medium><option>Choose a language</option>${NAMES.map((n) => `<option>${n}</option>`).join('')}</select>` +
+      '<button data-i18n-medium aria-label="Remove Semi-English Marathi">x</button>' +
+      '<h3 id="subject">Hindi</h3><h3 id="subject2">Marathi</h3><p id="mixed">Mathematics · Hindi</p>';
+    const w = page(html, lang);
+    await settle();
+    const app = w.document.getElementById('app');
+    const english = new RegExp(`\b(${NAMES.join('|')}|Semi-English)\b`);
+    for (const el of app.querySelectorAll('[data-i18n-medium]')) {
+      assert.doesNotMatch(el.textContent, english, el.outerHTML);
+      const label = el.getAttribute('aria-label');
+      if (label) assert.doesNotMatch(label, english, label);
+    }
+    assert.equal(app.querySelector('#subject').textContent, 'Hindi');
+    assert.equal(app.querySelector('#subject2').textContent, 'Marathi');
+    assert.equal(app.querySelector('#mixed').textContent, 'Mathematics · Hindi');
+    assert.equal(app.querySelector('[data-i18n-medium]').textContent, 'मराठी');
+  });
+}

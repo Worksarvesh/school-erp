@@ -53,18 +53,6 @@ export function AuthShell({ title, subtitle, onBack, children }: AuthShellProps)
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.headerRow}>
-            {onBack ? (
-              <Pressable
-                testID="auth-back"
-                accessibilityRole="button"
-                accessibilityLabel={t('actions.goBack')}
-                hitSlop={12}
-                onPress={onBack}
-                style={styles.back}
-              >
-                <ArrowLeft size={24} color={AUTH.back} />
-              </Pressable>
-            ) : null}
             <Pressable
               testID="auth-back"
               accessibilityRole="button"

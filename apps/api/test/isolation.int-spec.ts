@@ -50,6 +50,7 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'DELETE /v1/me/sessions/:sessionId': 'authenticated',
   'POST /v1/me/password': 'authenticated',
   'PATCH /v1/me/preferences': 'authenticated',
+  'GET /v1/me/student': 'authenticated',
   'GET /v1/me/school-verification-requests': 'authenticated',
   'POST /v1/me/school-verification-requests': 'authenticated',
   'GET /v1/directory/schools': 'authenticated',
@@ -84,11 +85,8 @@ const routes = servedRoutes(app);
 const schoolRoutes = routes.filter(isSchoolRoute);
 const authenticatedRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'authenticated');
 const platformRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'platform');
-const auth: Record<string, string> = {
-  [ADMIN_A]: await bearer(app, ADMIN_A),
-  [ADMIN_B]: await bearer(app, ADMIN_B),
-  [VERIFIER]: await bearer(app, VERIFIER),
-};
+// Filled in beforeAll, once the users exist: every token is on a real, live session.
+const auth: Record<string, string> = {};
 let owner: pg.Client;
 
 function label(r: ServedRoute) {
@@ -171,6 +169,8 @@ beforeAll(async () => {
       teacher: crypto.randomUUID(),
       studentUser: crypto.randomUUID(),
       student: crypto.randomUUID(),
+      medium: crypto.randomUUID(),
+      syllabus: crypto.randomUUID(),
     };
     await owner.query(`
       INSERT INTO username_sequences (school_id, kind, next_value) VALUES ('${school}', 's', 2);
@@ -189,12 +189,21 @@ beforeAll(async () => {
         (gen_random_uuid(), '${school}', '${ids.year}', '{1,2,3,4,5,6}', '08:00', '14:00', 45, 7, now());
       INSERT INTO classes (id, school_id, name, grade, updated_at) VALUES
         ('${ids.cls}', '${school}', 'Class 8', 8, now());
-      INSERT INTO sections (id, school_id, academic_year_id, class_id, name, updated_at) VALUES
-        ('${ids.section}', '${school}', '${ids.year}', '${ids.cls}', 'A', now());
+      INSERT INTO school_mediums (id, school_id, language_code, semi_english, updated_at) VALUES
+        ('${ids.medium}', '${school}', 'marathi', true, now());
+      INSERT INTO sections (id, school_id, academic_year_id, class_id, name, school_medium_id,
+          updated_at) VALUES
+        ('${ids.section}', '${school}', '${ids.year}', '${ids.cls}', 'A', '${ids.medium}', now());
       INSERT INTO subjects (id, school_id, name, code, updated_at) VALUES
         ('${ids.subject}', '${school}', 'Mathematics', 'MATH', now());
       INSERT INTO class_subjects (id, school_id, class_id, subject_id) VALUES
         (gen_random_uuid(), '${school}', '${ids.cls}', '${ids.subject}');
+      INSERT INTO syllabi (id, school_id, academic_year_id, class_id, subject_id, school_medium_id,
+          status, published_at, updated_at) VALUES
+        ('${ids.syllabus}', '${school}', '${ids.year}', '${ids.cls}', '${ids.subject}',
+         '${ids.medium}', 'published', now(), now());
+      INSERT INTO syllabus_chapters (id, school_id, syllabus_id, sort_order, title, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.syllabus}', 1, 'Chapter ${n}', now());
       INSERT INTO staff_designations (id, school_id, name, updated_at) VALUES
         ('${ids.designation}', '${school}', 'Lab assistant', now());
       INSERT INTO staff (id, school_id, user_id, full_name, staff_type, designation_id, updated_at) VALUES
@@ -225,6 +234,9 @@ beforeAll(async () => {
         SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
         FROM permissions p WHERE p.key = 'inventory.manage';
     `);
+  }
+  for (const userId of [ADMIN_A, ADMIN_B, VERIFIER]) {
+    auth[userId] = await bearer(app, userId);
   }
 });
 

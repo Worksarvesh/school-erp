@@ -12,6 +12,7 @@ import { PlatformModule } from './platform/platform.module.js';
 import { SchoolDirectoryModule } from './school-directory/school-directory.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { StudentsModule } from './students/students.module.js';
+import { SyllabusModule } from './syllabus/syllabus.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     StudentsModule,
     SchoolDirectoryModule,
     CurriculumModule,
+    SyllabusModule,
     ApprovalsModule,
   ],
   controllers: [AppController],

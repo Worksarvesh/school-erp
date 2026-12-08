@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { STAFF_WEB_URL } from '../src/config';
+import { decideNavigation, isSameOrigin, originOf, restoreSessionScript } from '../src/navigation';
 
 /**
  * The staff app on phones: the same page as the web (apps/staff-web, built from
@@ -17,11 +18,8 @@ import { STAFF_WEB_URL } from '../src/config';
  */
 const SESSION_KEY = 'bc-session';
 const DARK_HEADER = '#16202F';
-
-// Runs in the page before its own scripts: restore the saved session into this tab.
-const restoreScript = (saved: string | null) => `(function () {
-  try { var s = ${JSON.stringify(saved)}; if (s && !sessionStorage.getItem('${SESSION_KEY}')) sessionStorage.setItem('${SESSION_KEY}', s); } catch (e) {}
-})(); true;`;
+// The only origin the WebView shows and the only one that ever receives the session.
+const APP_ORIGIN = originOf(STAFF_WEB_URL)!;
 
 // Runs in the page after it loads: report the header colour so the status bar area matches it.
 const chromeScript = `(function () {
@@ -59,6 +57,8 @@ export default function StaffApp() {
   }, []);
 
   const onMessage = useCallback((e: WebViewMessageEvent) => {
+    // Only the staff web app may save or clear the session (never another page or frame).
+    if (!isSameOrigin(e.nativeEvent.url, APP_ORIGIN)) return;
     let m: { type?: string; value?: unknown; header?: string };
     try {
       m = JSON.parse(e.nativeEvent.data);
@@ -105,32 +105,31 @@ export default function StaffApp() {
         ref={web}
         source={{ uri: STAFF_WEB_URL }}
         style={styles.fill}
-        originWhitelist={[
-          new URL(STAFF_WEB_URL).origin,
-          'about:blank',
-          'about:srcdoc',
-          'blob:*',
-          'data:*',
-        ]}
-        injectedJavaScriptBeforeContentLoaded={restoreScript(saved)}
+        // Every URL goes to onShouldStartLoadWithRequest (a narrower list would hand the rest to the
+        // OS unchecked); that function is the only gate.
+        originWhitelist={['*']}
+        injectedJavaScriptBeforeContentLoaded={restoreSessionScript(saved, APP_ORIGIN, SESSION_KEY)}
+        injectedJavaScriptBeforeContentLoadedForMainFrameOnly
+        injectedJavaScriptForMainFrameOnly
         injectedJavaScript={chromeScript}
         onMessage={onMessage}
         onNavigationStateChange={(s: WebViewNavigation) => {
           canGoBack.current = s.canGoBack;
         }}
         onShouldStartLoadWithRequest={(req: ShouldStartLoadRequest) => {
-          // Links outside the app (WhatsApp, SMS, mail, other sites) open in the phone's own apps.
-          if (
-            req.url.startsWith(new URL(STAFF_WEB_URL).origin) ||
-            /^(about|blob|data):/.test(req.url)
-          )
-            return true;
-          void Linking.openURL(req.url).catch(() => {});
-          return false;
+          // The staff app loads inside; other http(s) sites open in the phone's browser; every other
+          // scheme (data:, file:, intent:, tel:, mailto:, sms:, ...) is refused.
+          const decision = decideNavigation(req.url, APP_ORIGIN);
+          if (decision === 'external') void Linking.openURL(req.url).catch(() => {});
+          return decision === 'load';
         }}
         onError={() => setFailed(true)}
         domStorageEnabled
         javaScriptEnabled
+        allowFileAccess={false}
+        allowFileAccessFromFileURLs={false}
+        allowUniversalAccessFromFileURLs={false}
+        mixedContentMode="never"
         setSupportMultipleWindows={false}
         allowsBackForwardNavigationGestures
         overScrollMode="never"

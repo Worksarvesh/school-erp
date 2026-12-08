@@ -820,6 +820,8 @@ model Student {
   status          StudentStatus @default(admitted)
   guardianName    String?       @map("guardian_name")
   guardianPhone   String?       @map("guardian_phone")
+  /// School contact data only: no account and no link (parent login is out of V1).
+  guardianRelation GuardianRelation? @map("guardian_relation")
   address         String?
   customFields    Json          @default("{}") @map("custom_fields")
   admittedAt      DateTime      @default(now()) @map("admitted_at") @db.Timestamptz
@@ -836,6 +838,15 @@ model Student {
   @@unique([schoolId, admissionNumber])
   @@index([schoolId, fullName])
   @@map("students")
+}
+
+/// How the guardian saved on a student is related to them (a contact field, not an account).
+enum GuardianRelation {
+  father
+  mother
+  guardian
+
+  @@map("guardian_relation")
 }
 
 /// A student in a section for one year. Promotion and transfer close a row and add a new one.

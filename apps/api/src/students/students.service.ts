@@ -35,6 +35,7 @@ const STUDENT_SELECT = {
   status: true,
   guardianName: true,
   guardianPhone: true,
+  guardianRelation: true,
   address: true,
   admittedAt: true,
   enrollments: {
@@ -194,6 +195,7 @@ export class StudentsService {
         gender: dto.gender ?? null,
         guardianName: dto.guardianName?.trim() ?? null,
         guardianPhone,
+        guardianRelation: dto.guardianRelation ?? null,
         address: dto.address?.trim() ?? null,
         createdBy: tenant.userId,
       },
@@ -225,6 +227,7 @@ export class StudentsService {
             gender: dto.gender,
             guardianName: dto.guardianName?.trim(),
             guardianPhone,
+            guardianRelation: dto.guardianRelation,
             address: dto.address?.trim(),
             status: dto.status,
             updatedBy: tenant.userId,

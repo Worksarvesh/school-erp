@@ -14,6 +14,7 @@ import {
   Search,
   X,
   type LucideIcon,
+  type LucideProps,
 } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +27,13 @@ export const SYLLABUS_BLUE = '#2F6FED';
 
 /** Purple used for completed chapters (the app's accent). */
 const INK_PURPLE = '#4B18AA';
+
+/** Ink pen with the nib pointing down-left, as in the design. */
+const InkPen = ((props: LucideProps) => (
+  <View style={{ transform: [{ rotate: '-90deg' }] }}>
+    <PenTool {...props} />
+  </View>
+)) as unknown as LucideIcon;
 
 /** Icon and pill colours per status, shared by chapters and topics. */
 export const CHAPTER_STATUS: Record<
@@ -42,7 +50,7 @@ export const CHAPTER_STATUS: Record<
   }
 > = {
   completed: {
-    icon: PenTool,
+    icon: InkPen,
     iconBg: '#EFE9FB',
     iconColor: INK_PURPLE,
     filled: false,

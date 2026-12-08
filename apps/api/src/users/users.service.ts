@@ -26,12 +26,21 @@ export class UsersService {
     if (userIds.length === 0) {
       return new Map();
     }
-    const users = await withSchoolContext(this.prisma, schoolId, (tx) =>
-      tx.user.findMany({
-        where: { id: { in: userIds }, username: { not: null } },
-        select: { id: true, username: true },
-      }),
-    );
+    return withSchoolContext(this.prisma, schoolId, (tx) => this.findUsernamesIn(tx, userIds));
+  }
+
+  /** The same, inside the caller's open school-context transaction (saves a transaction). */
+  async findUsernamesIn(
+    tx: Prisma.TransactionClient,
+    userIds: string[],
+  ): Promise<Map<string, string>> {
+    if (userIds.length === 0) {
+      return new Map();
+    }
+    const users = await tx.user.findMany({
+      where: { id: { in: userIds }, username: { not: null } },
+      select: { id: true, username: true },
+    });
     return new Map(users.map((u) => [u.id, u.username!.toUpperCase()]));
   }
 

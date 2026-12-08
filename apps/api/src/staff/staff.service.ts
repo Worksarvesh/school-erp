@@ -129,8 +129,8 @@ export class StaffService {
   // Staff -------------------------------------------------------------------------------------------
 
   async list(tenant: TenantContext, query: ListStaffQuery) {
-    const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
-      tx.staff.findMany({
+    const { rows, names } = await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+      const rows = await tx.staff.findMany({
         where: {
           staffType: query.staffType,
           status: query.status,
@@ -140,11 +140,13 @@ export class StaffService {
         orderBy: { id: 'asc' },
         take: query.limit + 1,
         select: STAFF_SELECT,
-      }),
-    );
+      });
+      const usernames = rows.slice(0, query.limit).map((r) => r.userId);
+      return { rows, names: await this.users.findUsernamesIn(tx, usernames) };
+    });
     const page = rows.slice(0, query.limit);
     return {
-      items: await this.withUsernames(tenant, page),
+      items: present(page, names),
       nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
     };
   }
@@ -565,15 +567,7 @@ export class StaffService {
       tenant.schoolId,
       rows.map((r) => r.userId),
     );
-    return rows.map((row) => {
-      const { subjects, ...r } = row;
-      return {
-        ...r,
-        joiningDate: fromDbDate(row.joiningDate),
-        subjects: (subjects ?? []).map((s) => s.subject),
-        username: names.get(row.userId) ?? null,
-      };
-    });
+    return present(rows, names);
   }
 
   private record(
@@ -592,4 +586,16 @@ export class StaffService {
       newValue,
     });
   }
+}
+
+function present<T extends StaffRow>(rows: T[], names: Map<string, string>) {
+  return rows.map((row) => {
+    const { subjects, ...r } = row;
+    return {
+      ...r,
+      joiningDate: fromDbDate(row.joiningDate),
+      subjects: (subjects ?? []).map((s) => s.subject),
+      username: names.get(row.userId) ?? null,
+    };
+  });
 }

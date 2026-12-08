@@ -331,15 +331,21 @@ export class AcademicsService {
     schoolId: string,
     sectionIds: string[],
   ): Promise<Map<string, { className: string; name: string; grade: number }>> {
+    return withSchoolContext(this.prisma, schoolId, (tx) => this.sectionLabelsIn(tx, sectionIds));
+  }
+
+  /** The same, inside the caller's open school-context transaction (saves a transaction). */
+  async sectionLabelsIn(
+    tx: Parameters<Parameters<typeof withSchoolContext>[2]>[0],
+    sectionIds: string[],
+  ): Promise<Map<string, { className: string; name: string; grade: number }>> {
     if (sectionIds.length === 0) {
       return new Map();
     }
-    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
-      tx.section.findMany({
-        where: { id: { in: [...new Set(sectionIds)] } },
-        select: { id: true, name: true, class: { select: { name: true, grade: true } } },
-      }),
-    );
+    const rows = await tx.section.findMany({
+      where: { id: { in: [...new Set(sectionIds)] } },
+      select: { id: true, name: true, class: { select: { name: true, grade: true } } },
+    });
     return new Map(
       rows.map((s) => [s.id, { className: s.class.name, name: s.name, grade: s.class.grade }]),
     );

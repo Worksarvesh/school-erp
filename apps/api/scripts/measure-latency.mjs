@@ -54,8 +54,11 @@ async function call(method, path, { token, body, tag } = {}) {
 }
 
 const items = (json) => (Array.isArray(json) ? json : (json?.items ?? []));
-const login = async (identifier, password) =>
-  (await call('POST', '/auth/login', { body: { identifier, password } })).json;
+// Untimed sign-ins retry once: the remote pooler sometimes stalls for a few seconds.
+const login = async (identifier, password) => {
+  const send = () => call('POST', '/auth/login', { body: { identifier, password } });
+  return (await send().catch(send)).json;
+};
 
 /** Signs in a perf user; on first use replaces the temporary password with SEED_DEMO_PASSWORD. */
 async function signInIssued(username, temporaryPassword) {
@@ -134,14 +137,23 @@ async function setup() {
 }
 
 async function measure(name, run, { warm = 5, cold = 3 } = {}) {
-  const samples = { warm: [], cold: [] };
-  await run('warmup');
+  const samples = { warm: [], cold: [], failed: 0 };
+  // A failed timed request is counted, not retried, and the run goes on.
+  const timed = async (tag, list) => {
+    try {
+      list?.push(await run(tag));
+    } catch (error) {
+      samples.failed += 1;
+      console.log(`failed ${name} (${tag}): ${error.message}`);
+    }
+  };
+  await timed('warmup');
   for (let i = 0; i < warm; i++) {
-    samples.warm.push(await run('warm'));
+    await timed('warm', samples.warm);
   }
   for (let i = 0; i < cold; i++) {
     await sleep(16_000);
-    samples.cold.push(await run('cold'));
+    await timed('cold', samples.cold);
   }
   console.log(`measured ${name}`);
   return { name, samples };
@@ -216,13 +228,13 @@ async function main() {
     }
   }
   console.log(`\n${label}: median ms (client) / DB round trips / new connections`);
-  console.log('| Request | warm ms | warm RT | cold ms | cold RT | cold new conns |');
-  console.log('|---|---|---|---|---|---|');
+  console.log('| Request | warm ms | warm RT | cold ms | cold RT | cold new conns | failed |');
+  console.log('|---|---|---|---|---|---|---|');
   for (const { name, samples } of results) {
     const col = (list, key) => median(list.map((r) => timing.get(r.requestId)?.[key] ?? NaN));
     const ms = (list) => Math.round(median(list.map((r) => r.ms)));
     console.log(
-      `| ${name} | ${ms(samples.warm)} | ${col(samples.warm, 'dbQueries')} | ${ms(samples.cold)} | ${col(samples.cold, 'dbQueries')} | ${col(samples.cold, 'connects')} |`,
+      `| ${name} | ${ms(samples.warm)} | ${col(samples.warm, 'dbQueries')} | ${ms(samples.cold)} | ${col(samples.cold, 'dbQueries')} | ${col(samples.cold, 'connects')} | ${samples.failed} |`,
     );
   }
 }

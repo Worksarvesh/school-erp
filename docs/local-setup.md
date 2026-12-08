@@ -89,6 +89,17 @@ Used since 2026-12-03. Integration tests (step 9) still need the Docker test dat
 
 4. Run steps 6 to 8 above. Use `prisma migrate deploy`, never `db:migrate` (`migrate dev` needs a shadow database).
 
+**Measuring latency.** The database is far away (about 55-60 ms per round trip from India to Singapore), so speed is mostly the number of sequential round trips per request. Start the API with `LOG_REQUEST_TIMING=true` (development or test only) and save its output to a file; each request then logs one line with `dbQueries` (round trips), `dbMs` and `connects` (new connections). `apps/api/scripts/measure-latency.mjs` signs in as the Sunrise Principal and two perf users ("Perf Test Admin", "Perf Test Student", created once by the Principal and reused) and prints a table of medians, warm and after a 16 s pause:
+
+```powershell
+cd apps/api
+$env:LOG_REQUEST_TIMING = 'true'; $env:API_PORT = '3100'
+node --env-file=../../.env dist/main.js > $env:TEMPpi.log
+# second terminal, from apps/api
+$env:PERF_API_URL = 'http://localhost:3100/v1'
+node --env-file=../../.env scripts/measure-latency.mjs $env:TEMPpi.log before
+```
+
 **If `corepack enable` fails with a permission error:** open PowerShell as Administrator once, or run `npm install -g pnpm@12.16.1` instead.
 
 **Line endings:** the repo enforces LF through `.gitattributes` and `.editorconfig`. Keep VS Code's end-of-line setting on LF.

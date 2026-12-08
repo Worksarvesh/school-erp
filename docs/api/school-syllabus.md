@@ -6,12 +6,13 @@ Decisions: `docs/decisions.md` "School profile and school syllabus". Migration: 
 
 ## Who may do what
 
-| Permission          | Roles                                        | Routes                                                       |
-| ------------------- | -------------------------------------------- | ------------------------------------------------------------ |
-| `school.read`       | every member                                 | `GET /profile`                                               |
-| `academics.read`    | Principal, VP, Admin, teachers, non-teaching | `GET /mediums`, `GET /syllabi…`, `GET /syllabus-suggestions` |
-| `academics.manage`  | Principal, Admin                             | every write below (the same permission as class subjects)    |
-| `syllabus.view_own` | student, parent                              | `GET /my-syllabi`                                            |
+| Permission          | Roles                                        | Routes                                                                                                                              |
+| ------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `school.read`       | every member                                 | `GET /profile`                                                                                                                      |
+| `academics.read`    | Principal, VP, Admin, teachers, non-teaching | `GET /mediums`, `GET /syllabi…`, `GET /syllabus-suggestions`                                                                        |
+| `academics.manage`  | Principal                                    | profile, mediums, section medium, publish / unpublish (an Admin sends these as `setup_change` requests, `docs/api/3b-approvals.md`) |
+| `syllabus.edit`     | Principal, Admin                             | syllabus drafts: create, import, chapters, order, delete an unpublished syllabus                                                    |
+| `syllabus.view_own` | student, parent                              | `GET /my-syllabi`                                                                                                                   |
 
 Every write is audit-logged: `school.profile_updated`, `academics.medium_added`, `academics.medium_removed`, `academics.section_created` / `academics.section_updated` (with `schoolMediumId`), `syllabus.created`, `syllabus.imported`, `syllabus.published`, `syllabus.unpublished`, `syllabus.deleted`, `syllabus.chapter_added`, `syllabus.chapter_updated`, `syllabus.chapter_deleted`, `syllabus.chapters_reordered`.
 
@@ -29,12 +30,12 @@ Every write is audit-logged: `school.profile_updated`, `academics.medium_added`,
 | `GET /syllabi?academicYearId=&classId=&schoolMediumId=`         | Syllabi with `subjectName`, `status`, `chapterCount` (filters optional)                                      |
 | `POST /syllabi`                                                 | `{ academicYearId, classId, subjectId, schoolMediumId }`: an empty draft. `409 conflict` if one exists       |
 | `GET /syllabi/:syllabusId`                                      | The syllabus, `sourceBook` (title, medium, PDF link, clean chapter count, or null), `chapters`               |
-| `DELETE /syllabi/:syllabusId`                                   | `204`, chapters go with it                                                                                   |
+| `DELETE /syllabi/:syllabusId`                                   | `204`, chapters go with it; `409 syllabus_published` for a published one (unpublish first)                   |
 | `POST /syllabi/:syllabusId/import`                              | `{ bookId, replace? }`: copies the book's clean chapters. `409 syllabus_has_chapters` unless `replace: true` |
 | `POST /syllabi/:syllabusId/publish` / `unpublish`               | `published` / `draft`. Publishing an empty syllabus: `400 syllabus_empty`                                    |
 | `POST /syllabi/:syllabusId/chapters`                            | `{ title, section?, chapterNo?, topics? }`: added at the end; `topics` is a list, one entry per topic        |
 | `PATCH /syllabi/:syllabusId/chapters/:chapterId`                | Any of those fields                                                                                          |
-| `DELETE /syllabi/:syllabusId/chapters/:chapterId`               | `204`                                                                                                        |
+| `DELETE /syllabi/:syllabusId/chapters/:chapterId`               | `204`; a published syllabus left with no chapters is a draft again                                           |
 | `PUT /syllabi/:syllabusId/chapters/order`                       | `{ chapterIds }`: every chapter exactly once, in the new order (`400 invalid_order` otherwise)               |
 | `GET /my-syllabi`                                               | The caller's published syllabi with chapters (students)                                                      |
 

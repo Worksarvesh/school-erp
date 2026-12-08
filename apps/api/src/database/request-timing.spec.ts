@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 import { Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requestTimingEnabled, requestTimingMiddleware } from './request-timing.js';
+import type pg from 'pg';
+import { instrumentPool, requestTimingEnabled, requestTimingMiddleware } from './request-timing.js';
 
 describe('request timing', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -35,5 +36,29 @@ describe('request timing', () => {
     expect(JSON.parse(line)).toMatchObject({ route: '/v1/auth/otp/verify', status: 200 });
     expect(line).not.toContain('919000010101');
     expect(line).not.toContain('999999');
+  });
+
+  it('counts promise and callback queries, and new connections, of the request only', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    const pool = new EventEmitter() as unknown as pg.Pool;
+    instrumentPool(pool);
+    const client = {
+      query: (_sql: string, cb?: () => void) => (cb ? void setImmediate(cb) : Promise.resolve()),
+    };
+    const res = Object.assign(new EventEmitter(), { statusCode: 200 }) as unknown as Response;
+    const req = { method: 'GET', baseUrl: '', route: { path: '/v1/me' } } as unknown as Request;
+
+    await new Promise<void>((resolve) => {
+      requestTimingMiddleware(req, res, (async () => {
+        (pool as unknown as EventEmitter).emit('connect', client);
+        await client.query('SELECT 1');
+        await new Promise<void>((cb) => client.query('SELECT 2', cb));
+        resolve();
+      }) as unknown as NextFunction);
+    });
+    await client.query('SELECT 3'); // outside the request: not counted
+    (res as unknown as EventEmitter).emit('finish');
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ dbQueries: 2, connects: 1 });
   });
 });

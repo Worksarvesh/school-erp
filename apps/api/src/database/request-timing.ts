@@ -37,13 +37,26 @@ export function instrumentPool(pool: pg.Pool): void {
     const query = client.query.bind(client) as (...args: unknown[]) => unknown;
     (client as { query: unknown }).query = (...args: unknown[]) => {
       const stats = store.getStore();
+      if (!stats) {
+        return query(...args);
+      }
       const started = performance.now();
-      const result = query(...args);
-      if (stats && result instanceof Promise) {
-        const done = () => {
-          stats.queries += 1;
-          stats.dbMs += performance.now() - started;
+      const done = () => {
+        stats.queries += 1;
+        stats.dbMs += performance.now() - started;
+      };
+      // pool.query() (Prisma's queries outside a transaction) calls client.query with a callback.
+      const last = args.length - 1;
+      const callback = args[last];
+      if (typeof callback === 'function') {
+        args[last] = (...cbArgs: unknown[]) => {
+          done();
+          return (callback as (...a: unknown[]) => unknown)(...cbArgs);
         };
+        return query(...args);
+      }
+      const result = query(...args);
+      if (result instanceof Promise) {
         result.then(done, done);
       }
       return result;

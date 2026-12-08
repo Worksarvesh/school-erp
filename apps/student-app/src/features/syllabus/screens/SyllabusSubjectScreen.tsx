@@ -4,10 +4,15 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { mySyllabiFor, type MySyllabusChapter } from '@/mock/syllabus';
-import { useSession } from '@/state/session';
+import { useMySyllabi } from '@/api/account';
+import type { MySyllabusChapter } from '@/api/types';
 import { fonts } from '@/theme/fonts';
-import { SYLLABUS_BLUE as BLUE, SyllabusHeader, subjectStyle } from '../components/SyllabusKit';
+import {
+  SYLLABUS_BLUE as BLUE,
+  SyllabusHeader,
+  SyllabusLoadState,
+  subjectStyle,
+} from '../components/SyllabusKit';
 
 /** Matches chapter title or a topic, ignoring case. */
 export function matchesChapter(c: MySyllabusChapter, query: string): boolean {
@@ -18,14 +23,14 @@ export function matchesChapter(c: MySyllabusChapter, query: string): boolean {
 /**
  * One subject's published syllabus: the chapters in the school's order, grouped under their unit
  * or part when the textbook has one. Chapters with topics open them; the others are not tappable. No teaching progress in V1.
- * MOCK data only (shaped like GET /my-syllabi).
+ * Data: GET /my-syllabi (cached from the Syllabus home).
  */
 export function SyllabusSubjectScreen() {
   const router = useRouter();
   const { t } = useTranslation('syllabus');
   const { id } = useLocalSearchParams<{ id: string }>();
-  const role = useSession((s) => s.role);
-  const syllabus = mySyllabiFor(role).items.find((s) => s.id === id);
+  const { data, isLoading, isError, refetch } = useMySyllabi();
+  const syllabus = data?.items.find((s) => s.id === id);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -48,7 +53,11 @@ export function SyllabusSubjectScreen() {
     return (
       <Screen>
         {header}
-        <StateView state="empty" title={t('subjectNotFound')} />
+        {data ? (
+          <StateView state="empty" title={t('subjectNotFound')} />
+        ) : (
+          <SyllabusLoadState isLoading={isLoading} isError={isError} onRetry={refetch} />
+        )}
       </Screen>
     );
   }

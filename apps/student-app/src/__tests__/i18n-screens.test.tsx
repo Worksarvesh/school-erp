@@ -6,9 +6,10 @@ import { ThemeProvider, TextStyleAdjustContext } from '@school-erp/ui';
 import { LANGUAGE_NAMES, resources, type Language } from '@school-erp/i18n';
 import { i18n, useLanguage } from '@/i18n';
 import { devanagariTextStyle } from '@/i18n/devanagari';
+import { mockStudentCard } from '@/mock/account';
 import { mockMySyllabi } from '@/mock/syllabus';
-import { useSession } from '@/state/session';
-import { RoleAwareLoginScreen } from '@/features/auth/screens/RoleAwareLoginScreen';
+import { settle, withQueries } from '@/test-utils';
+import { StudentLoginScreen } from '@/features/auth/screens/StudentLoginScreen';
 import { HomeScreen } from '@/features/dashboard/screens/HomeScreen';
 import { ProfileScreen } from '@/features/profile/screens/ProfileScreen';
 import { SyllabusScreen } from '@/features/syllabus/screens/SyllabusScreen';
@@ -46,22 +47,23 @@ function texts(node: Node | Node[] | null, out: string[] = []): string[] {
 }
 
 async function renderIn(lang: Language, ui: ReactElement) {
-  return await render(
-    <I18nextProvider i18n={i18n}>
-      <TextStyleAdjustContext.Provider value={lang === 'en' ? null : devanagariTextStyle}>
-        <ThemeProvider initialMode="light">{ui}</ThemeProvider>
-      </TextStyleAdjustContext.Provider>
-    </I18nextProvider>,
+  await render(
+    withQueries(
+      <I18nextProvider i18n={i18n}>
+        <TextStyleAdjustContext.Provider value={lang === 'en' ? null : devanagariTextStyle}>
+          <ThemeProvider initialMode="light">{ui}</ThemeProvider>
+        </TextStyleAdjustContext.Provider>
+      </I18nextProvider>,
+    ),
   );
+  await settle();
 }
 
-const SCREENS: [string, () => ReactElement, 'student' | 'parent'][] = [
-  ['sign-in', () => <RoleAwareLoginScreen />, 'student'],
-  ['home (student)', () => <HomeScreen />, 'student'],
-  ['home (parent)', () => <HomeScreen />, 'parent'],
-  ['profile', () => <ProfileScreen />, 'student'],
-  ['syllabus (student)', () => <SyllabusScreen />, 'student'],
-  ['syllabus (parent)', () => <SyllabusScreen />, 'parent'],
+const SCREENS: [string, () => ReactElement][] = [
+  ['sign-in', () => <StudentLoginScreen />],
+  ['home', () => <HomeScreen />],
+  ['profile', () => <ProfileScreen />],
+  ['syllabus', () => <SyllabusScreen />],
 ];
 
 describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
@@ -76,14 +78,17 @@ describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
   );
   const keyPaths = new Set([...en.keys()].flatMap((k) => [k, k.slice(k.indexOf(':') + 1)]));
   // School data stays as the school typed it (subject names such as "Mathematics").
-  const data = new Set(mockMySyllabi.items.map((s) => s.subjectName));
+  const data = new Set([
+    ...mockMySyllabi.items.map((s) => s.subjectName),
+    mockStudentCard.fullName,
+    mockStudentCard.school.name,
+  ]);
 
   beforeAll(async () => {
     await act(() => useLanguage.getState().setLanguage(lang));
   });
 
-  it.each(SCREENS)('%s shows no raw keys or English UI text', async (_name, make, role) => {
-    useSession.setState({ role, isHydrated: true });
+  it.each(SCREENS)('%s shows no raw keys or English UI text', async (_name, make) => {
     await renderIn(lang, make());
     const shown = texts(screen.toJSON() as Node | Node[]);
     expect(shown.length).toBeGreaterThan(3);
@@ -93,7 +98,6 @@ describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
   });
 
   it('Home banner leaves out Assignments while that module is off', async () => {
-    useSession.setState({ role: 'student', isHydrated: true });
     await renderIn(lang, <HomeScreen />);
     const shown = texts(screen.toJSON() as Node | Node[]);
     expect(shown).toContain(i18n.t('dashboard:hero.subtitleNoAssignments'));

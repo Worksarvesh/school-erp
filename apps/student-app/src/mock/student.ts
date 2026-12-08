@@ -1,6 +1,6 @@
 /**
- * MOCK DATA ONLY. No API exists yet; these values stand in for the student and linked-child
- * records the backend will provide. Every screen that shows student data reads it from here.
+ * MOCK DATA for the screens that are not on the API yet (src/config/mock-data.ts). Home, Profile
+ * and Syllabus read the real student record (GET /v1/me/student) instead.
  */
 
 export type Gender = 'Male' | 'Female' | 'Other';
@@ -16,9 +16,6 @@ export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 export const MOCK_FLAGS: { parentMobileMissing: boolean } = {
   parentMobileMissing: false,
 };
-
-/** Parent login: this (valid-format) number has no account, so login shows "No account found". */
-export const MOCK_UNREGISTERED_PARENT_MOBILE = '9000000000';
 
 const REGISTERED_PARENT_MOBILE = '9876543210';
 const PARENT_NAME = 'Mr. Suresh Patil';
@@ -70,33 +67,3 @@ export const mockStudent: MockStudent = {
   unreadNotices: 2,
   heroSubtitle: 'Assignments, notices and upcoming exams, all in one place.',
 };
-
-/** Second linked child, at a different school (parent-mode child switcher). */
-export const mockSecondChild: MockStudent = {
-  id: 'child-002',
-  username: 'sch0002s0031',
-  firstName: 'Anaya',
-  fullName: 'Anaya Patil',
-  className: '3',
-  section: 'B',
-  rollNumber: 8,
-  schoolName: 'Green Valley Public School',
-  academicYear: '2026-27',
-  gender: 'Female',
-  dateOfBirth: '2018-09-05',
-  parent: { name: PARENT_NAME, mobile: REGISTERED_PARENT_MOBILE },
-  unreadNotices: 1,
-  heroSubtitle: 'Homework, notices and today’s timetable, all in one place.',
-};
-
-/** The signed-in parent in parent mode (mock), linked to two children at different schools. */
-export const mockParent = {
-  name: PARENT_NAME,
-  firstName: 'Suresh',
-  mobile: REGISTERED_PARENT_MOBILE,
-  children: [mockStudent, mockSecondChild] as const,
-};
-
-export function findChild(id: string): MockStudent {
-  return mockParent.children.find((c) => c.id === id) ?? mockStudent;
-}

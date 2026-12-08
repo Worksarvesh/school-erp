@@ -35,7 +35,10 @@
     "rollNumber": "हजेरी क्रमांक",
     "emergencyName": "आपत्कालीन संपर्काचे नाव",
     "emergencyMobile": "आपत्कालीन संपर्क मोबाइल",
-    "bloodGroup": "रक्तगट"
+    "bloodGroup": "रक्तगट",
+    "guardianName": "पालक / संरक्षकाचे नाव",
+    "guardianPhone": "पालक / संरक्षकाचा मोबाइल",
+    "relation": "नाते"
   },
   "sections": {
     "personal": {
@@ -102,5 +105,14 @@
     "height": "उंची",
     "heightPlaceholder": "ऐच्छिक (उदा. 145 सेमी)",
     "save": "जतन करा आणि पुढे चला"
+  },
+  "relation": {
+    "father": "वडील",
+    "mother": "आई",
+    "guardian": "संरक्षक"
+  },
+  "error": {
+    "title": "तुमची प्रोफाइल लोड झाली नाही",
+    "body": "इंटरनेट तपासा आणि पुन्हा प्रयत्न करा."
   }
 }

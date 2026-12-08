@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { mockStudentRecord } from '../../../core/mocks/fixtures';
 import { useValidationText } from '@/i18n';
-import { mockStudent } from '@/mock/student';
+import { localMobile, useAccount } from '@/api/account';
+import type { StudentCard } from '@/api/types';
 import { useSession, type OptionalProfile } from '@/state/session';
 import { PROFILE, TextField } from '../components/ProfileKit';
 import { ProfileTopBar } from '../components/ProfileTopBar';
@@ -21,11 +21,14 @@ const GROUPS: readonly { name: ParentGuardianKey; mobile: ParentGuardianKey }[] 
 ];
 const MOBILE_KEYS: ParentGuardianKey[] = ['parentMobile', 'motherMobile', 'guardianMobile'];
 
-function initialValues(saved: OptionalProfile): Record<ParentGuardianKey, string> {
+function initialValues(
+  saved: OptionalProfile,
+  card: StudentCard | undefined,
+): Record<ParentGuardianKey, string> {
   return {
-    parentName: saved.parentName ?? mockStudentRecord.fatherName ?? '',
-    parentMobile: saved.parentMobile ?? mockStudent.parent.mobile ?? '',
-    motherName: saved.motherName ?? mockStudentRecord.motherName ?? '',
+    parentName: saved.parentName ?? card?.guardianName ?? '',
+    parentMobile: saved.parentMobile ?? localMobile(card?.guardianPhone),
+    motherName: saved.motherName ?? '',
     motherMobile: saved.motherMobile ?? '',
     guardianName: saved.guardianName ?? '',
     guardianMobile: saved.guardianMobile ?? '',
@@ -41,7 +44,8 @@ export function ParentGuardianScreen() {
   const { t } = useTranslation('profile');
   const vt = useValidationText();
   const saved = useSession((s) => s.optionalProfile);
-  const [values, setValues] = useState(() => initialValues(saved));
+  const { student } = useAccount();
+  const [values, setValues] = useState(() => initialValues(saved, student));
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [done, setDone] = useState(false);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));

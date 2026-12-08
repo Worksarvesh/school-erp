@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
-import { StyleSheet, Text } from '@school-erp/ui';
+import { StateView, StyleSheet, Text } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAccount } from '@/api/account';
 import { useFormat, useValidationText } from '@/i18n';
 import { BLOOD_GROUPS, type BloodGroup } from '@/mock/student';
 import { useSession, type OptionalProfile } from '@/state/session';
@@ -64,7 +65,12 @@ export function ProfileSectionScreen() {
   const saved = useSession((s) => s.optionalProfile);
   const { t } = useTranslation('profile');
   const f = useFormat();
-  const def = profileSections(saved, t, f.monthsShort).find((s) => s.id === (section as SectionId));
+  const account = useAccount();
+  const def = account.student
+    ? profileSections(account.student, t, f.monthsShort).find(
+        (s) => s.id === (section as SectionId),
+      )
+    : undefined;
 
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(ALL_EDIT_KEYS.map((k) => [k, editValue(saved, k)])),
@@ -73,6 +79,15 @@ export function ProfileSectionScreen() {
   const [done, setDone] = useState(false);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
+
+  if (account.isLoading) {
+    return (
+      <SafeAreaView edges={['top']} style={styles.root}>
+        <ProfileTopBar title={t('title')} onBack={back} />
+        <StateView state="loading" />
+      </SafeAreaView>
+    );
+  }
 
   if (!def) {
     return (

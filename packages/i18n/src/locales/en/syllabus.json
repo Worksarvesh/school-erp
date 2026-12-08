@@ -26,10 +26,13 @@
   "noTopicsListed": "No topics listed for this chapter",
   "empty": {
     "title": "No syllabus yet",
-    "student": "Your school has not published the syllabus for your class yet. Check again later.",
-    "parent": "The syllabus for your child's class is not available yet. Check again later."
+    "student": "Your school has not published the syllabus for your class yet. Check again later."
   },
   "subjectNotFound": "Subject not found",
   "chapterNotFound": "Chapter not found",
-  "chapter": "Chapter"
+  "chapter": "Chapter",
+  "error": {
+    "title": "Could not load the syllabus",
+    "body": "Check your internet and try again."
+  }
 }

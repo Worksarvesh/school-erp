@@ -35,7 +35,10 @@
     "rollNumber": "Roll number",
     "emergencyName": "Emergency contact name",
     "emergencyMobile": "Emergency contact mobile",
-    "bloodGroup": "Blood group"
+    "bloodGroup": "Blood group",
+    "guardianName": "Parent / guardian name",
+    "guardianPhone": "Parent / guardian mobile",
+    "relation": "Relation"
   },
   "sections": {
     "personal": {
@@ -102,5 +105,14 @@
     "height": "Height",
     "heightPlaceholder": "Optional (e.g. 145 cm)",
     "save": "Save and continue"
+  },
+  "relation": {
+    "father": "Father",
+    "mother": "Mother",
+    "guardian": "Guardian"
+  },
+  "error": {
+    "title": "Could not load your profile",
+    "body": "Check your internet and try again."
   }
 }

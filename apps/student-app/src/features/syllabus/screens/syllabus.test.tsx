@@ -3,18 +3,23 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { I18nextProvider } from 'react-i18next';
 import { ThemeProvider } from '@school-erp/ui';
 import { i18n } from '@/i18n';
-import { mockMySyllabi, mySyllabiFor } from '@/mock/syllabus';
-import { useSession } from '@/state/session';
+import { studentApi } from '@/api/studentApi';
+import { mockMySyllabi } from '@/mock/syllabus';
+import { settle, withQueries } from '@/test-utils';
 import { SyllabusChapterScreen } from './SyllabusChapterScreen';
 import { SyllabusScreen, matchesSubject } from './SyllabusScreen';
 import { SyllabusSubjectScreen, matchesChapter } from './SyllabusSubjectScreen';
 
-const wrap = (ui: React.ReactElement) =>
-  render(
-    <I18nextProvider i18n={i18n}>
-      <ThemeProvider initialMode="light">{ui}</ThemeProvider>
-    </I18nextProvider>,
+const wrap = async (ui: React.ReactElement) => {
+  await render(
+    withQueries(
+      <I18nextProvider i18n={i18n}>
+        <ThemeProvider initialMode="light">{ui}</ThemeProvider>
+      </I18nextProvider>,
+    ),
   );
+  await settle();
+};
 // The shared expo-router mock from jest.setup.ts; screens read params through it.
 const router = jest.requireMock<{ useLocalSearchParams: () => Record<string, string> }>(
   'expo-router',
@@ -28,11 +33,10 @@ describe('Syllabus (published chapters, no progress)', () => {
   afterEach(() => {
     mockMySyllabi.items = items;
     router.useLocalSearchParams = () => ({});
-    useSession.setState({ role: 'student', isHydrated: true });
+    jest.mocked(studentApi.mySyllabi).mockClear();
   });
 
   it('lists each published subject with its chapter count and no progress', async () => {
-    useSession.setState({ role: 'student', isHydrated: true });
     await wrap(<SyllabusScreen />);
     expect(screen.getByText('Mathematics')).toBeTruthy();
     expect(screen.getByText('8 chapters')).toBeTruthy();
@@ -41,7 +45,6 @@ describe('Syllabus (published chapters, no progress)', () => {
 
   it('shows the not-published empty state to a student', async () => {
     mockMySyllabi.items = [];
-    useSession.setState({ role: 'student', isHydrated: true });
     await wrap(<SyllabusScreen />);
     expect(screen.getByTestId('syllabus-empty')).toBeTruthy();
     expect(screen.getByText('No syllabus yet')).toBeTruthy();
@@ -52,18 +55,17 @@ describe('Syllabus (published chapters, no progress)', () => {
     ).toBeTruthy();
   });
 
-  it('parent mode: the empty state, never an error, until the guardian link exists', async () => {
-    expect(mySyllabiFor('parent')).toEqual({ reason: 'not_a_student', items: [] });
-    useSession.setState({ role: 'parent', isHydrated: true });
+  it("reads the student's own syllabi, from the student's school", async () => {
     await wrap(<SyllabusScreen />);
-    expect(screen.getByTestId('syllabus-empty')).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The syllabus for your child's class is not available yet. Check again later.",
-      ),
-    ).toBeTruthy();
-    // A deep link to a subject shows nothing either.
-    params({ id: 'english' });
+    expect(studentApi.mySyllabi).toHaveBeenCalledWith('school-sunrise');
+  });
+
+  it('shows the load error with Retry when the API fails', async () => {
+    jest.mocked(studentApi.mySyllabi).mockRejectedValueOnce(new Error('offline'));
+    await wrap(<SyllabusScreen />);
+    expect(screen.getByTestId('syllabus-error')).toBeTruthy();
+    expect(screen.getByText('Could not load the syllabus')).toBeTruthy();
+    params({ id: 'nope' });
     await wrap(<SyllabusSubjectScreen />);
     expect(screen.getByText('Subject not found')).toBeTruthy();
   });

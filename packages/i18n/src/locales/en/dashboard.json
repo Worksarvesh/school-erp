@@ -1,6 +1,5 @@
 {
   "classLabel": "Class {{className}}-{{section}}",
-  "chooseChild": "Choose child",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "Good Morning",
@@ -29,5 +28,9 @@
     "notices": "School Notices",
     "career": "Career Guidance",
     "events": "Events"
+  },
+  "error": {
+    "title": "Could not load your details",
+    "body": "Check your internet and try again."
   }
 }

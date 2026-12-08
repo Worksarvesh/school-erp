@@ -12,7 +12,7 @@ import {
 } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useTheme, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
+import { StateView, useTheme, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { fonts } from '@/theme/fonts';
 
 export const SYLLABUS_BLUE = '#2F6FED';
@@ -129,3 +129,29 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
   },
 });
+
+/** Loading spinner, or the load error with Retry, for GET /my-syllabi (null once loaded). */
+export function SyllabusLoadState({
+  isLoading,
+  isError,
+  onRetry,
+}: {
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation('syllabus');
+  const { t: tc } = useTranslation();
+  if (isLoading) return <StateView state="loading" testID="syllabus-loading" />;
+  if (!isError) return null;
+  return (
+    <StateView
+      state="error"
+      testID="syllabus-error"
+      title={t('error.title')}
+      description={t('error.body')}
+      actionLabel={tc('actions.retry')}
+      onAction={onRetry}
+    />
+  );
+}

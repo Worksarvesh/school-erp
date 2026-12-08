@@ -1,36 +1,12 @@
 /**
- * MOCK DATA ONLY for the Syllabus screens, shaped like `GET /v1/schools/:schoolId/my-syllabi`
+ * Sample syllabi for tests (the Syllabus screens read GET /my-syllabi), shaped like `GET /v1/schools/:schoolId/my-syllabi`
  * (docs/api/school-syllabus.md): the published syllabi of the student's class and section medium,
  * one per subject, chapters in the school's order. No teaching progress in V1.
  */
 
-export interface MySyllabusChapter {
-  id: string;
-  sortOrder: number;
-  section: string | null;
-  chapterNo: string | null;
-  title: string;
-  /** One entry per topic, in order; empty when the school listed none. */
-  topics: string[];
-}
+import type { MySyllabi, MySyllabus, MySyllabusChapter } from '@/api/types';
 
-export interface MySyllabus {
-  id: string;
-  subjectId: string;
-  subjectName: string;
-  subjectCode: string | null;
-  publishedAt: string;
-  chapters: MySyllabusChapter[];
-}
-
-/** Why `items` is empty; null when there are syllabi. */
-export type MySyllabiReason =
-  'not_a_student' | 'not_enrolled' | 'section_medium_not_set' | 'none_published' | null;
-
-export interface MySyllabi {
-  reason: MySyllabiReason;
-  items: MySyllabus[];
-}
+export type { MySyllabi, MySyllabus, MySyllabusChapter };
 
 const chapters = (
   syllabusId: string,
@@ -57,14 +33,6 @@ const syllabus = (
   publishedAt: '2026-06-10T09:00:00.000Z',
   chapters: chapters(id, list),
 });
-
-/**
- * What GET /my-syllabi gives this role. Parents get no syllabi until the guardian link exists
- * (slice 4): the API answers 200 with `not_a_student`, and the app shows its empty state.
- */
-export function mySyllabiFor(role: 'student' | 'parent' | null): MySyllabi {
-  return role === 'parent' ? { reason: 'not_a_student', items: [] } : mockMySyllabi;
-}
 
 export const mockMySyllabi: MySyllabi = {
   reason: null,
@@ -96,15 +64,3 @@ export const mockMySyllabi: MySyllabi = {
     ]),
   ],
 };
-
-/** The chapter with this id and the syllabus it belongs to. */
-export function findChapter(
-  data: MySyllabi,
-  chapterId: string,
-): { syllabus: MySyllabus; chapter: MySyllabusChapter } | undefined {
-  for (const s of data.items) {
-    const chapter = s.chapters.find((c) => c.id === chapterId);
-    if (chapter) return { syllabus: s, chapter };
-  }
-  return undefined;
-}

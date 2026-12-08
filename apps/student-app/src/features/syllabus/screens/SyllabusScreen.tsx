@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
-import { mySyllabiFor, type MySyllabus } from '@/mock/syllabus';
-import { useSession } from '@/state/session';
+import { useMySyllabi } from '@/api/account';
+import type { MySyllabus } from '@/api/types';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
-import { SyllabusHeader, subjectStyle } from '../components/SyllabusKit';
+import { SyllabusHeader, SyllabusLoadState, subjectStyle } from '../components/SyllabusKit';
 
 /** Matches subject name, ignoring case. */
 export function matchesSubject(syllabus: MySyllabus, query: string): boolean {
@@ -19,16 +19,16 @@ export function matchesSubject(syllabus: MySyllabus, query: string): boolean {
 /**
  * Syllabus home, built to the approved design: "Learn, Grow, Achieve" banner and one card per
  * subject the school has published a syllabus for, with its chapter count. Cards open the chapter
- * list. No teaching progress in V1. MOCK data only (shaped like GET /my-syllabi).
+ * list. No teaching progress in V1. Data: GET /my-syllabi.
  */
 export function SyllabusScreen() {
   const router = useRouter();
   const { t } = useTranslation('syllabus');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const role = useSession((s) => s.role);
-  const data = mySyllabiFor(role);
-  const subjects = data.items.filter((s) => matchesSubject(s, query));
+  const { data, isLoading, isError, refetch } = useMySyllabi();
+  const items = data?.items ?? [];
+  const subjects = items.filter((s) => matchesSubject(s, query));
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>
@@ -56,12 +56,14 @@ export function SyllabusScreen() {
         </View>
       </View>
 
-      {data.items.length === 0 ? (
+      {!data ? (
+        <SyllabusLoadState isLoading={isLoading} isError={isError} onRetry={refetch} />
+      ) : items.length === 0 ? (
         <StateView
           state="empty"
           testID="syllabus-empty"
           title={t('empty.title')}
-          description={t(role === 'parent' ? 'empty.parent' : 'empty.student')}
+          description={t('empty.student')}
         />
       ) : (
         <>

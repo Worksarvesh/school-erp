@@ -1,6 +1,5 @@
 {
   "classLabel": "कक्षा {{className}}-{{section}}",
-  "chooseChild": "बच्चा चुनें",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "सुप्रभात",
@@ -29,5 +28,9 @@
     "notices": "स्कूल सूचनाएँ",
     "career": "करियर मार्गदर्शन",
     "events": "कार्यक्रम"
+  },
+  "error": {
+    "title": "आपकी जानकारी लोड नहीं हो सकी",
+    "body": "इंटरनेट जाँचें और फिर कोशिश करें।"
   }
 }

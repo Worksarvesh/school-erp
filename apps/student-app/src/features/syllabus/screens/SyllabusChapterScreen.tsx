@@ -3,20 +3,32 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text } from '@school-erp/ui';
-import { findChapter, mySyllabiFor } from '@/mock/syllabus';
-import { useSession } from '@/state/session';
+import { useMySyllabi } from '@/api/account';
+import type { MySyllabi, MySyllabus, MySyllabusChapter } from '@/api/types';
 import { fonts } from '@/theme/fonts';
-import { SYLLABUS_BLUE, SyllabusHeader } from '../components/SyllabusKit';
+import { SYLLABUS_BLUE, SyllabusHeader, SyllabusLoadState } from '../components/SyllabusKit';
+
+/** The chapter with this id, and its subject's syllabus. */
+export function findChapter(
+  data: MySyllabi,
+  chapterId: string,
+): { syllabus: MySyllabus; chapter: MySyllabusChapter } | undefined {
+  for (const s of data.items) {
+    const chapter = s.chapters.find((c) => c.id === chapterId);
+    if (chapter) return { syllabus: s, chapter };
+  }
+  return undefined;
+}
 
 /**
  * One chapter of a published syllabus: subject, unit, chapter number and title, then its topics
- * as the school published them. No teaching progress in V1. MOCK data only.
+ * as the school published them. No teaching progress in V1. Data: GET /my-syllabi.
  */
 export function SyllabusChapterScreen() {
   const { t: tr } = useTranslation('syllabus');
   const { chapterId } = useLocalSearchParams<{ chapterId: string }>();
-  const role = useSession((s) => s.role);
-  const found = chapterId ? findChapter(mySyllabiFor(role), chapterId) : undefined;
+  const { data, isLoading, isError, refetch } = useMySyllabi();
+  const found = data && chapterId ? findChapter(data, chapterId) : undefined;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -43,7 +55,11 @@ export function SyllabusChapterScreen() {
     return (
       <Screen>
         {header}
-        <StateView state="empty" title={tr('chapterNotFound')} />
+        {data ? (
+          <StateView state="empty" title={tr('chapterNotFound')} />
+        ) : (
+          <SyllabusLoadState isLoading={isLoading} isError={isError} onRetry={refetch} />
+        )}
       </Screen>
     );
   }

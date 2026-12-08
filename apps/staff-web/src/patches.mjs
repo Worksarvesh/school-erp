@@ -179,8 +179,30 @@ export const JS_PATCHES = [
     name: 'username examples in the real format',
     find: "var A_DEMO={vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
     replace:
-      "var A_DEMO=BR.live?{vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'}:{vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
+      "var A_DEMO=BR.live?{principal:'name@school.in',vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'}:{vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
     count: 2,
+  },
+  // Public staging has no OTP (OTP_PROVIDER=disabled, GET /v1/auth/options): the Principal uses
+  // the existing username/password screen with their email instead of the phone screens.
+  {
+    name: 'principal: password sign-in when OTP is off (role button)',
+    find: "ago(A.role==='principal'?'p-phone':'login')",
+    replace: "ago(A.role==='principal'&&!BR.otpOff?'p-phone':'login')",
+    count: 2,
+  },
+  {
+    name: 'principal: password sign-in when OTP is off (email, not a school username)',
+    find: "else if(!/^sch\\d{4}[a-z]{1,3}\\d{4,6}$/i.test(A.user))E.user='Usernames look like '+A_DEMO[A.role]+'.';",
+    replace:
+      "else if(A.role==='principal'?!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(A.user):!/^sch\\d{4}[a-z]{1,3}\\d{4,6}$/i.test(A.user))E.user=A.role==='principal'?'Enter the email address of your account.':'Usernames look like '+A_DEMO[A.role]+'.';",
+    count: 4,
+  },
+  {
+    name: 'principal: password sign-in when OTP is off (who gave the password)',
+    find: "who=(r==='vp'||r==='admin')?'your Principal':'your school admin'",
+    replace:
+      "who=r==='principal'?'the app team':(r==='vp'||r==='admin')?'your Principal':'your school admin'",
+    count: 4,
   },
   {
     name: 'principal OTP request goes to the API',

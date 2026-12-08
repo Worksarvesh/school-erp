@@ -18,6 +18,8 @@ coverage/
 
 # Database CA certificates (public, but machine-local)
 *.crt
+# Supabase's public root CA, for the hosted API (sslrootcert in DATABASE_URL on Render)
+!apps/api/certs/supabase-prod-ca-2021.crt
 
 # Logs and OS files
 *.log

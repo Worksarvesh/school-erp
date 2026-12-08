@@ -106,3 +106,20 @@ test('the refresh token is injected only into the exact app origin', () => {
     assert.equal(runRestore(origin), undefined, origin);
   }
 });
+
+test('the Render staging origin (device testing) loads; other onrender.com apps do not', () => {
+  const RENDER = 'https://school-erp-staff-web.onrender.com';
+  assert.equal(originOf(RENDER), RENDER);
+  for (const url of [RENDER, `${RENDER}/`, `${RENDER}/#login/admin`, `blob:${RENDER}/1f2e`]) {
+    assert.equal(decideNavigation(url, RENDER), 'load', url);
+  }
+  // Every Render service shares onrender.com: the API and anyone else's app are other origins.
+  for (const url of [
+    'https://school-erp-api.onrender.com/v1',
+    'https://school-erp-staff-web-evil.onrender.com/',
+    'https://onrender.com/',
+  ]) {
+    assert.equal(decideNavigation(url, RENDER), 'external', url);
+  }
+  assert.equal(isSameOrigin('http://school-erp-staff-web.onrender.com/', RENDER), false);
+});

@@ -17,10 +17,11 @@ export interface AppConfig {
   loginFailuresPerWindow: number;
   /**
    * Who delivers OTP codes. `fixed`: every code is `otpFixedCode` and nothing is sent (interim, until
-   * real SMS exists; only in development and test, and only when chosen explicitly). `sms`: reserved,
-   * not built yet.
+   * real SMS exists; only in development and test, and only when chosen explicitly). `disabled`: no
+   * OTP at all, the OTP routes answer 501 `not_enabled` and sign-in is by password only (a public
+   * staging server; never production). `sms`: reserved, not built yet.
    */
-  otpProvider: 'fixed';
+  otpProvider: 'fixed' | 'disabled';
   otpFixedCode: string;
   /** HMAC key for stored OTP hashes, so a leaked row cannot be brute-forced offline. */
   otpHashSecret: string;
@@ -35,6 +36,8 @@ const MIN_SECRET_BYTES = 32;
 const APP_ENVS = ['development', 'test', 'staging', 'production'] as const;
 const DEFAULT_FIXED_OTP = '999999';
 const FIXED_OTP_ENVS: readonly AppConfig['appEnv'][] = ['development', 'test'];
+// Production needs real OTP delivery (SMS); until it exists, production cannot start.
+const DISABLED_OTP_ENVS: readonly AppConfig['appEnv'][] = ['development', 'test', 'staging'];
 
 /** Reads and checks configuration. Throws, so the app refuses to start on bad config. */
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -68,8 +71,14 @@ function loadOtpConfig(
   if (provider === 'sms') {
     throw new Error('OTP_PROVIDER=sms is not built yet');
   }
+  if (provider === 'disabled') {
+    if (!DISABLED_OTP_ENVS.includes(appEnv)) {
+      throw new Error('OTP_PROVIDER=disabled is not allowed in production (it needs sms)');
+    }
+    return { otpProvider: provider, otpFixedCode: '' };
+  }
   if (provider !== 'fixed') {
-    throw new Error('OTP_PROVIDER must be set (only "fixed" exists for now)');
+    throw new Error('OTP_PROVIDER must be set to "fixed" or "disabled" (sms is not built yet)');
   }
   // Hard guard: a well-known code must never protect real accounts.
   if (!FIXED_OTP_ENVS.includes(appEnv) || env.NODE_ENV === 'production') {

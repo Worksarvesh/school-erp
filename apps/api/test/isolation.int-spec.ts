@@ -38,6 +38,7 @@ const VERIFIER = '0192f0a4-0000-7000-8000-0000000000c1'; // platform staff, no s
  */
 const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'> = {
   'GET /v1': 'public',
+  'GET /v1/auth/options': 'public',
   'POST /v1/auth/login': 'public',
   'POST /v1/auth/otp/request': 'public',
   'POST /v1/auth/otp/verify': 'public',

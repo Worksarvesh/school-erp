@@ -715,6 +715,15 @@
       },
     );
   };
+  /* OTP_PROVIDER=disabled (public staging): no OTP, so the Principal signs in with a password on
+     the username/password screen (patches.mjs, "principal: password sign-in when OTP is off"). */
+  BR.otpOff = false;
+  http('GET', '/auth/options', undefined, { anon: true }).then(
+    function (o) {
+      BR.otpOff = !!o && o.otp === false;
+    },
+    function () {},
+  );
   /* Returns what the sign-in screens need: {status:'verified'} (school is live), a pending/rejected
      registration, or null (new number: start registration). */
   BR.otpVerify = function (phone, code) {

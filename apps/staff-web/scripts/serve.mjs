@@ -3,6 +3,7 @@
 // --proof serves dist-proof (the API-off build and the original design) on 5181.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +46,8 @@ export function upstreamHeaders(req, api) {
   delete headers.forwarded;
   delete headers['x-real-ip'];
   delete headers['x-forwarded-host'];
+  // shortcut: behind a hosting proxy (Render) this is the proxy's address, so all staff-web users
+  // share one IP in the API's per-IP limits; add a trusted-proxy setting before real schools use it.
   headers['x-forwarded-for'] = req.socket.remoteAddress ?? '';
   headers['x-forwarded-proto'] = req.socket.encrypted ? 'https' : 'http';
   return headers;
@@ -52,7 +55,8 @@ export function upstreamHeaders(req, api) {
 
 function proxy(req, res, api) {
   const headers = upstreamHeaders(req, api);
-  const up = request(
+  // A hosted API is https (staging on Render); the local one is http.
+  const up = (api.protocol === 'https:' ? httpsRequest : request)(
     {
       protocol: api.protocol,
       hostname: api.hostname,

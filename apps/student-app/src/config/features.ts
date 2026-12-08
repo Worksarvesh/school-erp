@@ -1,9 +1,9 @@
 /**
- * Modules that are built but out of V1 scope (fees is out of V1.2; puzzle and sports are not V1
- * modules). Off by default: their tab, tiles, notifications and routes are hidden. Turn one on
- * only when its scope is approved.
+ * Switches for built modules. An off module's tab, tiles, notifications and routes are hidden.
+ * Fees and Puzzle are shown (asked for in the student app UI; the screens use mock data only).
+ * Sports is off.
  */
-export const FEATURES = { fees: false, puzzle: false, sports: false } as const;
+export const FEATURES = { fees: true, puzzle: true, sports: false } as const;
 
 export type Feature = keyof typeof FEATURES;
 

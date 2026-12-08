@@ -5,6 +5,7 @@ import axios, {
 } from 'axios';
 import { ApiError, type BackendErrorResponse } from '@school-erp/api-client';
 import { SecureStorage } from '../storage/secure-store.js';
+import { useAuthStore } from '../stores/auth.store.js';
 
 const ACCESS_TOKEN_KEY = 'school_erp_access_token';
 const REFRESH_TOKEN_KEY = 'school_erp_refresh_token';
@@ -58,7 +59,8 @@ export function createApiClient(baseURL?: string): AxiosInstance {
   client.interceptors.request.use(
     async (config: InternalAxiosRequestConfig) => {
       const token = await SecureStorage.getItem(ACCESS_TOKEN_KEY);
-      if (token && config.headers) {
+      // A call may carry its own token (sign-in, before the session is stored).
+      if (token && config.headers && !config.headers.Authorization) {
         config.headers.Authorization = `Bearer ${token}`;
       }
       return config;
@@ -77,8 +79,8 @@ export function createApiClient(baseURL?: string): AxiosInstance {
         error.response?.status === 401 &&
         originalRequest &&
         !originalRequest._retry &&
-        !originalRequest.url?.includes('/v1/auth/login') &&
-        !originalRequest.url?.includes('/v1/auth/refresh')
+        // Sign-in routes answer 401 for a wrong password or code: nothing to refresh there.
+        !originalRequest.url?.includes('/v1/auth/')
       ) {
         if (isRefreshing) {
           // Another request is already refreshing; queue this request
@@ -125,10 +127,11 @@ export function createApiClient(baseURL?: string): AxiosInstance {
           return client(originalRequest);
         } catch (refreshError) {
           processQueue(refreshError, null);
-          // Revoke local tokens on failed refresh
-          await SecureStorage.removeItem(ACCESS_TOKEN_KEY);
-          await SecureStorage.removeItem(REFRESH_TOKEN_KEY);
-          return Promise.reject(refreshError);
+          // The session is over (expired, revoked, or the user disabled): sign out on the device.
+          await useAuthStore.getState().logout();
+          return Promise.reject(
+            new ApiError(401, { code: 'session_expired', message: 'Sign in again' }),
+          );
         } finally {
           isRefreshing = false;
         }

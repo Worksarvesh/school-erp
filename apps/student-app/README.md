@@ -1,10 +1,15 @@
-# Student App (V1.2, UI only)
+# Student App (V1.2)
 
-Expo Router app for students and parents. **Mock data only**: no API calls, no real sign-in.
-Shared design system and auth plumbing come from the workspace packages:
+Expo Router app for students. V1 has only the Student role: there is no parent sign-in (decided
+2026-12-08; see `docs/decisions.md` "Parent login out of V1"). **Sign-in, Home's header, Profile and
+Syllabus use the real API** (`docs/api/student-auth.md`); the other screens still show mock data
+behind one flag (see "Real API and mock data" below). Shared design system and auth plumbing come
+from the workspace packages:
 
 - `@school-erp/ui`: theme (`ThemeProvider`, `useTheme`), `Screen`, `Header`, `Button`, `Input`, `Card`, `Badge`, `Avatar`, `StateView`.
-- `@school-erp/mobile-core`: `useAuthStore` (the root layout guard reads it), `SecureStorage`.
+- `@school-erp/mobile-core`: `useAuthStore` (the root layout guard reads it), `SecureStorage`
+  (tokens), `apiClient` (adds the access token, refreshes it once on a 401, signs out when the
+  refresh fails).
 - Icons: `lucide-react-native`.
 
 ## Run it (Windows PowerShell, from the repo root)
@@ -18,23 +23,28 @@ pnpm --filter student-app typecheck
 
 Press `a` in the Expo terminal for Android or scan the QR code with Expo Go.
 
+The API address comes from `EXPO_PUBLIC_API_URL`; a development build falls back to
+`http://localhost:3000` (a phone needs the PC's LAN address instead, e.g.
+`$env:EXPO_PUBLIC_API_URL = "http://192.168.1.10:3000"`). A release build refuses to start without
+an `https://` address. The API allows the Expo web dev server (`http://localhost:8081`) in
+development.
+
 ## Flow (V1.2 spec)
 
-1. Splash -> Role select (Student / Parents) -> Login.
-2. Login is role-aware (`src/features/auth/screens/RoleAwareLoginScreen.tsx`):
-   - **Student**: username (placeholder `sch0001s0001`) + password with Show/Hide. "Forgot Password?"
-     opens Contact School Admin. There is no reset form.
-   - **Parent**: mobile (+91, 10 digits, must start 6-9) + "Send OTP" -> OTP screen. No password.
-     Mock: `9000000000` shows "No account found for this number. Please contact your school." with a
-     Contact School button.
-3. OTP (parents): 6 boxes, auto-advance, 40 s resend timer (`OTP_RESEND_COOLDOWN_SECONDS`), Verify enabled at 6 digits. Any 6 digits work.
-4. Profile completion (students only) never blocks Home. Shown once after a student's first login;
-   Skip, Save and Back all go to Home. School fields are read-only ("Verified by School"); only height
-   and blood group are editable. Parents never see it.
-5. Home: school header, greeting, bell, hero card, exactly 7 tiles (Time Table, Homework, Attendance,
-   Exams, Results, Syllabus, Notices) and one School Notices card. Parents get a child switcher
-   (2 mock children at different schools).
-6. Tabs: Home, Academic, Messages, Profile (one `TABS` constant in `app/(tabs)/_layout.tsx`).
+1. Splash -> Login (there is no role select: V1 has only students).
+2. Login (`src/features/auth/screens/StudentLoginScreen.tsx`): username (e.g. `sch0001s0001`) +
+   password with Show/Hide (`POST /v1/auth/login`). A temporary password opens **Set a new
+   password** (`(auth)/change-password`) first; the session is stored only after the change.
+   "Forgot Password?" opens Contact School Admin.
+3. The language picked on the sign-in screen is saved to the account after sign-in; otherwise the
+   account's saved language is applied.
+4. Profile completion never blocks Home. Shown once after a student's first login; Skip, Save and
+   Back all go to Home. School fields come from the student's record (read-only); what the
+   student types is kept on the device only.
+5. Home: school header, greeting, class, bell, hero card, the tiles and one School Notices card.
+6. Profile: the school record, including the guardian's name, mobile and relation (contact data
+   the school saved; the guardian has no account).
+7. Tabs: Home, Academic, Messages, Profile (one `TABS` constant in `app/(tabs)/_layout.tsx`).
    Messages is an empty-state placeholder. Fees is out of V1 and hidden from the tab bar.
 
 ## Navigation and guard
@@ -42,26 +52,39 @@ Press `a` in the Expo terminal for Android or scan the QR code with Expo Go.
 `app/_layout.tsx` guards every route with `useAuthStore`:
 
 - Signed out, outside `(auth)` -> `/(auth)/splash`.
-- Signed in, still in `(auth)` -> students who have not seen the profile prompt go to
-  `/(onboarding)/complete-profile`, everyone else to `/(tabs)` (`landingRouteAfterSignIn` in
-  `src/state/session.ts`).
+- Signed in, still in `(auth)` -> `/(onboarding)/complete-profile` until the student has seen the
+  profile prompt once, then `/(tabs)` (`landingRouteAfterSignIn` in `src/state/session.ts`).
 
 | Group          | Routes                                                                                                                |
 | -------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `(auth)`       | `splash`, `role-select`, `login`, `otp`, `contact-admin`                                                              |
+| `(auth)`       | `splash`, `login`, `change-password`, `contact-admin`                                                                 |
 | `(onboarding)` | `complete-profile`                                                                                                    |
 | `(tabs)`       | `index` (Home), `academic`, `messages`, `profile` (`fees` kept on disk, hidden)                                       |
 | root stack     | `timetable`, `attendance`, `homework`, `examinations`, `examinations/results`, `syllabus`, `notices`, `notifications` |
 
 Route files are one-line re-exports; screens live in `src/features/<feature>/screens`.
 
-## Mock data and switches
+## Real API and mock data
 
-- `src/mock/student.ts`: student, parent, two linked children, `MOCK_UNREGISTERED_PARENT_MOBILE`
-  (`9000000000`) and `MOCK_FLAGS.parentMobileMissing` (set to `true` to demo the editable parent
-  mobile with the "Pending confirmation by school" badge).
-- `src/mock/auth.ts`: placeholder sign-in result passed to `useAuthStore.setSession`.
-- `src/core/mocks/*`: data used by the academic screens (timetable, homework, exams, notices...).
+**On the API** (`src/api/studentApi.ts`, hooks in `src/api/account.ts`):
+
+| Screen                       | API                                                                  |
+| ---------------------------- | -------------------------------------------------------------------- |
+| Sign-in, new password        | `/v1/auth/login`, `/v1/me/password`                                  |
+| Language pick                | `GET /v1/me`, `PATCH /v1/me/preferences`                             |
+| Home header                  | `GET /v1/me/student`                                                 |
+| Profile (school record)      | the same                                                             |
+| Syllabus (all three screens) | `GET /v1/schools/:schoolId/my-syllabi`                               |
+| Sign out                     | `POST /v1/auth/logout`, then the device forgets the tokens and cache |
+
+**Still mock**, behind the one flag `USE_MOCK_DATA_FOR_UNWIRED_SCREENS` in
+`src/config/mock-data.ts` (`true`: sample data as before; `false`: these routes show "Coming
+soon"): Time Table, Homework, Attendance, Exams and Results, School Notices, Notifications, the
+Academic tab's cards, and Home's unread badge. The fields a student edits in Profile (height,
+contact, safety) are kept on the device only; there is no API for them yet.
+
+Sample data: `src/mock/*` and `src/core/mocks/*` (the screens above); `src/mock/account.ts` and
+`src/mock/syllabus.ts` are the API-shaped answers the tests use.
 
 To see the flow from the start again, sign out from the Profile tab. To see the profile prompt
 again, clear the app's storage (Android: Settings -> Apps -> Expo Go -> Storage -> Clear data).
@@ -75,5 +98,11 @@ again, clear the app's storage (Android: Settings -> Apps -> Expo Go -> Storage 
 
 ## Tests
 
-Unit tests are not set up in this app yet (no jest). Adding jest, `jest-expo` and
-`@testing-library/react-native` needs approval because it changes the root lockfile.
+```powershell
+pnpm --filter student-app test
+```
+
+Jest (`jest-expo`, `@testing-library/react-native`). `jest.setup.ts` replaces `@/api/studentApi`
+with the sample answers in `src/mock/account.ts` and `src/mock/syllabus.ts`; a test overrides one
+call with `jest.mocked(studentApi.x).mockRejectedValueOnce(...)`. `src/test-utils.tsx` gives each
+render its own query cache.

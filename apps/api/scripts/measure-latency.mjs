@@ -117,12 +117,20 @@ async function setup() {
   console.log(`${STUDENT_NAME}: ${student.row.username}`);
   const adminTokens = await signInIssued(admin.row.username, adminTemp);
   const studentTokens = await signInIssued(student.row.username, studentTemp);
-  return {
+  const t = {
     principal: principal.accessToken,
     admin: adminTokens.accessToken,
     adminSchool: admin.schoolId,
     student: studentTokens.accessToken,
+    // Access tokens last 15 minutes and a run takes longer: sign in again (untimed) before each
+    // request group.
+    async refresh() {
+      t.principal = (await login(PRINCIPAL_EMAIL, PASSWORD)).accessToken;
+      t.admin = (await login(admin.row.username, PASSWORD)).accessToken;
+      t.student = (await login(student.row.username, PASSWORD)).accessToken;
+    },
   };
+  return t;
 }
 
 async function measure(name, run, { warm = 5, cold = 3 } = {}) {
@@ -146,7 +154,7 @@ const median = (xs) => {
 
 async function main() {
   const t = await setup();
-  const get = (path, token) => async (tag) => call('GET', path, { token, tag });
+  const get = (path, who) => async (tag) => call('GET', path, { token: t[who], tag });
   const s = `/schools/${SUNRISE}`;
   const results = [];
   // OTP: at most one request per 40 s and five per 15 min per phone, so 3 warm + 2 cold here.
@@ -180,19 +188,20 @@ async function main() {
     ),
   );
   const requests = [
-    ['GET /me', get('/me', t.principal)],
-    ['GET profile', get(`${s}/profile`, t.principal)],
-    ['GET academic-years', get(`${s}/academic-years`, t.principal)],
-    ['GET classes', get(`${s}/classes`, t.principal)],
-    ['GET sections', get(`${s}/sections`, t.principal)],
-    ['GET subjects', get(`${s}/subjects`, t.principal)],
-    ['GET approvals (Principal)', get(`${s}/approvals`, t.principal)],
-    ['GET approvals/mine (Admin)', get(`/schools/${t.adminSchool}/approvals/mine`, t.admin)],
-    ['GET staff', get(`${s}/staff`, t.principal)],
-    ['GET students', get(`${s}/students`, t.principal)],
-    ['GET my-syllabi (Student)', get(`${s}/my-syllabi`, t.student)],
+    ['GET /me', get('/me', 'principal')],
+    ['GET profile', get(`${s}/profile`, 'principal')],
+    ['GET academic-years', get(`${s}/academic-years`, 'principal')],
+    ['GET classes', get(`${s}/classes`, 'principal')],
+    ['GET sections', get(`${s}/sections`, 'principal')],
+    ['GET subjects', get(`${s}/subjects`, 'principal')],
+    ['GET approvals (Principal)', get(`${s}/approvals`, 'principal')],
+    ['GET approvals/mine (Admin)', get(`/schools/${t.adminSchool}/approvals/mine`, 'admin')],
+    ['GET staff', get(`${s}/staff`, 'principal')],
+    ['GET students', get(`${s}/students`, 'principal')],
+    ['GET my-syllabi (Student)', get(`${s}/my-syllabi`, 'student')],
   ];
   for (const [name, run] of requests) {
+    await t.refresh();
     results.push(await measure(name, run));
   }
 

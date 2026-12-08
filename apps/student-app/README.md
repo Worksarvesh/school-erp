@@ -53,8 +53,8 @@ development.
 `app/_layout.tsx` guards every route with `useAuthStore`:
 
 - Signed out, outside `(auth)` -> `/(auth)/splash`.
-- Signed in, still in `(auth)` -> `/(onboarding)/complete-profile` until the student has seen the
-  profile prompt once, then `/(tabs)` (`landingRouteAfterSignIn` in `src/state/session.ts`).
+- Signed in, still in `(auth)` -> `/(onboarding)/complete-profile` until this student has seen the
+  profile prompt once on this device (kept per student), then `/(tabs)` (`landingRouteAfterSignIn` in `src/state/session.ts`).
 
 | Group          | Routes                                                                                                                |
 | -------------- | --------------------------------------------------------------------------------------------------------------------- |

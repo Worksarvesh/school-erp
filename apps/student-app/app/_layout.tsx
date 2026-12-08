@@ -20,7 +20,6 @@ function RootNavigationGate() {
 
   const isHydrating = useAuthStore((state) => state.isHydrating);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const sessionHydrated = useSession((state) => state.isHydrated);
   const profilePromptSeen = useSession((state) => state.profilePromptSeen);
   const hydrateSession = useAuthStore((state) => state.hydrateSession);
   // A font load error falls back to the system font instead of blocking the app.
@@ -30,12 +29,11 @@ function RootNavigationGate() {
 
   useEffect(() => {
     hydrateSession();
-    void useSession.getState().hydrate();
     void useLanguage.getState().hydrate();
   }, [hydrateSession]);
 
   useEffect(() => {
-    if (isHydrating || !sessionHydrated) return;
+    if (isHydrating) return;
 
     const inAuthGroup = segments[0] === '(auth)';
 
@@ -49,9 +47,9 @@ function RootNavigationGate() {
     } else if (!USE_MOCK_DATA_FOR_UNWIRED_SCREENS && isMockRoute(segments[0])) {
       router.replace('/coming-soon'); // screens not on the API yet, with sample data turned off
     }
-  }, [isHydrating, sessionHydrated, isAuthenticated, profilePromptSeen, segments, router]);
+  }, [isHydrating, isAuthenticated, profilePromptSeen, segments, router]);
 
-  if (isHydrating || !sessionHydrated || !fontsReady || !languageHydrated) {
+  if (isHydrating || !fontsReady || !languageHydrated) {
     return (
       <Screen>
         <StateView state="loading" title={t('app.starting')} />

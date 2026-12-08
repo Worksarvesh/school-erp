@@ -5,6 +5,7 @@ import { useAuthStore } from '@school-erp/mobile-core';
 import { studentApi, toSession } from '@/api/studentApi';
 import type { SignInResult } from '@/api/types';
 import { useLanguage } from '@/i18n';
+import { useSession } from '@/state/session';
 
 /**
  * A sign-in that still needs a new password (temporary password). Held in memory only, never on
@@ -48,7 +49,7 @@ export async function finishSignIn(
     usePendingSignIn.getState().set({ result, currentPassword });
     return 'change-password';
   }
-  await useAuthStore.getState().setSession(toSession(result));
+  await storeSession(result);
   return 'signed-in';
 }
 
@@ -62,5 +63,11 @@ export async function completePasswordChange(newPassword: string): Promise<void>
     headers: { Authorization: `Bearer ${pending.result.accessToken}` },
   });
   usePendingSignIn.getState().set(null);
-  await useAuthStore.getState().setSession(toSession(pending.result));
+  await storeSession(pending.result);
+}
+
+/** This student's "profile prompt shown" flag first, so the landing route uses it. */
+async function storeSession(result: SignInResult): Promise<void> {
+  await useSession.getState().loadProfilePromptSeen(result.user.id);
+  await useAuthStore.getState().setSession(toSession(result));
 }

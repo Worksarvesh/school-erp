@@ -7,8 +7,8 @@ import type { BloodGroup, Gender } from '@/mock/student';
  * the optional profile fields kept on this device.
  *
  * Sign-in itself (isAuthenticated, tokens) stays in @school-erp/mobile-core's useAuthStore, which
- * the root layout guard reads. "Prompt seen" is kept on the device so the profile prompt is shown
- * only once after a student's first login. V1 has only the Student role.
+ * the root layout guard reads. "Prompt seen" is kept on the device per student, so the profile
+ * prompt is shown once after each student's first login on it. V1 has only the Student role.
  */
 export interface OptionalProfile {
   /** Required fields the student confirmed or corrected on the profile-completion screen. */
@@ -35,45 +35,34 @@ export interface OptionalProfile {
   pendingParentMobile?: string;
 }
 
-const PROFILE_PROMPT_KEY = 'student_app_profile_prompt_seen';
+// Secure-store keys allow only letters, digits, '.', '-' and '_'; user ids are UUIDs.
+const promptKey = (userId: string) => `student_app_profile_prompt_seen.${userId}`;
 
 interface SessionState {
   profilePromptSeen: boolean;
-  isHydrated: boolean;
+  /** The student the flag above belongs to (null after a restart until the next sign-in). */
+  promptUserId: string | null;
   optionalProfile: OptionalProfile;
-  hydrate: () => Promise<void>;
+  /** Reads this student's flag; call before storing the session so the landing route is right. */
+  loadProfilePromptSeen: (userId: string) => Promise<void>;
   markProfilePromptSeen: () => Promise<void>;
   saveProfile: (profile: OptionalProfile) => void;
 }
 
-let hydration: Promise<void> | null = null;
-
 export const useSession = create<SessionState>((set, get) => ({
   profilePromptSeen: false,
-  isHydrated: false,
+  promptUserId: null,
   optionalProfile: {},
 
-  hydrate: () => {
-    if (!hydration) {
-      hydration = (async () => {
-        try {
-          const storedSeen = await SecureStorage.getItem(PROFILE_PROMPT_KEY);
-          // A value set in this run (before hydration finished) wins over the stored one.
-          set({
-            profilePromptSeen: get().profilePromptSeen || storedSeen === 'true',
-            isHydrated: true,
-          });
-        } catch {
-          set({ isHydrated: true });
-        }
-      })();
-    }
-    return hydration;
+  loadProfilePromptSeen: async (userId) => {
+    const stored = await SecureStorage.getItem(promptKey(userId)).catch(() => null);
+    set({ profilePromptSeen: stored === 'true', promptUserId: userId });
   },
 
   markProfilePromptSeen: async () => {
     set({ profilePromptSeen: true });
-    await SecureStorage.setItem(PROFILE_PROMPT_KEY, 'true');
+    const userId = get().promptUserId;
+    if (userId) await SecureStorage.setItem(promptKey(userId), 'true');
   },
 
   saveProfile: (optionalProfile) => set({ optionalProfile }),
@@ -83,7 +72,7 @@ export const useSession = create<SessionState>((set, get) => ({
 // ends (sign-out, failed refresh) drops them, so the next student on this device never sees them.
 useAuthStore.subscribe((now, before) => {
   if (before.isAuthenticated && !now.isAuthenticated) {
-    useSession.getState().saveProfile({});
+    useSession.setState({ optionalProfile: {}, profilePromptSeen: false, promptUserId: null });
   }
 });
 

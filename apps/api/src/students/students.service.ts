@@ -11,7 +11,7 @@ import { dbCall } from '../common/db-errors.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { withSchoolContext } from '../database/school-context.js';
+import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
@@ -416,6 +416,62 @@ export class StudentsService {
           : null,
       };
     });
+  }
+
+  /**
+   * Student App (GET /v1/me/student): the signed-in student's own record, with class, academic
+   * year and the school's name and contacts. Null when the caller is not an active student.
+   */
+  async myStudentProfile(userId: string) {
+    const memberships = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findMany({
+        where: { userId, role: 'student', status: 'active' },
+        orderBy: { createdAt: 'asc' },
+        select: { schoolId: true },
+      }),
+    );
+    for (const { schoolId } of memberships) {
+      const tenant = { schoolId, userId };
+      const found = await withSchoolContext(this.prisma, schoolId, async (tx) => {
+        const row = await tx.student.findFirst({
+          where: { userId, status: { in: ['admitted', 'active'] } },
+          select: STUDENT_SELECT,
+        });
+        if (!row) {
+          return null;
+        }
+        const yearId = row.enrollments[0]?.academicYearId;
+        const [school, year] = await Promise.all([
+          tx.school.findUniqueOrThrow({
+            where: { id: schoolId },
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              city: true,
+              contactPhone: true,
+              contactEmail: true,
+            },
+          }),
+          yearId
+            ? tx.academicYear.findUnique({ where: { id: yearId }, select: { name: true } })
+            : null,
+        ]);
+        return { row, school, yearName: year?.name ?? null };
+      });
+      if (found) {
+        // The user id stays inside the API.
+        const [card] = (await this.present(tenant, [found.row])).map(
+          ({ userId: _userId, enrollment, ...student }) => ({
+            ...student,
+            enrollment: enrollment && { ...enrollment, academicYearName: found.yearName },
+            school: { ...found.school, logoUrl: null },
+          }),
+        );
+        return card!;
+      }
+    }
+    return null;
   }
 
   /**

@@ -22,15 +22,22 @@ export interface HomeworkItem {
   done: boolean;
   doneOn: string | null;
   marks: number | null;
+  /** The student's own "done" from this app (`done` is the teacher's tick). */
+  markedDoneOn: string | null;
+}
+
+/** `/v1/schools/<id>` of the signed-in student's school. */
+export async function studentSchoolPath(): Promise<string> {
+  const me = await apiClient.get<Me>('/v1/me');
+  const school = me.data.schools.find((s) => s.roles.includes('student'));
+  if (!school) throw new Error('not_a_student');
+  return `/v1/schools/${school.schoolId}`;
 }
 
 /** The signed-in student's assignments, from their class's homework. */
 export async function myHomework(): Promise<HomeworkItem[]> {
-  const me = await apiClient.get<Me>('/v1/me');
-  const school = me.data.schools.find((s) => s.roles.includes('student'));
-  if (!school) return [];
   const { data } = await apiClient.get<{ items: HomeworkItem[] }>(
-    `/v1/schools/${school.schoolId}/homework/mine`,
+    `${await studentSchoolPath()}/homework/mine`,
   );
   return data.items;
 }

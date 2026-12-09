@@ -127,35 +127,49 @@ describe('8 student sees own data only', () => {
     expect(text).not.toContain(w.ids.s8B);
   });
 
-  step('results: hidden until published, then own marks only', async () => {
-    const examId = (
-      await ok<{ id: string }>(
-        w.as('admin').post('/exams', { name: 'Unit Test 1', maxMarks: 50, passMarks: 17 }),
+  step(
+    'results: hidden until published; Admin asks, Principal approves; then own marks only',
+    async () => {
+      const examId = (
+        await ok<{ id: string }>(
+          w.as('admin').post('/exams', { name: 'Unit Test 1', maxMarks: 50, passMarks: 17 }),
+          201,
+        )
+      ).id;
+      await ok(
+        w.as('t1').put('/marks/sheet', {
+          examId,
+          sectionId: w.ids.s8A,
+          subjectId: w.ids.math,
+          submit: true,
+          entries: [
+            { studentId: w.ids.student.s1, marks: 37, absent: false },
+            { studentId: w.ids.student.s2, marks: 29, absent: false },
+          ],
+        }),
+        200,
+      );
+      const res = await ok(s1().get(STUDENT_ROUTES.results), 200);
+      const text = JSON.stringify(res);
+      expect(text).not.toContain('Unit Test 1');
+      expect(text).not.toContain('37');
+      // The Admin cannot publish directly; it asks, and the Principal approves.
+      await ok(w.as('admin').post(STUDENT_ROUTES.publishResults(examId)), 403);
+      const req = await ok<{ request: { id: string } }>(
+        w.as('admin').post('/approvals', {
+          type: 'results_publication',
+          title: 'Unit Test 1 results',
+          payload: { examId },
+        }),
         201,
-      )
-    ).id;
-    await ok(
-      w.as('t1').put('/marks/sheet', {
-        examId,
-        sectionId: w.ids.s8A,
-        subjectId: w.ids.math,
-        submit: true,
-        entries: [
-          { studentId: w.ids.student.s1, marks: 37, absent: false },
-          { studentId: w.ids.student.s2, marks: 29, absent: false },
-        ],
-      }),
-      200,
-    );
-    const res = await ok(s1().get(STUDENT_ROUTES.results), 200);
-    const text = JSON.stringify(res);
-    expect(text).not.toContain('Unit Test 1');
-    expect(text).not.toContain('37');
-    // Once the Principal publishes, the student sees their own marks only.
-    await ok(w.as('principal').post(STUDENT_ROUTES.publishResults(examId)), 200);
-    const after = JSON.stringify(await ok(s1().get(STUDENT_ROUTES.results), 200));
-    expect(after).toContain('Unit Test 1');
-    expect(after).toContain('37');
-    expect(after).not.toContain('29');
-  });
+      );
+      const pending = JSON.stringify(await ok(s1().get(STUDENT_ROUTES.results), 200));
+      expect(pending).not.toContain('Unit Test 1');
+      await ok(w.as('principal').post(`/approvals/${req.request.id}/approve`), 200);
+      const after = JSON.stringify(await ok(s1().get(STUDENT_ROUTES.results), 200));
+      expect(after).toContain('Unit Test 1');
+      expect(after).toContain('37');
+      expect(after).not.toContain('29');
+    },
+  );
 });

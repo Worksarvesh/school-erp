@@ -81,6 +81,7 @@ export const TYPE_PERMISSION: Partial<Record<ApprovalType, PermissionKey>> = {
   academic_year: 'academics.request_change',
   timetable: 'academics.request_change',
   timetable_publication: 'academics.request_change',
+  results_publication: 'exams.manage',
 };
 
 /** Display name of a role in messages, e.g. "Vice Principal". */

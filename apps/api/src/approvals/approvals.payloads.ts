@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { isUuid } from '../common/uuid.js';
 import { plainToInstance } from 'class-transformer';
 import { validateSync, type ValidationError } from 'class-validator';
 import type { ApprovalType } from '../generated/prisma/enums.js';
@@ -51,6 +52,7 @@ export type ValidPayload =
   | { kind: 'setup'; dto: SetupChange }
   | { kind: 'year'; dto: AcademicYearChange }
   | { kind: 'holiday'; data: HolidayPayload }
+  | { kind: 'results'; examId: string }
   | { kind: 'record'; data: Record<string, unknown> };
 
 /** Checks a request's payload for its type; throws 400 with the problems found. */
@@ -97,6 +99,13 @@ export function validatePayload(
   }
   if (type === 'academic_year' && 'startsOn' in payload) {
     return { kind: 'year', dto: check(AcademicYearChange, payload) };
+  }
+  // With an examId the exam's results are published on approval; older requests only record it.
+  if (type === 'results_publication' && 'examId' in payload) {
+    if (typeof payload.examId !== 'string' || !isUuid(payload.examId)) {
+      throw invalid(['payload.examId must be a UUID']);
+    }
+    return { kind: 'results', examId: payload.examId };
   }
   if (type === 'holiday') {
     const problems = holidayProblems(payload);

@@ -10,5 +10,6 @@ import { ExamsService } from './exams.service.js';
   imports: [AcademicsModule, StudentsModule, TimetableModule],
   controllers: [ExamsController, MarksController],
   providers: [ExamsService],
+  exports: [ExamsService],
 })
 export class ExamsModule {}

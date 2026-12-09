@@ -279,7 +279,9 @@ describe('results', () => {
     await as('principalB', SCHOOL_B).post(`/exams/${term}/publish-results`).expect(404);
     const published = await as('principal').post(`/exams/${term}/publish-results`).expect(200);
     expect(published.body.resultsPublishedAt).toEqual(expect.any(String));
-    await as('admin').post(`/exams/${term}/publish-results`).expect(200);
+    await as('principal').post(`/exams/${term}/publish-results`).expect(200); // once only
+    // The Admin cannot publish directly: it asks through a results_publication approval.
+    await as('admin').post(`/exams/${term}/publish-results`).expect(403);
 
     const s1 = (await as('s1').get('/exams/my-results').expect(200)).body.items;
     expect(s1).toEqual([
@@ -303,5 +305,43 @@ describe('results', () => {
       `SELECT count(*)::int AS n FROM audit_logs WHERE action = 'exam.results_published'`,
     );
     expect(audits.rows[0].n).toBe(1);
+  });
+
+  it('the Admin asks to publish; results reach students only after the Principal approves', async () => {
+    const ask = (examId: string) =>
+      as('admin')
+        .post('/approvals', {
+          type: 'results_publication',
+          title: 'Unit Test 1 results',
+          payload: { examId },
+        })
+        .expect(201)
+        .then((r) => r.body.request.id as string);
+    const names = async () =>
+      ((await as('s1').get('/exams/my-results').expect(200)).body.items as { name: string }[]).map(
+        (e) => e.name,
+      );
+
+    const rejected = await ask(unit);
+    await as('principal').post(`/approvals/${rejected}/reject`, { reason: 'Not yet' }).expect(200);
+    expect(await names()).toEqual(['Mid Term']);
+
+    const req = await ask(unit);
+    expect(await names()).toEqual(['Mid Term']); // pending: still hidden
+    await as('admin').post(`/approvals/${req}/approve`).expect(403);
+    await as('principal').post(`/approvals/${req}/approve`).expect(200);
+    expect((await names()).sort()).toEqual(['Mid Term', 'Unit Test 1']);
+    const unitRow = (await as('s1').get('/exams/my-results').expect(200)).body.items.find(
+      (e: { id: string }) => e.id === unit,
+    );
+    expect(unitRow.subjects).toEqual([{ subjectName: 'Mathematics', marks: 20, absent: false }]);
+    // A request must name an exam.
+    await as('admin')
+      .post('/approvals', {
+        type: 'results_publication',
+        title: 'x',
+        payload: { examId: 'not-a-uuid' },
+      })
+      .expect(400);
   });
 });

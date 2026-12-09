@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
 import { AcademicsService } from '../academics/academics.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { dbCall } from '../common/db-errors.js';
@@ -95,23 +96,38 @@ export class ExamsService {
    * see only submitted mark sheets of published exams.
    */
   async publishResults(tenant: TenantContext, examId: string) {
-    await this.exam(tenant, examId);
-    await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
-      const { count } = await tx.exam.updateMany({
-        where: { id: examId, resultsPublishedAt: null },
-        data: { resultsPublishedAt: new Date(), resultsPublishedBy: tenant.userId },
-      });
-      if (count) {
-        await this.audit.recordIn(tx, {
-          action: 'exam.results_published',
-          schoolId: tenant.schoolId,
-          actorUserId: tenant.userId,
-          targetType: 'exam',
-          targetId: examId,
-        });
-      }
-    });
+    await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+      this.publishResultsIn(tx, tenant, examId, tenant.userId),
+    );
     return this.exam(tenant, examId);
+  }
+
+  /**
+   * Publishes inside the caller's transaction (direct route, or an approved results_publication
+   * request); `publishedBy` is who decided. Once only; 404 for an exam not in this school.
+   */
+  async publishResultsIn(
+    tx: Prisma.TransactionClient,
+    tenant: TenantContext,
+    examId: string,
+    publishedBy: string,
+  ): Promise<string> {
+    const exam = await tx.exam.findUnique({ where: { id: examId }, select: { id: true } });
+    if (!exam) throw fail(HttpStatus.NOT_FOUND, 'not_found', 'Exam not found');
+    const { count } = await tx.exam.updateMany({
+      where: { id: examId, resultsPublishedAt: null },
+      data: { resultsPublishedAt: new Date(), resultsPublishedBy: publishedBy },
+    });
+    if (count) {
+      await this.audit.recordIn(tx, {
+        action: 'exam.results_published',
+        schoolId: tenant.schoolId,
+        actorUserId: publishedBy,
+        targetType: 'exam',
+        targetId: examId,
+      });
+    }
+    return examId;
   }
 
   /**

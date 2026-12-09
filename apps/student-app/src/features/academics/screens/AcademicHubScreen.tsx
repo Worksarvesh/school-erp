@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -12,7 +12,7 @@ import {
 import { mockHomeworkDue, type MockHomeworkDue } from '@/mock/academic';
 import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
-import { homeImages } from '@/theme/images';
+import { MyAvatar } from '@/components/DefaultAvatar';
 
 const DUE_RED = '#C81E1E';
 
@@ -72,7 +72,7 @@ export function AcademicHubScreen() {
           style={styles.headerButton}
         >
           <View style={styles.photo}>
-            <Image source={homeImages.avatar} style={styles.photoImage} resizeMode="contain" />
+            <MyAvatar size={38} />
           </View>
         </Pressable>
       </View>
@@ -138,7 +138,6 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       justifyContent: 'center',
       overflow: 'hidden',
     },
-    photoImage: { width: 30, height: 30 },
     pressed: { opacity: 0.75 },
     card: {
       backgroundColor: colors.surface,

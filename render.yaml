@@ -66,3 +66,21 @@ services:
       # The API service's https URL, e.g. https://school-erp-api.onrender.com
       - key: API_URL
         sync: false
+
+  # Company staff only (Super Admin, School Verifier): principal verification requests.
+  - type: web
+    name: school-erp-platform-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: apps/platform-web
+    buildCommand: echo "no build step"
+    startCommand: node scripts/serve.mjs
+    healthCheckPath: /
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # The API service's https URL, e.g. https://school-erp-api.onrender.com
+      - key: API_URL
+        sync: false

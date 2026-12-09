@@ -27,6 +27,7 @@
     "seed": "nest build && node --env-file-if-exists=../../.env dist/seed/seed.js",
     "seed:passwords": "nest build && node --env-file-if-exists=../../.env dist/seed/seed-passwords.js",
     "seed:attendance": "nest build && node --env-file-if-exists=../../.env dist/seed/seed-attendance.js",
+    "reset:staging": "nest build && node --env-file-if-exists=../../.env dist/seed/reset-staging.js",
     "postinstall": "prisma generate"
   },
   "dependencies": {

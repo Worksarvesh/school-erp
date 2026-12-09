@@ -14,7 +14,13 @@ pnpm --filter platform-web run start
 
 Open http://localhost:5182/. Sign in with `verifier@demo.school-erp.test` (School Verifier) or `superadmin@demo.school-erp.test` (Company Super Admin). The password is `SEED_DEMO_PASSWORD` from `.env` (run `pnpm --filter api run seed` once). Any other account gets "Not authorised".
 
-`PORT` and `API_URL` change the port and the API address.
+`PORT` and `API_URL` change the port and the API address. Against the staging API on Render:
+
+```powershell
+$env:API_URL = 'https://school-erp-api.onrender.com'; pnpm --filter platform-web run start
+```
+
+Sign in there with the Super Admin that `pnpm --filter api run reset:staging` created (`SUPER_ADMIN_EMAIL`). The same app runs on Render as `school-erp-platform-web` (`render.yaml`).
 
 ## Screens
 

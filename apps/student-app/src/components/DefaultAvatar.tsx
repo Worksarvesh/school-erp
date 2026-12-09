@@ -22,8 +22,7 @@ export function DefaultAvatar({ gender, size }: { gender: AvatarGender; size: nu
       width={size}
       height={size}
       style={{ borderRadius: size / 2 }}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      aria-hidden
     >
       <Rect width="64" height="64" fill="#DCE6F2" />
       {f ? <Path d="M13 40c0-17 8-28 19-28s19 11 19 28v24H13z" fill={hair} /> : null}

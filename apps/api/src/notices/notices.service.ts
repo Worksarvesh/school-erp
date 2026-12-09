@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AcademicsService } from '../academics/academics.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { TimetableService } from '../timetable/timetable.service.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -55,6 +56,7 @@ export class NoticesService {
     private readonly students: StudentsService,
     private readonly academics: AcademicsService,
     private readonly assignments: AssignmentsService,
+    private readonly timetable: TimetableService,
   ) {}
 
   async list(tenant: TenantContext, query: ListNoticesQuery) {
@@ -160,12 +162,15 @@ export class NoticesService {
     const or: Prisma.NoticeWhereInput[] = [];
     if (roles.includes('teacher')) {
       ['staff', 'teaching_staff'].forEach((a) => audiences.add(a as NoticeAudience));
-      // Section notices: only for the sections this teacher teaches (user decision 2026-12-09).
+      // Section notices: only for the sections this teacher teaches (user decision 2026-12-09),
+      // from assignments or the timetable, as homework and marks use.
       const t = await this.assignments.teachingOf(tenant.schoolId, tenant.userId);
+      const slots = await this.timetable.pairsOf(tenant);
       const mine = [
         ...new Set([
           ...(t.classTeacherSectionId ? [t.classTeacherSectionId] : []),
           ...t.subjects.map((x) => x.sectionId),
+          ...slots.map((x) => x.sectionId),
         ]),
       ];
       if (mine.length) {
@@ -175,6 +180,7 @@ export class NoticesService {
     if (roles.some((r) => r !== 'teacher' && r !== 'student' && r !== 'parent')) {
       ['staff', 'non_teaching_staff'].forEach((a) => audiences.add(a as NoticeAudience));
     }
+    if (roles.includes('school_admin')) audiences.add('admins');
     if (roles.includes('student')) {
       audiences.add('students');
       const me = await this.students.studentSectionOf(tenant.schoolId, tenant.userId);

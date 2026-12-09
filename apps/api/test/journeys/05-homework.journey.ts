@@ -41,14 +41,12 @@ journey('5 homework: assign -> student sees -> done', (step) => {
       )
     ).id;
     await ok(
-      w
-        .as('t2')
-        .post('/homework', {
-          sectionId: w.ids.s8A,
-          subjectId: w.ids.math,
-          title: 'x',
-          dueDate: day(2),
-        }),
+      w.as('t2').post('/homework', {
+        sectionId: w.ids.s8A,
+        subjectId: w.ids.math,
+        title: 'x',
+        dueDate: day(2),
+      }),
       403,
     );
   });

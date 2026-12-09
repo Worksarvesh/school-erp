@@ -7,11 +7,13 @@ import { buildWorld, day, ok, OTHER, TODAY, type World } from './support/world.j
 
 // Track B student read routes (school-scoped, under /v1/schools/:schoolId). Adjust at integration.
 const STUDENT_ROUTES = {
-  attendanceMonth: (month: string) => `/attendance/student?month=${month}`,
+  // GET /attendance/my returns the whole year so far with monthly and overall percentages.
+  attendanceMonth: (_month: string) => '/attendance/my',
   notices: '/notices',
   homework: '/homework/mine',
   timetable: '/timetable/mine',
-  results: '/results/mine',
+  results: '/exams/my-results',
+  publishResults: (examId: string) => `/exams/${examId}/publish-results`,
 };
 
 let w: World;
@@ -73,25 +75,21 @@ describe('8 student sees own data only', () => {
 
   step('homework: their own section’s only', async () => {
     await ok(
-      w
-        .as('t1')
-        .post('/homework', {
-          sectionId: w.ids.s8A,
-          subjectId: w.ids.math,
-          title: 'Maths 8A',
-          dueDate: day(2),
-        }),
+      w.as('t1').post('/homework', {
+        sectionId: w.ids.s8A,
+        subjectId: w.ids.math,
+        title: 'Maths 8A',
+        dueDate: day(2),
+      }),
       201,
     );
     await ok(
-      w
-        .as('t2')
-        .post('/homework', {
-          sectionId: w.ids.s8B,
-          subjectId: w.ids.science,
-          title: 'Science 8B',
-          dueDate: day(2),
-        }),
+      w.as('t2').post('/homework', {
+        sectionId: w.ids.s8B,
+        subjectId: w.ids.science,
+        title: 'Science 8B',
+        dueDate: day(2),
+      }),
       201,
     );
     const res = await ok<{ items: { title: string }[] }>(s1().get(STUDENT_ROUTES.homework), 200);
@@ -129,7 +127,7 @@ describe('8 student sees own data only', () => {
     expect(text).not.toContain(w.ids.s8B);
   });
 
-  step('results: an unpublished exam is not shown (depends on Track B)', async () => {
+  step('results: hidden until published, then own marks only', async () => {
     const examId = (
       await ok<{ id: string }>(
         w.as('admin').post('/exams', { name: 'Unit Test 1', maxMarks: 50, passMarks: 17 }),
@@ -153,5 +151,11 @@ describe('8 student sees own data only', () => {
     const text = JSON.stringify(res);
     expect(text).not.toContain('Unit Test 1');
     expect(text).not.toContain('37');
+    // Once the Principal publishes, the student sees their own marks only.
+    await ok(w.as('principal').post(STUDENT_ROUTES.publishResults(examId)), 200);
+    const after = JSON.stringify(await ok(s1().get(STUDENT_ROUTES.results), 200));
+    expect(after).toContain('Unit Test 1');
+    expect(after).toContain('37');
+    expect(after).not.toContain('29');
   });
 });

@@ -39,13 +39,11 @@ journey('2 staff creation -> teacher assignment', (step) => {
       staff: { id: string };
       credentials: { username: string; temporaryPassword: string };
     }>(
-      w
-        .as('principal')
-        .post('/staff', {
-          fullName: 'Direct Teacher',
-          staffType: 'teaching',
-          subjectIds: [w.ids.math],
-        }),
+      w.as('principal').post('/staff', {
+        fullName: 'Direct Teacher',
+        staffType: 'teaching',
+        subjectIds: [w.ids.math],
+      }),
       201,
     );
     expect(res.credentials.username).toMatch(/^SCH\d{4}TS\d{4}$/);

@@ -20,6 +20,7 @@ export const NOTICE_AUDIENCES = [
   'staff',
   'teaching_staff',
   'non_teaching_staff',
+  'admins',
   'sections',
 ] as const;
 export type NoticeAudience = (typeof NOTICE_AUDIENCES)[number];

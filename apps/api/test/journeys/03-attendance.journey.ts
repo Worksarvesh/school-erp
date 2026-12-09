@@ -54,13 +54,11 @@ journey('3 attendance: mark, edit, reset, corrections', (step) => {
 
   step('the class teacher resets one student back to unmarked', async () => {
     await ok(
-      w
-        .as('t1')
-        .post('/attendance/reset', {
-          sectionId: w.ids.s8A,
-          date: TODAY,
-          studentId: w.ids.student.s2,
-        }),
+      w.as('t1').post('/attendance/reset', {
+        sectionId: w.ids.s8A,
+        date: TODAY,
+        studentId: w.ids.student.s2,
+      }),
       200,
     );
     const after = await sheet(TODAY);

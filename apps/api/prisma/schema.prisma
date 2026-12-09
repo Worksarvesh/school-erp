@@ -1138,6 +1138,7 @@ enum NoticeAudience {
   staff
   teaching_staff
   non_teaching_staff
+  admins
   sections
 
   @@map("notice_audience")

@@ -14,7 +14,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
-import { TenancyService } from '../tenancy/tenancy.service.js';
+import { logoUrl, TenancyService } from '../tenancy/tenancy.service.js';
 import { UsersService } from '../users/users.service.js';
 import type {
   CreateStudentDto,
@@ -525,6 +525,7 @@ export class StudentsService {
               city: true,
               contactPhone: true,
               contactEmail: true,
+              logoKey: true,
             },
           }),
           yearId
@@ -539,7 +540,10 @@ export class StudentsService {
           ({ userId: _userId, enrollment, ...student }) => ({
             ...student,
             enrollment: enrollment && { ...enrollment, academicYearName: found.yearName },
-            school: { ...found.school, logoUrl: null },
+            school: (({ logoKey, ...school }) => ({
+              ...school,
+              logoUrl: logoUrl(schoolId, logoKey),
+            }))(found.school),
           }),
         );
         return card!;

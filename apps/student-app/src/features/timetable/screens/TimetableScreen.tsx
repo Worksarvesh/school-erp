@@ -3,14 +3,14 @@ import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { isLive } from '@/core/api/live';
 import { StudentData } from '@/core/api/student-data';
 import { mockTimetable, TERM_START, type TimetableSlot } from '@/mock/timetable';
 import { fonts } from '@/theme/fonts';
-import { homeImages } from '@/theme/images';
 import { useFormat } from '@/i18n';
+import { MyAvatar } from '@/components/DefaultAvatar';
 
 const DAY_MS = 86_400_000;
 /** Test ids only; the strip shows the names in the UI language. */
@@ -124,7 +124,7 @@ export function TimetableScreen() {
           style={styles.headerButton}
         >
           <View style={styles.photo}>
-            <Image source={homeImages.avatar} style={styles.photoImage} resizeMode="contain" />
+            <MyAvatar size={38} />
           </View>
         </Pressable>
       </View>
@@ -295,7 +295,6 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
       justifyContent: 'center',
       overflow: 'hidden',
     },
-    photoImage: { width: 30, height: 30 },
     dateRow: {
       marginTop: spacing.xs,
       flexDirection: 'row',

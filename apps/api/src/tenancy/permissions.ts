@@ -5,6 +5,7 @@
  */
 export const PERMISSIONS = [
   'school.read',
+  'school.logo.manage',
   'members.read',
   'academics.read',
   'academics.manage',

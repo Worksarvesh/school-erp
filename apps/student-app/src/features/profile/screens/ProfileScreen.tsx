@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -13,12 +12,13 @@ import {
   Users,
 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@school-erp/i18n';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from '@/api/account';
+import { DefaultAvatar } from '@/components/DefaultAvatar';
 import { studentApi } from '@/api/studentApi';
 import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
@@ -79,11 +79,9 @@ export function ProfileScreen() {
           <View style={styles.card}>
             <View style={styles.band} />
             <View style={styles.photoRing}>
-              <Image
-                source={require('../../../../assets/images/profile/photo.png')}
-                accessibilityLabel={t('photo')}
-                style={styles.photo}
-              />
+              <View style={styles.photo} accessible accessibilityLabel={t('photo')}>
+                <DefaultAvatar gender={card?.gender} size={112} />
+              </View>
             </View>
             <Text style={styles.name}>{summary.fullName}</Text>
             <Text style={styles.year}>{summary.academicYear}</Text>
@@ -223,7 +221,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  photo: { width: 112, height: 112, borderRadius: 56 },
+  photo: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
   name: { color: '#111827', fontSize: 24, fontWeight: '600', marginTop: 14 },
   year: { color: '#4B5563', fontSize: 17, marginTop: 4 },
   chips: { flexDirection: 'row', gap: 14, marginTop: 18 },

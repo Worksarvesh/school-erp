@@ -83,6 +83,7 @@ describe('GET /v1/schools/:schoolId', () => {
       code: 'sch9001',
       udiseCode: null,
       status: 'active',
+      logoUrl: null,
     });
   });
 

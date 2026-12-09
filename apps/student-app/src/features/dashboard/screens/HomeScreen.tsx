@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Image, type ImageSourcePropType, Pressable, ScrollView, View } from 'react-native';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { classParts, firstName, useAccount } from '@/api/account';
+import { classParts, firstName, useAccount, useSchoolLogo } from '@/api/account';
+import { DefaultAvatar } from '@/components/DefaultAvatar';
 import { mockStudent } from '@/mock/student';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
@@ -44,6 +45,7 @@ export function HomeScreen() {
   const { t: tc } = useTranslation();
   const router = useRouter();
   const account = useAccount();
+  const logo = useSchoolLogo(account.student?.school.logoUrl);
 
   const s = account.student;
   if (!s) {
@@ -73,18 +75,25 @@ export function HomeScreen() {
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.schoolHeader} accessibilityRole="header">
-          <School size={scaled(28)} color="#FFFFFF" />
+          {logo ? (
+            <Image
+              testID="school-logo"
+              source={{ uri: logo }}
+              accessibilityElementsHidden
+              style={styles.schoolLogo}
+            />
+          ) : (
+            <School size={scaled(28)} color="#FFFFFF" />
+          )}
           <Text style={styles.schoolName} numberOfLines={1}>
             {s.school.name}
           </Text>
         </View>
 
         <View style={styles.greetingRow}>
-          <Image
-            source={require('../../../../assets/images/home/avatar.png')}
-            accessibilityElementsHidden
-            style={styles.avatar}
-          />
+          <View style={styles.avatar}>
+            <DefaultAvatar gender={s.gender} size={46} />
+          </View>
           <View style={styles.flex}>
             <Text
               style={styles.greeting}
@@ -226,7 +235,14 @@ const styles = StyleSheet.create({
   },
   schoolName: { flexShrink: 1, color: '#FFFFFF', fontSize: 20, fontWeight: '600' },
   greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
-  avatar: { width: 46, height: 46, borderRadius: 23 },
+  avatar: { width: 46, height: 46, borderRadius: 23, overflow: 'hidden' },
+  schoolLogo: {
+    width: scaled(32),
+    height: scaled(32),
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    resizeMode: 'contain',
+  },
   greeting: { color: HOME.text, fontSize: 17, fontWeight: '700' },
   meta: { color: HOME.muted, fontSize: 11, marginTop: 2 },
   bell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

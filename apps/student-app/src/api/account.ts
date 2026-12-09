@@ -64,3 +64,14 @@ export const localMobile = (phone: string | null | undefined) => phone?.replace(
 
 /** First word of a name, for the greeting. */
 export const firstName = (fullName: string | undefined) => fullName?.trim().split(/\s+/)[0] ?? '';
+
+/** The school logo as a data: URI, or null (no logo, sample-data mode, or not loaded yet). */
+export function useSchoolLogo(logoUrl: string | null | undefined): string | null {
+  const q = useQuery({
+    queryKey: ['school-logo', logoUrl],
+    queryFn: () => studentApi.schoolLogo(logoUrl!),
+    enabled: Boolean(logoUrl),
+    staleTime: Infinity,
+  });
+  return q.data ?? null;
+}

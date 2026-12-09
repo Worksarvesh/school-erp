@@ -10,13 +10,13 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockFeeItems, mockFeePayments, type FeeIcon, type MockFeeItem } from '@/mock/fees';
 import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
-import { homeImages } from '@/theme/images';
+import { MyAvatar } from '@/components/DefaultAvatar';
 
 const PURPLE = '#5016A8';
 const RED = '#D92D20';
@@ -103,7 +103,7 @@ export function FeesScreen() {
           style={styles.headerButton}
         >
           <View style={styles.photo}>
-            <Image source={homeImages.avatar} style={styles.photoImage} resizeMode="contain" />
+            <MyAvatar size={36} />
           </View>
         </Pressable>
       </View>
@@ -228,7 +228,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  photoImage: { width: 28, height: 28 },
   pageTitle: { marginTop: 8, color: '#111827', fontSize: 24, fontFamily: fonts.bold },
   balanceCard: {
     marginTop: 14,

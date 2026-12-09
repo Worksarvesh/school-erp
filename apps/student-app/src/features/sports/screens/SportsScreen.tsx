@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SPORT_CATEGORIES, SPORTS_EVENTS } from '@/mock/sports';
 import { fonts } from '@/theme/fonts';
 import { sportsImages } from '@/theme/images';
+import { MyAvatar } from '@/components/DefaultAvatar';
 
 const DEEP = '#4B18AA';
 const BLUE = '#2563EB';
@@ -64,11 +65,9 @@ export function SportsScreen() {
           {t('title')}
         </Text>
         <View style={[styles.topSide, styles.topRight]}>
-          <Image
-            source={sportsImages.avatar}
-            accessibilityLabel={tc('tabs.profile')}
-            style={styles.avatar}
-          />
+          <View style={styles.avatar} accessible accessibilityLabel={tc('tabs.profile')}>
+            <MyAvatar size={32} />
+          </View>
         </View>
       </View>
 
@@ -186,7 +185,7 @@ const styles = StyleSheet.create({
   topSide: { width: 36 },
   topRight: { alignItems: 'flex-end' },
   topTitle: { flex: 1, textAlign: 'center', color: DEEP, fontSize: 21, fontFamily: fonts.bold },
-  avatar: { width: 32, height: 32, borderRadius: 16 },
+  avatar: { width: 32, height: 32, borderRadius: 16, overflow: 'hidden' },
   content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 32 },
   banner: {
     minHeight: 160,

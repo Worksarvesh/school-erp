@@ -59,6 +59,22 @@ export const studentApi = {
       ? (await apiClient.get<MySyllabi>(`/v1/schools/${schoolId}/my-syllabi`)).data
       : mockMySyllabi,
 
+  /**
+   * The school logo (GET logoUrl, an authenticated API path) as a data: URI for <Image>, or null
+   * when the school has none.
+   */
+  schoolLogo: async (logoUrl: string) => {
+    const r = await apiClient.get<ArrayBuffer>(logoUrl, { responseType: 'arraybuffer' });
+    const type = String(r.headers['content-type'] ?? '');
+    if (r.status !== 200 || !/^image\/(png|jpeg|webp)$/.test(type)) return null;
+    const bytes = new Uint8Array(r.data);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return `data:${type};base64,${btoa(bin)}`;
+  },
+
   /** Ends the session of this token on the server (a sign-in that must not be kept). */
   endSession: async (config: AxiosRequestConfig) => {
     await apiClient.post('/v1/auth/logout', undefined, config);

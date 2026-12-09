@@ -983,6 +983,212 @@
     true,
   );
 
+  /* ---------- school logo and default avatars (pilot 2026-12-15, live mode only) ----------
+     The design draws its sample marks and initials; once signed in, the school's logo fills the
+     header mark (.mono, .glogo.sch) and every initials circle (.ava) without a photo shows a
+     vector avatar for the person's gender (unknown -> other). bridge-off.js has none of this, so
+     the API-off proof still matches the design. */
+  var AVA_SHIRT = {
+    principal: '#8A2D43',
+    vp: '#4B3FA0',
+    admin: '#1E6B6B',
+    teacher: '#1F3A5F',
+    staff: '#9A6A1C',
+    student: '#4B18AA',
+  };
+  /* female = long hair, male = short hair, other = soft rounded crop; the design's skin, hair and
+     background colours (its avatar() for the signed-in person). */
+  function avatarSvg(g, role, sz) {
+    var f = g === 'female',
+      m = g === 'male',
+      skin = '#F2C4A0',
+      hair = f ? '#4A2E22' : m ? '#2B2724' : '#5B3A29',
+      shirt = AVA_SHIRT[role] || AVA_SHIRT.teacher;
+    return (
+      '<svg viewBox="0 0 64 64" width="' +
+      sz +
+      '" height="' +
+      sz +
+      '" aria-hidden="true" focusable="false">' +
+      '<rect width="64" height="64" fill="#DCE6F2"/>' +
+      (f ? '<path d="M13 40c0-17 8-28 19-28s19 11 19 28v24H13z" fill="' + hair + '"/>' : '') +
+      '<path d="M10 64c0-11 10-18 22-18s22 7 22 18z" fill="' +
+      shirt +
+      '"/><path d="M27 41h10v7c0 3-10 3-10 0z" fill="#E3AE88"/>' +
+      '<ellipse cx="32" cy="30" rx="11.5" ry="13" fill="' +
+      skin +
+      '"/><ellipse cx="20.5" cy="31" rx="2" ry="3" fill="' +
+      skin +
+      '"/><ellipse cx="43.5" cy="31" rx="2" ry="3" fill="' +
+      skin +
+      '"/>' +
+      (f
+        ? '<path d="M20 30c0-10 5-16 12-16s12 6 12 15c-6-1-10-4-12-8-2 5-7 8-12 9z" fill="' +
+          hair +
+          '"/>'
+        : m
+          ? '<path d="M20.5 29c-1-10 4-15.5 11.5-15.5S44.5 19 43.5 29c-1-4-2-6-3.5-7-3 2-10 2-16 0-1.5 1-2.5 3-3.5 7z" fill="' +
+            hair +
+            '"/>'
+          : '<path d="M19.5 32c-1.5-12 4.5-19 12.5-19s14 7 12.5 19c-.8-4-2.4-7-4.5-8.5-4 3.5-11 4.5-17 1.5-1.6 1.5-2.8 4-3.5 7z" fill="' +
+            hair +
+            '"/>') +
+      '<circle cx="27.5" cy="31" r="1.4" fill="#2B2724"/><circle cx="36.5" cy="31" r="1.4" fill="#2B2724"/>' +
+      '<path d="M28.5 38.6c2 1.6 5 1.6 7 0" stroke="#B5603F" stroke-width="1.4" fill="none" stroke-linecap="round"/>' +
+      '<path d="M23.3 27.8c1.4-.9 3.1-1.1 4.7-.5M36 27.3c1.6-.6 3.3-.4 4.7.5" stroke="' +
+      hair +
+      '" stroke-width="' +
+      (m ? 1.6 : 1.2) +
+      '" fill="none" stroke-linecap="round"/></svg>'
+    );
+  }
+  BR.avatarSvg = avatarSvg;
+  /* full name -> [gender, role]; filled from the loaded students and staff */
+  var WHO = {};
+  var LOGO = null; /* blob: URL of the school logo, or null */
+  function who(name, gender, role) {
+    if (name) WHO[plainText(String(name)).trim()] = [gender || 'other', role];
+  }
+  var STAFF_ROLE = {
+    teaching: 'teacher',
+    non_teaching: 'staff',
+    admin: 'admin',
+    vice_principal: 'vp',
+  };
+  function knowPeople(R) {
+    WHO = {};
+    (R.students || []).forEach(function (x) {
+      who(x.fullName, x.gender, 'student');
+    });
+    (R.staff || (R.dir && R.dir.items) || []).concat(R.wsAdmins || []).forEach(function (x) {
+      who(x.fullName, x.gender, STAFF_ROLE[x.staffType] || 'staff');
+    });
+  }
+  function myGender() {
+    var me = WHO[(window.ROLES && ROLES[sess.role] && plainText(ROLES[sess.role].person)) || ''];
+    return me ? me[0] : 'other';
+  }
+  function loadLogo(url) {
+    if (LOGO) URL.revokeObjectURL(LOGO);
+    LOGO = null;
+    if (!url || !sess) return Promise.resolve();
+    return fetch(plainText(url), { headers: { authorization: 'Bearer ' + sess.at } })
+      .then(function (r) {
+        return r.status === 200 ? r.blob() : null;
+      })
+      .then(function (b) {
+        if (b) LOGO = URL.createObjectURL(b);
+        if (hasPage) decorate();
+      })
+      .catch(function () {});
+  }
+  function decorate() {
+    if (!sess) return;
+    var root = document.body;
+    root.querySelectorAll('.mono:not(.wm), .glogo.sch').forEach(function (el) {
+      if (!LOGO || el.getAttribute('data-logo') === LOGO) return;
+      el.setAttribute('data-logo', LOGO);
+      el.style.background = '#fff center / contain no-repeat url("' + LOGO + '")';
+      el.style.color = 'transparent';
+    });
+    root.querySelectorAll('.ava:not(.sq):not([data-av])').forEach(function (el) {
+      var t = el.textContent.trim();
+      if (!/^[A-Z]{1,3}$/.test(t)) return; /* only initials circles, never icons or photos */
+      var row = el.parentElement,
+        h = row && row.querySelector('h3, b'),
+        p = WHO[h ? h.textContent.trim() : ''] || [
+          'other',
+          row && row.hasAttribute('data-sp') ? 'student' : 'teacher',
+        ];
+      el.setAttribute('data-av', '1');
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = avatarSvg(p[0], p[1], '100%');
+    });
+    root.querySelectorAll('.ib[data-go="tab:more"]:not([data-av])').forEach(function (el) {
+      if (!/^[A-Z]{1,3}$/.test(el.textContent.trim())) return;
+      el.setAttribute('data-av', '1');
+      el.innerHTML = avatarSvg(myGender(), sess.role, '100%');
+    });
+    root.querySelectorAll('.avt:not([data-av])').forEach(function (el) {
+      el.setAttribute('data-av', '1');
+      el.innerHTML = avatarSvg(myGender(), sess.role, parseInt(el.style.width, 10) || 24);
+    });
+  }
+  if (hasPage) {
+    var avs = document.createElement('style');
+    avs.textContent =
+      '.ava[data-av],.ib[data-av]{overflow:hidden;padding:0;line-height:0}.ava[data-av] svg,.ib[data-av] svg{display:block;width:100%;height:100%}';
+    document.head.appendChild(avs);
+    new MutationObserver(decorate).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  }
+
+  /* Branding -> "Replace logo" (the API lets the Principal and the Admin): PNG, JPEG or WEBP up to
+     512 KB, sent as the raw request body. The design has a button (first half) and a label with a
+     file input (Principal and VP half); both end here instead of the design's toast. */
+  function pickLogo(file) {
+    if (!file) return;
+    if (['image/png', 'image/jpeg', 'image/webp'].indexOf(file.type) < 0)
+      return say('Choose a PNG, JPEG or WEBP image');
+    if (file.size > 512 * 1024) return say('The logo must be 512 KB or smaller');
+    uploadLogo(file, false);
+  }
+  function isReplaceLogo(el) {
+    return !!el && !!sess && el.textContent.trim() === 'Replace logo';
+  }
+  document.addEventListener(
+    'click',
+    function (ev) {
+      var b = ev.target && ev.target.closest && ev.target.closest('button.inf');
+      if (!isReplaceLogo(b)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp';
+      input.onchange = function () {
+        pickLogo(input.files && input.files[0]);
+      };
+      input.click();
+    },
+    true,
+  );
+  document.addEventListener(
+    'change',
+    function (ev) {
+      var t = ev.target;
+      if (!t || t.type !== 'file' || !isReplaceLogo(t.closest && t.closest('label.inf'))) return;
+      ev.stopPropagation();
+      pickLogo(t.files && t.files[0]);
+      t.value = '';
+    },
+    true,
+  );
+  function uploadLogo(file, retried) {
+    return fetch('/v1' + sp('/logo'), {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + sess.at, 'content-type': file.type },
+      body: file,
+    })
+      .then(function (r) {
+        if (r.status === 401 && !retried)
+          return refresh().then(function (ok) {
+            return ok ? uploadLogo(file, true) : expired();
+          });
+        return r.json().then(function (j) {
+          if (!r.ok) throw fail(r.status, j);
+          return loadLogo(j.logoUrl).then(function () {
+            say('Logo updated');
+          });
+        });
+      })
+      .catch(function (e) {
+        say(msg(e));
+      });
+  }
+
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     __P2.AS.setpw = setPwView;
@@ -1170,8 +1376,11 @@
       s.date = today();
       s.city = '';
     });
+    knowPeople(R);
+    loadLogo(R.school.logoUrl);
     /* the signed-in person */
     var name = (myStaff && myStaff.fullName) || me.name || ROLE_NAME[sess.role];
+    who(name, myStaff && myStaff.gender, sess.role);
     [window.ROLES, P2 && P2.ROLES].forEach(function (RO) {
       if (!RO || !RO[sess.role]) return;
       var r = RO[sess.role];

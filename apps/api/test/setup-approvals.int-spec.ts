@@ -7,7 +7,10 @@
  * - every active Principal and Vice Principal of a main school is a member of its Admin
  *   workspaces: at creation, when added later, and suspended there when deactivated
  * - GET /approvals/inbox: this school's queue plus its workspaces', each read in its own context
+ * Since 2026-12-09 new Admins join the main school (admin-main-school.int-spec.ts); the workspaces
+ * here are opened the way the 2026-12-03 code did, because existing ones keep working.
  */
+import { randomUUID } from 'node:crypto';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { ModulesContainer } from '@nestjs/core';
@@ -68,6 +71,34 @@ async function ask(who: string, school: string, type: string, payload: object) {
     .expect(201);
   return { id: res.body.request.id as string, applied: res.body.applied as boolean };
 }
+/**
+ * An Admin workspace as the 2026-12-03 code opened it (school_open_admin_workspace() in the main
+ * school's context, by its Principal), with an Admin member and staff record in it.
+ */
+async function legacyWorkspace(adminName: string): Promise<{ school: string; admin: string }> {
+  const school = randomUUID();
+  const adminId = randomUUID();
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.school_id', ${SCHOOL_A}, true)`;
+    await tx.$queryRaw`SELECT school_open_admin_workspace(${school}::uuid, ${adminName},
+      ${U.principal}::uuid, ARRAY[${U.principal}::uuid], ARRAY[gen_random_uuid()])`;
+  });
+  await q(`INSERT INTO users (id, full_name, updated_at) VALUES ($1, $2, now())`, [
+    adminId,
+    adminName,
+  ]);
+  await q(
+    `INSERT INTO school_memberships (id, school_id, user_id, role, status, updated_at)
+     VALUES (gen_random_uuid(), $1, $2, 'school_admin', 'active', now())`,
+    [school, adminId],
+  );
+  await q(
+    `INSERT INTO staff (id, school_id, user_id, full_name, staff_type, updated_at)
+     VALUES (gen_random_uuid(), $1, $2, $3, 'admin', now())`,
+    [school, adminId, adminName],
+  );
+  return { school, admin: adminId };
+}
 const setup = (who: string, payload: object) => ask(who, W1, 'setup_change', payload);
 const approve = (who: string, school: string, requestId: string) =>
   as(who, school).post(`/approvals/${requestId}/approve`);
@@ -108,17 +139,7 @@ afterAll(async () => {
 
 describe('Admin workspaces get the main school’s leaders', () => {
   it('a new workspace gets every active Principal and Vice Principal', async () => {
-    const res = await as('principal', SCHOOL_A)
-      .post('/staff', { fullName: 'Kavita Joshi', staffType: 'admin' })
-      .expect(201);
-    W1 = res.body.schoolId as string;
-    expect(W1).not.toBe(SCHOOL_A);
-    admin = (
-      await q<{ user_id: string }>(
-        `SELECT user_id FROM school_memberships WHERE school_id = $1 AND role = 'school_admin'`,
-        [W1],
-      )
-    )[0]!.user_id;
+    ({ school: W1, admin } = await legacyWorkspace('Kavita Joshi'));
     await signIn('admin', admin);
     expect(await membership(W1, U.principal, 'principal')).toBe('active');
     expect(await membership(W1, U.vp, 'vice_principal')).toBe('active');
@@ -456,10 +477,7 @@ describe('leader memberships stay in step', () => {
   });
 
   it('a later workspace gets the active leaders only', async () => {
-    const res = await as('principal', SCHOOL_A)
-      .post('/staff', { fullName: 'Second Admin', staffType: 'admin' })
-      .expect(201);
-    const W2 = res.body.schoolId as string;
+    const W2 = (await legacyWorkspace('Second Admin')).school;
     expect(await membership(W2, U.vp, 'vice_principal')).toBe('active');
     expect(await membership(W2, vp2, 'vice_principal')).toBeNull();
     // A Principal added to the main school (here directly) joins both workspaces; staff do not.

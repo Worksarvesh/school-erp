@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ApiException } from '../common/errors.js';
-import { isUuid, uuidv7 } from '../common/uuid.js';
+import { isUuid } from '../common/uuid.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -278,41 +278,24 @@ export class TenancyService {
   }
 
   /**
-   * Admin workspace: creates the school that a new Admin gets to themselves, under the current
-   * (main) school, through the school_open_admin_workspace() SECURITY DEFINER function. Every
-   * active principal of the main school becomes a principal of the new school. Must run inside the
-   * main school's context; the caller then switches the transaction to the returned school.
+   * Admins are added in a main school only: an existing Admin workspace (decisions.md 2026-12-03,
+   * superseded 2026-12-09) gets no further Admins. Runs inside that school's context.
    */
-  async openAdminWorkspace(
-    tx: Prisma.TransactionClient,
-    input: { mainSchoolId: string; adminName: string; actorUserId: string },
-  ): Promise<{ schoolId: string; code: string }> {
-    const main = await tx.school.findUnique({
-      where: { id: input.mainSchoolId },
-      select: { name: true, parentSchoolId: true },
+  async requireMainSchool(tx: Prisma.TransactionClient, schoolId: string): Promise<void> {
+    const school = await tx.school.findUnique({
+      where: { id: schoolId },
+      select: { parentSchoolId: true },
     });
-    if (!main) {
+    if (!school) {
       throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'School not found');
     }
-    if (main.parentSchoolId) {
+    if (school.parentSchoolId) {
       throw new ApiException(
         HttpStatus.CONFLICT,
         'main_school_only',
         'Add Admins from your main school',
       );
     }
-    const principals = await tx.schoolMembership.findMany({
-      where: { schoolId: input.mainSchoolId, role: 'principal', status: 'active' },
-      orderBy: { userId: 'asc' },
-      select: { userId: true },
-    });
-    const principalIds = principals.map((p) => p.userId);
-    const schoolId = uuidv7();
-    const rows = await tx.$queryRaw<{ code: string }[]>`
-      SELECT school_open_admin_workspace(${schoolId}::uuid,
-        ${`${main.name} · ${input.adminName.trim()}`}, ${input.actorUserId}::uuid,
-        ${principalIds}::uuid[], ${principalIds.map(() => uuidv7())}::uuid[]) AS code`;
-    return { schoolId, code: rows[0]!.code };
   }
 
   /**

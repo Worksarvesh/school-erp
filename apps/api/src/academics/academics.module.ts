@@ -4,6 +4,7 @@ import {
   ClassesController,
   MediumsController,
   SectionsController,
+  SetupStatusController,
   SubjectsController,
 } from './academics.controller.js';
 import { AcademicsService } from './academics.service.js';
@@ -19,6 +20,7 @@ import { AcademicsService } from './academics.service.js';
     SectionsController,
     SubjectsController,
     MediumsController,
+    SetupStatusController,
   ],
   providers: [AcademicsService],
   exports: [AcademicsService],

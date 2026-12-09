@@ -89,6 +89,18 @@ export class AcademicsService {
     return outer ? this.audit.recordIn(outer, entry) : this.audit.record(entry);
   }
 
+  /**
+   * Whether the academic setup wizard is still needed: from the school's data only (an academic
+   * year and at least one class), never from who asks, so a member joining a set-up school skips it.
+   * Same rule as staff-web's checklist (bridge.js hydrate).
+   */
+  async setupStatus(tenant: TenantContext) {
+    const [years, classes] = await this.run(tenant, (tx) =>
+      Promise.all([tx.academicYear.count(), tx.class.count({ where: { status: 'active' } })]),
+    );
+    return { pending: years === 0 || classes === 0, academicYears: years, classes };
+  }
+
   // Academic years ----------------------------------------------------------------------------------
 
   async listYears(tenant: TenantContext) {

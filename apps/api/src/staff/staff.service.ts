@@ -10,7 +10,7 @@ import { dbCall } from '../common/db-errors.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { switchSchoolContext, withSchoolContext } from '../database/school-context.js';
+import { withSchoolContext } from '../database/school-context.js';
 import type { Role, UsernameKind } from '../generated/prisma/enums.js';
 import type { PermissionKey } from '../tenancy/permissions.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
@@ -229,9 +229,9 @@ export class StaffService {
   /**
    * Adds a staff member with a login account. The credentials are returned once, here only.
    *
-   * An Admin gets a school of their own (Admin workspace, decisions.md 2026-12-03): the workspace
-   * school is created under the Principal's main school and the Admin account, membership and staff
-   * record are written there, in the same transaction. `schoolId` is where the record now lives.
+   * An Admin joins the Principal's main school (decisions.md 2026-12-09 "Admins work in the
+   * Principal's school"); no new Admin workspace is opened, and none is added inside an existing one.
+   * `schoolId` (kept for older clients) is always this school.
    */
   async create(
     tenant: TenantContext,
@@ -250,15 +250,9 @@ export class StaffService {
     const result = await dbCall(
       () =>
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
-          let schoolId = tenant.schoolId;
+          const schoolId = tenant.schoolId;
           if (dto.staffType === 'admin') {
-            const workspace = await this.tenancy.openAdminWorkspace(tx, {
-              mainSchoolId: tenant.schoolId,
-              adminName: dto.fullName,
-              actorUserId: tenant.userId,
-            });
-            await switchSchoolContext(tx, workspace.schoolId);
-            schoolId = workspace.schoolId;
+            await this.tenancy.requireMainSchool(tx, schoolId);
           }
           const { staffId, credentials } = await this.insertStaff(tx, tenant, schoolId, dto, {
             designationId,
@@ -277,16 +271,6 @@ export class StaffService {
       },
     );
 
-    if (result.schoolId !== tenant.schoolId) {
-      await this.audit.record({
-        action: 'staff.admin_workspace_created',
-        schoolId: tenant.schoolId,
-        actorUserId: tenant.userId,
-        category: 'admin_account',
-        targetType: 'school',
-        targetId: result.schoolId,
-      });
-    }
     await this.audit.record({
       action: 'staff.created',
       schoolId: result.schoolId,

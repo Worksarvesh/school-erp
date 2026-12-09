@@ -84,6 +84,7 @@ export type AuditAction =
   | 'substitution.changed'
   | 'substitution.cancelled'
   | 'exam.created'
+  | 'exam.results_published'
   | 'marks.submitted'
   | 'marks.corrected'
   | 'homework.created'

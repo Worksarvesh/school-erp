@@ -19,6 +19,13 @@ export class TimetableController {
     return this.timetable.get(tenant);
   }
 
+  /** The signed-in student's own class timetable (Student App). */
+  @Get('mine')
+  @RequirePermission('timetable.view_own')
+  own(@CurrentTenant() tenant: TenantContext) {
+    return this.timetable.own(tenant);
+  }
+
   /** Replaces the period settings and every slot (the Admin timetable screen saves it whole). */
   @Put()
   @RequirePermission('timetable.manage')

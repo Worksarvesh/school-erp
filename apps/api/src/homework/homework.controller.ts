@@ -1,4 +1,4 @@
-import { Body, Get, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { Body, Get, HttpCode, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../tenancy/require-permission.decorator.js';
 import { CurrentTenant, SchoolController } from '../tenancy/school-controller.decorator.js';
@@ -44,6 +44,17 @@ export class HomeworkController {
     @Param('homeworkId', new ParseUUIDPipe()) homeworkId: string,
   ) {
     return this.homework.get(tenant, homeworkId);
+  }
+
+  /** The signed-in student marks their own assignment done (Student App). */
+  @Post(':homeworkId/done')
+  @HttpCode(200)
+  @RequirePermission('homework.own')
+  markOwnDone(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('homeworkId', new ParseUUIDPipe()) homeworkId: string,
+  ) {
+    return this.homework.markOwnDone(tenant, homeworkId);
   }
 
   @Put(':homeworkId/records')

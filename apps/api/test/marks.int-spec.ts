@@ -14,7 +14,7 @@ import { appPrisma, testDbUrl, truncateTenantData } from './support/test-db.js';
 
 const id = (suffix: string) => `0192f0c8-0000-7000-8000-${suffix.padStart(12, '0')}`;
 const SCHOOL = id('a');
-const U = { admin: id('a2'), t1: id('a3'), t2: id('a4') };
+const U = { admin: id('a2'), t1: id('a3'), t2: id('a4'), principal: id('a5') };
 const STAFF = { t1: id('d1'), t2: id('d2') };
 const STUDENT_USERS = [id('e1'), id('e2')];
 const ST = [id('f1'), id('f2')];
@@ -64,9 +64,11 @@ beforeAll(async () => {
       ('${SCHOOL}', 'School A', 'sch9801', now());
     INSERT INTO users (id, full_name, updated_at) VALUES
       ('${U.admin}', 'Kavita', now()), ('${U.t1}', 'Rahul', now()), ('${U.t2}', 'Sneha', now()),
+      ('${U.principal}', 'Sunita', now()),
       ${STUDENT_USERS.map((u, i) => `('${u}', 'Student ${i + 1}', now())`).join(', ')};
     INSERT INTO school_memberships (id, school_id, user_id, role, status, updated_at) VALUES
       ${member(U.admin, 'school_admin')}, ${member(U.t1, 'teacher')}, ${member(U.t2, 'teacher')},
+      ${member(U.principal, 'principal')},
       ${STUDENT_USERS.map((u) => member(u, 'student')).join(', ')};
     INSERT INTO academic_years (id, school_id, name, starts_on, ends_on, status, updated_at) VALUES
       ('${YEAR}', '${SCHOOL}', '2026-27', '2026-04-01', '2027-03-31', 'active', now());
@@ -153,6 +155,10 @@ describe('marks', () => {
       .put('/marks/sheet/correction', body(false, [41, null]))
       .expect(409);
     expect(early.body.error.code).toBe('not_submitted');
+    const earlyP = await as('principal')
+      .put('/marks/sheet/correction', body(false, [41, null]))
+      .expect(409);
+    expect(earlyP.body.error.code).toBe('not_submitted');
     const partial = await as('t1')
       .put('/marks/sheet', body(true, [40, null]))
       .expect(400);
@@ -187,5 +193,25 @@ describe('marks', () => {
       [SCHOOL],
     );
     expect(log.rows).toEqual([{ old_value: { [ST[0]!]: 40 }, new_value: { [ST[0]!]: 42 } }]);
+  });
+
+  it('the Principal also corrects a submitted sheet (marks.correct), audited', async () => {
+    await as('principal')
+      .put('/marks/sheet', body(false, [43, 'A']))
+      .expect(403);
+    const fixed = await as('principal')
+      .put('/marks/sheet/correction', body(false, [43, 'A']))
+      .expect(200);
+    expect(fixed.body.students[0].marks).toBe(43);
+    const log = await owner.query(
+      `SELECT actor_user_id, old_value, new_value FROM audit_logs
+        WHERE school_id = $1 AND action = 'marks.corrected' ORDER BY created_at DESC LIMIT 1`,
+      [SCHOOL],
+    );
+    expect(log.rows[0]).toEqual({
+      actor_user_id: U.principal,
+      old_value: { [ST[0]!]: 42 },
+      new_value: { [ST[0]!]: 43 },
+    });
   });
 });

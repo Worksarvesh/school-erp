@@ -15,10 +15,10 @@ $h = @{ Authorization = "Bearer <accessToken>" }
 | `GET /marks/sheets?examId=`                      | `marks.read` + `exams.manage`         | Every started sheet of an exam                                                                                        |
 | `GET /marks/sheet?examId=&sectionId=&subjectId=` | `marks.read`                          | Students with their marks. Not your class: `403 not_your_class`                                                       |
 | `PUT /marks/sheet`                               | `marks.enter` (own class and subject) | Save a draft or submit. Submitted: `409 already_submitted`                                                            |
-| `PUT /marks/sheet/correction`                    | `marks.correct` (Admin)               | Correct a submitted sheet (same body); a draft: `409 not_submitted`. Audited `marks.corrected` with old and new marks |
+| `PUT /marks/sheet/correction`                    | `marks.correct` (Admin, Principal)    | Correct a submitted sheet (same body); a draft: `409 not_submitted`. Audited `marks.corrected` with old and new marks |
 
 A draft may be partial. `submit: true` needs marks or `absent` for every student and is final: the
-teacher then gets `409 already_submitted`; the Admin (`marks.correct`) can still change it through `PUT /marks/sheet/correction`, and the
+teacher then gets `409 already_submitted`; the Admin or the Principal (`marks.correct`) can still change it through `PUT /marks/sheet/correction`, and the
 old and new marks go to the audit log.
 
 ## Examples

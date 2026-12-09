@@ -175,9 +175,11 @@ describe('who teaches what', () => {
     ]);
   });
 
-  it('non-teaching staff and the principal cannot mark attendance', async () => {
+  it('non-teaching staff cannot mark; the Principal only corrects, with a reason', async () => {
     await as('nts').get('/attendance/mine').expect(403);
-    await as('principal').put('/attendance/daily', daily(TODAY)).expect(403);
+    await as('nts').put('/attendance/daily', daily(TODAY)).expect(403);
+    const p = await as('principal').put('/attendance/daily', daily(TODAY)).expect(400);
+    expect(p.body.error.code).toBe('reason_required');
   });
 });
 
@@ -345,6 +347,39 @@ describe('daily attendance', () => {
     );
     expect(rows[0]).toMatchObject({ reason: 'Marked by mistake', metadata: { correction: true } });
     await as('admin')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Restored' })
+      .expect(200);
+  });
+
+  it('the Principal corrects a past day and resets a mark like the Admin, audited', async () => {
+    const res = await as('principal')
+      .put('/attendance/daily', {
+        ...daily(YESTERDAY, sheet('present', 'present', 'present')),
+        reason: 'Checked with the class register',
+      })
+      .expect(200);
+    expect(res.body.takenBy).toBe(U.principal);
+    const { rows } = await owner.query<{
+      actor_user_id: string;
+      reason: string;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT actor_user_id, reason, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.daily_saved' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]).toEqual({
+      actor_user_id: U.principal,
+      reason: 'Checked with the class register',
+      old_value: { [ST[1]!]: 'absent' },
+      new_value: { [ST[1]!]: 'present' },
+    });
+    const past = { sectionId: S8A, date: YESTERDAY, studentId: ST[1]! };
+    await as('principal').post('/attendance/reset', past).expect(400);
+    await as('principal')
+      .post('/attendance/reset', { ...past, reason: 'Was on a school trip' })
+      .expect(200);
+    await as('principal')
       .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Restored' })
       .expect(200);
   });

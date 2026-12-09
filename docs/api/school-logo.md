@@ -2,10 +2,10 @@
 
 Pilot 2026-12-15. One logo per school, stored privately and read only through the API.
 
-| Route | Permission | Who |
-| --- | --- | --- |
+| Route                            | Permission           | Who                                              |
+| -------------------------------- | -------------------- | ------------------------------------------------ |
 | `PUT /v1/schools/:schoolId/logo` | `school.logo.manage` | Principal, Admin (applied directly, no approval) |
-| `GET /v1/schools/:schoolId/logo` | `school.read` | every member of the school (staff and students) |
+| `GET /v1/schools/:schoolId/logo` | `school.read`        | every member of the school (staff and students)  |
 
 `GET /v1/schools/:schoolId` and `GET /v1/me/student` (`school.logoUrl`) return `logoUrl`: the
 path of the logo route with a version (`/v1/schools/<id>/logo?v=<id>`), or `null` without a logo.

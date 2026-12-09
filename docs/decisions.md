@@ -311,7 +311,7 @@ The user chose who publishes notices ("Principal + VP + Admin") and gave `School
 
 ## Teacher leave and substitutes (approved by the user 2026-12-08)
 
-- Admin, Vice Principal and Principal approve or reject teacher leave; a rejection needs a reason; nobody decides their own request.
+- ~~Admin, Vice Principal and Principal approve or reject teacher leave~~ **Superseded 2026-12-09:** only the Principal or a Vice Principal decides staff leave (see "Backend batch 1"). A rejection needs a reason; nobody decides their own request.
 - The weekly timetable is stored by the API first (`timetable` module); affected periods and free teachers come from it.
 - A new `leave` module owns `leave_requests` and `substitutions`. Substitutes are assigned manually, one per period.
 - Attendance period: Period 1. A substitute reads only the assigned class on the assigned date, and marks only from Period 1.
@@ -398,3 +398,7 @@ Supersedes "Student App sign-in and guardian links (S1)" above. Parent accounts 
 ## Student App V1 testing flags, 2026-12-09 (decided by the user)
 
 Re-enabled fees, puzzle, community, assignments in the Student App for V1 testing at the user's request (2026-12-09); their screens still use mock data. Sports and career guidance stay off (`apps/student-app/src/config/features.ts`).
+
+## Backend batch 1, 2026-12-09 (decided by the user after the backend audit)
+
+- **Staff leave is decided by the Principal or a Vice Principal only.** The Admin no longer holds `leave.decide` (migration `20261214100000_admin_no_leave_decide`; the key is not grantable). The Admin still applies for their own leave and assigns substitutes (`substitutions.manage`).

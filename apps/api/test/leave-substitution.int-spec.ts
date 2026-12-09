@@ -1,7 +1,8 @@
 /**
  * Timetable, staff leave and substitute cover over HTTP (docs/api/7a-leave-substitution.md):
  * - the timetable is saved whole; a teacher is never booked twice in a period
- * - staff apply for leave; Admin, VP or Principal decide, never their own; reject needs a reason
+ * - staff apply for leave; the Principal or a VP decides (never the Admin), never their own;
+ *   reject needs a reason
  * - an approved leave lists the periods to cover; only free teachers can be assigned
  * - the substitute takes the class's attendance in the first period, on that date only, and a
  *   sheet someone else saved is read-only; changes move the access and notify both teachers
@@ -24,9 +25,18 @@ const U = {
   t2: id('a4'),
   t3: id('a5'),
   nts: id('a6'),
+  /** Principal of school B: holds leave.decide and substitutions.manage there. */
   adminB: id('b1'),
+  vp: id('a7'),
 };
-const STAFF = { t1: id('d1'), t2: id('d2'), t3: id('d3'), nts: id('d4'), admin: id('d5') };
+const STAFF = {
+  t1: id('d1'),
+  t2: id('d2'),
+  t3: id('d3'),
+  nts: id('d4'),
+  admin: id('d5'),
+  vp: id('d6'),
+};
 const STUDENT_USERS = [id('e1'), id('e2')];
 const ST = [id('f1'), id('f2')];
 const YEAR = id('c1');
@@ -88,13 +98,13 @@ beforeAll(async () => {
     INSERT INTO users (id, full_name, updated_at) VALUES
       ('${U.principal}', 'Sunita', now()), ('${U.admin}', 'Kavita', now()),
       ('${U.t1}', 'Rahul', now()), ('${U.t2}', 'Sneha', now()), ('${U.t3}', 'Amol', now()),
-      ('${U.nts}', 'Ramesh', now()), ('${U.adminB}', 'Admin B', now()),
+      ('${U.nts}', 'Ramesh', now()), ('${U.adminB}', 'Admin B', now()), ('${U.vp}', 'Vikram', now()),
       ${STUDENT_USERS.map((u, i) => `('${u}', 'Student ${i + 1}', now())`).join(', ')};
     INSERT INTO school_memberships (id, school_id, user_id, role, status, updated_at) VALUES
       ${member(SCHOOL, U.principal, 'principal')}, ${member(SCHOOL, U.admin, 'school_admin')},
       ${member(SCHOOL, U.t1, 'teacher')}, ${member(SCHOOL, U.t2, 'teacher')},
       ${member(SCHOOL, U.t3, 'teacher')}, ${member(SCHOOL, U.nts, 'non_teaching_staff')},
-      ${member(OTHER, U.adminB, 'school_admin')},
+      ${member(OTHER, U.adminB, 'principal')}, ${member(SCHOOL, U.vp, 'vice_principal')},
       ${STUDENT_USERS.map((u) => member(SCHOOL, u, 'student')).join(', ')};
     INSERT INTO academic_years (id, school_id, name, starts_on, ends_on, status, updated_at) VALUES
       ('${YEAR}', '${SCHOOL}', '2026-27', '2026-04-01', '2027-03-31', 'active', now());
@@ -113,7 +123,8 @@ beforeAll(async () => {
       ('${STAFF.t2}', '${SCHOOL}', '${U.t2}', 'Sneha', 'teaching', NULL, NULL, now()),
       ('${STAFF.t3}', '${SCHOOL}', '${U.t3}', 'Amol', 'teaching', NULL, NULL, now()),
       ('${STAFF.nts}', '${SCHOOL}', '${U.nts}', 'Ramesh', 'non_teaching', '${DESIGNATION}', NULL, now()),
-      ('${STAFF.admin}', '${SCHOOL}', '${U.admin}', 'Kavita', 'non_teaching', '${DESIGNATION}', NULL, now());
+      ('${STAFF.admin}', '${SCHOOL}', '${U.admin}', 'Kavita', 'non_teaching', '${DESIGNATION}', NULL, now()),
+      ('${STAFF.vp}', '${SCHOOL}', '${U.vp}', 'Vikram', 'non_teaching', '${DESIGNATION}', NULL, now());
     INSERT INTO staff_subjects (id, school_id, staff_id, subject_id) VALUES
       (gen_random_uuid(), '${SCHOOL}', '${STAFF.t2}', '${MATH}');
     INSERT INTO students (id, school_id, user_id, full_name, admission_number, status, updated_at) VALUES
@@ -166,13 +177,25 @@ describe('leave', () => {
     expect(res.body).toMatchObject({ status: 'pending', staffName: 'Rahul' });
     const again = await as('t1').post('/leave', body).expect(409);
     expect(again.body.error.code).toBe('overlap');
-    const note = await as('admin').get('/notifications').expect(200);
-    expect(note.body.unread).toBe(1);
-    expect(note.body.items[0].title).toBe('Rahul applied for leave');
+    for (const decider of ['principal', 'vp'] as const) {
+      const note = await as(decider).get('/notifications').expect(200);
+      expect(note.body.unread).toBe(1);
+      expect(note.body.items[0].title).toBe('Rahul applied for leave');
+    }
+    const admin = await as('admin').get('/notifications').expect(200);
+    expect(admin.body.unread).toBe(0);
+  });
+
+  it('the Admin cannot decide or list staff leave (Principal and VP only)', async () => {
+    await as('admin').get('/leave').expect(403);
+    await as('admin').get(`/leave/${leaveId}`).expect(403);
+    await as('admin').post(`/leave/${leaveId}/approve`).expect(403);
+    await as('admin').post(`/leave/${leaveId}/reject`, { reason: 'No' }).expect(403);
+    await as('principal').get(`/leave/${leaveId}`).expect(200);
   });
 
   it('shows the periods to cover before approval', async () => {
-    const res = await as('admin').get(`/leave/${leaveId}`).expect(200);
+    const res = await as('vp').get(`/leave/${leaveId}`).expect(200);
     expect(res.body.periods.map((p: { periodNo: number }) => p.periodNo)).toEqual([1, 2]);
     expect(res.body.periods[0]).toMatchObject({
       sectionLabel: '8-A',
@@ -182,20 +205,20 @@ describe('leave', () => {
       from: '08:00',
       to: '08:40',
     });
-    const list = await as('admin').get('/leave?status=pending').expect(200);
+    const list = await as('vp').get('/leave?status=pending').expect(200);
     expect(list.body.items[0].affectedPeriods).toBe(2);
   });
 
   it('rejecting needs a reason; nobody decides their own leave; teachers cannot decide', async () => {
     await as('t2').post(`/leave/${leaveId}/approve`).expect(403);
-    await as('admin').post(`/leave/${leaveId}/reject`, {}).expect(400);
-    const own = await as('admin')
+    await as('vp').post(`/leave/${leaveId}/reject`, {}).expect(400);
+    const own = await as('vp')
       .post('/leave', { leaveType: 'casual', from: day(20), to: day(20), reason: 'Work' })
       .expect(201);
-    const res = await as('admin').post(`/leave/${own.body.id}/approve`).expect(403);
+    const res = await as('vp').post(`/leave/${own.body.id}/approve`).expect(403);
     expect(res.body.error.code).toBe('own_request');
     await as('principal').post(`/leave/${own.body.id}/reject`, { reason: 'Exams' }).expect(200);
-    const mine = await as('admin').get('/leave/mine').expect(200);
+    const mine = await as('vp').get('/leave/mine').expect(200);
     expect(mine.body.items[0]).toMatchObject({
       status: 'rejected',
       rejectReason: 'Exams',
@@ -213,7 +236,7 @@ describe('leave', () => {
       })
       .expect(409);
     expect(early.body.error.code).toBe('teacher_not_on_leave');
-    await as('admin').post(`/leave/${leaveId}/approve`).expect(200);
+    await as('vp').post(`/leave/${leaveId}/approve`).expect(200);
     const twice = await as('principal').post(`/leave/${leaveId}/approve`).expect(409);
     expect(twice.body.error.code).toBe('not_pending');
     const p1 = await as('admin')

@@ -134,6 +134,8 @@ model School {
   contactPhone   String?         @map("contact_phone")
   contactEmail   String?         @map("contact_email")
   logoFileId     String?         @map("logo_file_id") @db.Uuid
+  /// Object key of the school logo in file storage (`<schoolId>/logo/<id>`); null = no logo.
+  logoKey        String?         @map("logo_key")
   timezone       String          @default("Asia/Kolkata")
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz

@@ -36,6 +36,7 @@ export type AuditAction =
   | 'academics.medium_added'
   | 'academics.medium_removed'
   | 'school.profile_updated'
+  | 'school.logo_updated'
   | 'syllabus.created'
   | 'syllabus.imported'
   | 'syllabus.published'

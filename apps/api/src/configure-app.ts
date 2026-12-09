@@ -17,6 +17,9 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   if (requestTimingEnabled()) {
     app.use(requestTimingMiddleware);
   }
+  // School logo uploads (PUT /schools/:id/logo) arrive as raw image bytes; the route checks the
+  // real type and the 512 KB limit, this cap only stops very large bodies early.
+  app.useBodyParser('raw', { type: ['image/png', 'image/jpeg', 'image/webp'], limit: '1mb' });
   app.setGlobalPrefix('v1');
   app.useGlobalFilters(new ApiExceptionFilter());
   // DTO validation on every input; unknown fields are rejected, not silently dropped.

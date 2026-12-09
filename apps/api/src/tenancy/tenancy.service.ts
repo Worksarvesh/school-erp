@@ -13,7 +13,9 @@ import {
   PROFILE_SELECT,
   type SaveSchoolProfileDto,
 } from './school-profile.dto.js';
+import { checkLogo } from './school-logo.js';
 import type { TenantContext } from './tenant-request.js';
+import { FileStorage } from '../files/file-storage.js';
 
 export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 
@@ -22,7 +24,50 @@ export class TenancyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly files: FileStorage,
   ) {}
+
+  /** Replaces the school logo (Principal and Admin, no approval). The old object is removed after. */
+  async saveLogo(tenant: TenantContext, body: unknown, declaredType: string | undefined) {
+    const { contentType, ext } = checkLogo(body, declaredType);
+    const bytes = body as Buffer;
+    const key = `${tenant.schoolId}/logo/${uuidv7()}.${ext}`;
+    await this.files.put(key, bytes, contentType);
+    const old = await dbCall(() =>
+      withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+        const before = await tx.school.findUniqueOrThrow({
+          where: { id: tenant.schoolId },
+          select: { logoKey: true },
+        });
+        await tx.school.update({
+          where: { id: tenant.schoolId },
+          data: { logoKey: key, updatedBy: tenant.userId },
+        });
+        await this.audit.recordIn(tx, {
+          action: 'school.logo_updated',
+          schoolId: tenant.schoolId,
+          actorUserId: tenant.userId,
+          targetType: 'school',
+          targetId: tenant.schoolId,
+          newValue: { contentType, bytes: bytes.length },
+        });
+        return before.logoKey;
+      }),
+    ).catch(async (e: unknown) => {
+      await this.files.delete(key).catch(() => undefined);
+      throw e;
+    });
+    if (old) await this.files.delete(old).catch(() => undefined);
+    return { logoUrl: logoUrl(tenant.schoolId, key) };
+  }
+
+  /** The logo bytes, or null when the school has none. Read with the caller's checked school. */
+  async readLogo(schoolId: string) {
+    const school = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { logoKey: true } }),
+    );
+    return school.logoKey ? this.files.get(school.logoKey) : null;
+  }
 
   /** Board and minority status. With `outer`, inside that transaction (an approved setup change). */
   async saveProfile(
@@ -399,4 +444,11 @@ export interface MySchool {
   parentSchoolId: string | null;
   roles: Role[];
   permissions: PermissionKey[];
+}
+
+/** The authenticated API path of a school's logo (null without one); the key part busts caches. */
+export function logoUrl(schoolId: string, logoKey: string | null) {
+  return logoKey
+    ? `/v1/schools/${schoolId}/logo?v=${logoKey.split('/').pop()!.split('.')[0]}`
+    : null;
 }

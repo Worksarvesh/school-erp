@@ -292,6 +292,53 @@ describe('daily attendance', () => {
     expect(rows[0]!.new_value).toEqual({ [ST[0]!]: 'present' });
   });
 
+  it('reset clears one mark the same day, audited; again is 404; the sheet is restored', async () => {
+    const reset = { sectionId: S8A, date: TODAY, studentId: ST[1]! };
+    const res = await as('t1').post('/attendance/reset', reset).expect(200);
+    expect(res.body.marks.map((m: { studentId: string }) => m.studentId)).not.toContain(ST[1]);
+    expect(res.body).toMatchObject({ present: 2, absent: 0 });
+    const { rows } = await owner.query<{
+      metadata: Record<string, unknown>;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT metadata, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.mark_reset' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]!.metadata).toMatchObject({ correction: false });
+    expect(rows[0]!.old_value).toEqual({ [ST[1]!]: 'absent' });
+    expect(rows[0]!.new_value).toEqual({ [ST[1]!]: null });
+    const again = await as('t1').post('/attendance/reset', reset).expect(404);
+    expect(again.body.error.code).toBe('not_marked');
+    await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
+  });
+
+  it('reset follows the edit rules: not another teacher, not a past day, Admin later with a reason', async () => {
+    const today = { sectionId: S8A, date: TODAY, studentId: ST[0]! };
+    const t2 = await as('t2').post('/attendance/reset', today).expect(403);
+    expect(t2.body.error.code).toBe('not_class_teacher');
+    const past = { ...today, date: YESTERDAY };
+    const closed = await as('t1').post('/attendance/reset', past).expect(403);
+    expect(closed.body.error.code).toBe('day_closed');
+    const none = await as('admin').post('/attendance/reset', past).expect(400);
+    expect(none.body.error.code).toBe('reason_required');
+    const half = await as('admin')
+      .post('/attendance/reset', { ...past, periodNo: 1, reason: 'x' })
+      .expect(400);
+    expect(half.body.error.code).toBe('bad_period');
+    await as('admin')
+      .post('/attendance/reset', { ...past, reason: 'Marked by mistake' })
+      .expect(200);
+    const { rows } = await owner.query<{ reason: string; metadata: Record<string, unknown> }>(
+      `SELECT reason, metadata FROM audit_logs
+        WHERE action = 'attendance.mark_reset' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]).toMatchObject({ reason: 'Marked by mistake', metadata: { correction: true } });
+    await as('admin')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Restored' })
+      .expect(200);
+  });
+
   it('an unknown section is 404', async () => {
     const res = await as('admin')
       .put('/attendance/daily', { ...daily(TODAY), sectionId: id('99') })

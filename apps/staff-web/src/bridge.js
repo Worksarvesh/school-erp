@@ -2612,14 +2612,16 @@
     md.days.forEach(function (d) {
       st[d.date] = d.status;
     });
-    /* Edit mode (class teacher only): tap a taken day to switch this student's P / A; Save
-       re-saves each changed day's whole daily sheet (the API audits it as a correction). */
+    /* Edit mode (class teacher only, today only since 2026-12-09): tap today to cycle this
+       student's P / A / not marked; Save re-saves the daily sheet, or resets the mark
+       (POST /attendance/reset) for "not marked". */
     var sec = atSection(),
       canEdit = !!(sec && sec.classTeacher),
-      ed = canEdit && AT.ed && AT.ed.key === arg ? AT.ed : null;
+      ed = canEdit && AT.ed && AT.ed.key === arg ? AT.ed : null,
+      was = Object.assign({}, st);
     if (ed)
       Object.keys(ed.ch).forEach(function (iso) {
-        st[iso] = ed.ch[iso];
+        st[iso] = ed.ch[iso] === 'none' ? null : ed.ch[iso];
       });
     var y = +mon.slice(0, 4),
       mo = +mon.slice(5, 7) - 1,
@@ -2680,7 +2682,7 @@
       tools = !canEdit
         ? ''
         : ed
-          ? '<p class="note">Tap today to switch between P and A.' +
+          ? '<p class="note">Tap today to switch between P, A and not marked.' +
             (nch ? ' ' + nch + (nch === 1 ? ' day' : ' days') + ' changed.' : '') +
             '</p><div class="btns"><button class="bt ol" data-act="athEx">Cancel</button><button class="bt" data-act="athEs"' +
             (nch ? '' : ' disabled') +
@@ -2701,9 +2703,10 @@
       ab = md.absent;
     if (ed)
       Object.keys(ed.ch).forEach(function (iso) {
-        var to = ed.ch[iso];
-        pr += to === 'present' ? 1 : -1;
-        ab += to === 'absent' ? 1 : -1;
+        var to = ed.ch[iso],
+          from = was[iso];
+        pr += (to === 'present' ? 1 : 0) - (from === 'present' ? 1 : 0);
+        ab += (to === 'absent' ? 1 : 0) - (from === 'absent' ? 1 : 0);
       });
     var pct = pr + ab ? Math.round((pr * 1000) / (pr + ab)) / 10 : null;
     return {
@@ -2811,10 +2814,9 @@
   }
   function atEditDay(iso) {
     if (!AT.ed) return;
-    var saved = atEdSaved(iso),
-      cur = AT.ed.ch[iso] || saved;
-    if (!cur) return;
-    var next = cur === 'present' ? 'absent' : 'present';
+    var saved = atEdSaved(iso) || 'none',
+      cur = AT.ed.ch[iso] || saved,
+      next = cur === 'present' ? 'absent' : cur === 'absent' ? 'none' : 'present';
     if (next === saved) delete AT.ed.ch[iso];
     else AT.ed.ch[iso] = next;
     render(true);
@@ -2830,6 +2832,14 @@
     days
       .reduce(function (p, iso) {
         return p.then(function () {
+          if (ed.ch[iso] === 'none')
+            return http('POST', sp('/attendance/reset'), {
+              sectionId: AT.sec,
+              date: iso,
+              studentId: sid,
+            }).then(function () {
+              done++;
+            });
           return http('GET', sp('/attendance/registers?sectionId=' + AT.sec + '&date=' + iso)).then(
             function (r) {
               var by = {};

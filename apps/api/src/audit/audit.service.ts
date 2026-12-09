@@ -67,6 +67,7 @@ export type AuditAction =
   | 'attendance.daily_saved'
   | 'attendance.period_saved'
   | 'attendance.period_copied'
+  | 'attendance.mark_reset'
   | 'notices.published'
   | 'notices.withdrawn'
   | 'notices.updated'

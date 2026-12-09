@@ -13,7 +13,13 @@ import { AssignmentsService } from '../staff/assignments.service.js';
 import { StudentsService } from '../students/students.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
-import type { MarkDto, PeriodRefDto, SaveDailyDto, SavePeriodDto } from './attendance.dto.js';
+import type {
+  MarkDto,
+  PeriodRefDto,
+  ResetMarkDto,
+  SaveDailyDto,
+  SavePeriodDto,
+} from './attendance.dto.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -467,6 +473,80 @@ export class AttendanceService {
         ...changes,
       });
       return tx.attendanceRegister.findUniqueOrThrow({ where: { id }, select: REGISTER });
+    });
+    return this.presentOne(tenant, row);
+  }
+
+  /**
+   * Reset: deletes one student's mark from a daily sheet (or a period sheet), so the student is
+   * unmarked for that day or period. Who may: as for saving that sheet (teachers the same day, a
+   * substitute their covered daily sheet, attendance.manage later with a reason). Audited with the
+   * old status.
+   */
+  async resetMark(tenant: TenantContext, dto: ResetMarkDto) {
+    const period = dto.periodNo !== undefined;
+    if (period !== (dto.subjectId !== undefined)) {
+      throw err(
+        HttpStatus.BAD_REQUEST,
+        'bad_period',
+        'Give both periodNo and subjectId for a period sheet, or neither for the daily sheet',
+      );
+    }
+    const substitutionId = period
+      ? null
+      : await this.substituteFor(tenant, dto.sectionId, dto.date);
+    const correction = substitutionId
+      ? false
+      : await this.checkWrite(tenant, dto.sectionId, dto.date, dto.subjectId ?? null);
+    await this.roster(tenant, dto.sectionId);
+    const reason = reasonFor(correction, dto.reason);
+    const row = await this.write(tenant, async (tx) => {
+      const register = await tx.attendanceRegister.findFirst({
+        where: {
+          sectionId: dto.sectionId,
+          date: toDbDate(dto.date),
+          ...(period
+            ? { kind: 'period', periodNo: dto.periodNo, subjectId: dto.subjectId }
+            : { kind: 'daily' }),
+        },
+        select: { id: true, takenBy: true },
+      });
+      if (substitutionId && register && register.takenBy !== tenant.userId) {
+        throw err(
+          HttpStatus.CONFLICT,
+          'already_marked',
+          'Attendance of this class is already marked today',
+        );
+      }
+      const mark = register
+        ? await tx.attendanceMark.findFirst({
+            where: { registerId: register.id, studentId: dto.studentId },
+            select: { id: true, status: true },
+          })
+        : null;
+      if (!register || !mark) {
+        throw err(HttpStatus.NOT_FOUND, 'not_marked', 'This student has no mark to reset');
+      }
+      await tx.attendanceMark.delete({ where: { id: mark.id } });
+      await tx.attendanceRegister.update({
+        where: { id: register.id },
+        data: { updatedBy: tenant.userId },
+      });
+      await this.audit.recordIn(tx, {
+        action: 'attendance.mark_reset',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'attendance_register',
+        targetId: register.id,
+        metadata: { correction, ...(period ? { periodNo: dto.periodNo! } : {}) },
+        ...reason,
+        oldValue: { [dto.studentId]: mark.status },
+        newValue: { [dto.studentId]: null },
+      });
+      return tx.attendanceRegister.findUniqueOrThrow({
+        where: { id: register.id },
+        select: REGISTER,
+      });
     });
     return this.presentOne(tenant, row);
   }

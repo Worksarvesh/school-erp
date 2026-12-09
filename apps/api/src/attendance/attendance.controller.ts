@@ -6,6 +6,7 @@ import type { TenantContext } from '../tenancy/tenant-request.js';
 import {
   MonthQuery,
   PeriodRefDto,
+  ResetMarkDto,
   RegistersQuery,
   SaveDailyDto,
   SavePeriodDto,
@@ -101,5 +102,13 @@ export class AttendanceController {
   @ApiHeader(IDEMPOTENCY)
   copyFromDaily(@CurrentTenant() tenant: TenantContext, @Body() dto: PeriodRefDto) {
     return this.attendance.copyFromDaily(tenant, dto);
+  }
+
+  /** Clears one student's mark for the day (or one period): back to unmarked. */
+  @Post('reset')
+  @HttpCode(200)
+  @RequirePermission('attendance.mark')
+  resetMark(@CurrentTenant() tenant: TenantContext, @Body() dto: ResetMarkDto) {
+    return this.attendance.resetMark(tenant, dto);
   }
 }

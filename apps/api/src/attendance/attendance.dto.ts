@@ -114,3 +114,33 @@ export class SavePeriodDto extends PeriodRefDto {
   @Type(() => MarkDto)
   marks!: MarkDto[];
 }
+
+/**
+ * Clears one student's mark on a daily sheet, or on a period sheet when periodNo and subjectId are
+ * given (back to unmarked). Same rules as saving; a correction needs a reason.
+ */
+export class ResetMarkDto {
+  @IsUUID()
+  sectionId!: string;
+
+  @Matches(DATE_PATTERN, { message: 'date must be YYYY-MM-DD' })
+  date!: string;
+
+  @IsUUID()
+  studentId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(15)
+  periodNo?: number;
+
+  @IsOptional()
+  @IsUUID()
+  subjectId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
+}

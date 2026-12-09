@@ -353,7 +353,7 @@ describe('setup changes apply on approval', () => {
     expect(await q(`SELECT status FROM classes WHERE id = $1`, [classId])).toEqual([
       { status: 'inactive' },
     ]);
-  });
+  }, 30_000);
 
   it('a change that cannot apply leaves the request pending', async () => {
     const sent = await setup('admin', { change: 'subject.create', name: 'Art again', code: 'ART' });

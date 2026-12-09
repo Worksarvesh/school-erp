@@ -3,36 +3,43 @@ import { TABS } from '../../app/(tabs)/_layout';
 import { QUICK_ACTIONS } from '../features/dashboard/quickActions';
 import { FEATURES, isRouteEnabled } from './features';
 
-describe('V1 feature flag (off by default)', () => {
-  it('keeps every out-of-V1 module off', () => {
-    expect(Object.values(FEATURES).every((on) => !on)).toBe(true);
+describe('Student App feature flags (V1 testing, 2026-12-09)', () => {
+  it('turns on fees, puzzle, community and assignments; sports and career stay off', () => {
+    expect(FEATURES).toEqual({
+      fees: true,
+      puzzle: true,
+      sports: false,
+      community: true,
+      assignments: true,
+      career: false,
+    });
   });
 
-  it('shows Home and Profile tabs only (Academic left the bar on main)', () => {
-    expect(TABS.map((t) => t.name)).toEqual(['index', 'profile']);
+  it('shows the Home, Community, Fees and Profile tabs, in that order', () => {
+    expect(TABS.map((t) => t.name)).toEqual(['index', 'messages', 'fees', 'profile']);
   });
 
-  it('hides the Assignments, Sports and Puzzle tiles and keeps Syllabus and Exam', () => {
+  it('shows the tiles of commit 6e5e646 without Sports', () => {
     expect(QUICK_ACTIONS.map((a) => a.key)).toEqual([
       'timetable',
       'homework',
       'attendance',
+      'assignments',
       'syllabus',
+      'puzzle',
       'exam',
     ]);
   });
 
-  it('closes the routes of hidden modules, and screens under them', () => {
+  it('closes only the routes of modules that are off, and screens under them', () => {
+    expect(isRouteEnabled('/sports')).toBe(false);
     for (const route of [
       '/messages',
       '/community/announcements',
       '/assignments',
       '/assignments/as-5',
       '/fees',
-    ]) {
-      expect(isRouteEnabled(route)).toBe(false);
-    }
-    for (const route of [
+      '/puzzle',
       '/homework/hw-1',
       '/attendance',
       '/notices',

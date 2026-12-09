@@ -3227,6 +3227,121 @@
     return false;
   }
 
+  /* Principal and Vice Principal home (pilot): today's figures from the API in place of the
+     design's sample numbers. Attendance from the daily sheets, leave = approved teacher leave that
+     covers today, events from the school calendar. Each part is empty (not invented) until known. */
+  BR.today = function () {
+    var day = atToday(),
+      st = lvGet('/attendance/daily-status?date=' + day),
+      lv = lvGet('/leave?status=approved'),
+      done = {},
+      p = 0,
+      t = 0;
+    ((st.data && st.data.marked) || []).forEach(function (m) {
+      done[m.sectionId] = 1;
+      p += m.present || 0;
+      t += m.total || 0;
+    });
+    return {
+      stuPct: t ? Math.round((p * 100) / t) : null,
+      unmarked: st.data
+        ? ((LV.R && LV.R.sections) || [])
+            .filter(function (s) {
+              return !done[s.id];
+            })
+            .map(function (s) {
+              var x = lvSection(s.id);
+              return x ? x.short + '-' + x.name : s.name;
+            })
+        : [],
+      away: ((lv.data && lv.data.items) || []).filter(function (x) {
+        var a = x.from || x.fromDate,
+          b = x.to || x.toDate || a;
+        return a <= day && day <= b;
+      }),
+      events: CAL.filter(function (e) {
+        return e.status === 'active' && e.startsOn <= day && day <= e.endsOn;
+      }),
+    };
+  };
+  BR.homeAtt = function (h) {
+    var T = BR.today();
+    return (
+      '<div class="card pad">' +
+      (T.stuPct === null
+        ? '<p class="faint">No class attendance marked yet today.</p>'
+        : h.bgo(h.bar('Students', T.stuPct), 'data-go="dir:stu"')) +
+      '<p class="faint">Staff attendance is not recorded in the app yet.</p></div>'
+    );
+  };
+  function awayRows(h, T) {
+    return T.away.length
+      ? h.card(
+          T.away.map(function (x) {
+            return h.row({
+              av: initials(x.staffName),
+              t: x.staffName,
+              d: lvRange(x) + ' · ' + x.reason,
+            });
+          }),
+        )
+      : '<div class="card pad"><p class="faint">No one is on leave today.</p></div>';
+  }
+  BR.vpHome = function (h) {
+    var T = BR.today(),
+      n = h.TCH.length,
+      cover = T.away.filter(function (x) {
+        return x.affectedPeriods > 0;
+      }).length;
+    return (
+      (cover
+        ? '<div class="flag">' +
+          h.ic('alert', 's') +
+          '<div><b>' +
+          cover +
+          ' teacher' +
+          (cover > 1 ? 's' : '') +
+          ' on leave today with periods to cover.</b><br><button class="lk" data-go="tab:substitutes">Assign substitutes</button></div></div>'
+        : '') +
+      h.tiles([
+        ['tab:approvals', String(h.pending().length), 'Approvals waiting', '--c1'],
+        ['tab:classrooms', T.stuPct === null ? '0%' : T.stuPct + '%', 'Students present', '--c2'],
+        ['leaves', Math.max(n - T.away.length, 0) + '/' + n, 'Teachers in', '--c3'],
+        ['unmarked', String(T.unmarked.length), 'Sections without attendance', '--c4'],
+      ]) +
+      h.sec('Staff away today', 'All', 'leaves') +
+      awayRows(h, T) +
+      h.sk([
+        ['exams', 'Exams', 'doc'],
+        ['tab:approvals', 'Approvals', 'chk'],
+        ['leaves', 'Staff leave', 'clock'],
+        ['calendar', 'Calendar', 'cal'],
+      ]) +
+      h.sec('Today at school') +
+      (T.events.length
+        ? h.card(
+            T.events.map(function (e) {
+              return h.row({ ico: e.holiday ? 'cal' : 'users', t: escH(e.name) });
+            }),
+          )
+        : '<div class="card pad"><p class="faint">Nothing on the school calendar today.</p></div>')
+    );
+  };
+  BR.unmarked = function (h) {
+    var T = BR.today();
+    return {
+      title: 'Sections without attendance',
+      sub: dmy(atToday()),
+      body: T.unmarked.length
+        ? h.card(
+            T.unmarked.map(function (n) {
+              return h.row({ av: n.split('-')[0], t: escH(n), end: h.st('wait', 'Not marked') });
+            }),
+          )
+        : '<div class="card pad"><p class="faint">Every section has today\'s attendance.</p></div>',
+    };
+  };
+
   /* Principal and Vice Principal: the same teacher leave requests the Admin sees (Prompt 14). */
   BR.leaves = function (h) {
     var e = lvGet('/leave');

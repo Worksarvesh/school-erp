@@ -300,7 +300,13 @@ describe('leave', () => {
       expect(again.body.daily).toMatchObject({ takenByName: 'Sneha', bySubstitute: true });
       const status = await as('admin').get(`/attendance/daily-status?date=${TODAY}`).expect(200);
       expect(status.body.marked).toEqual([
-        { sectionId: S8A, takenByName: 'Sneha', bySubstitute: true },
+        {
+          sectionId: S8A,
+          takenByName: 'Sneha',
+          bySubstitute: true,
+          present: marks.filter((m: { status: string }) => m.status === 'present').length,
+          total: marks.length,
+        },
       ]);
     },
   );

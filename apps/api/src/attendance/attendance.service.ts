@@ -166,7 +166,12 @@ export class AttendanceService {
     const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
       tx.attendanceRegister.findMany({
         where: { date: toDbDate(date), kind: 'daily' },
-        select: { sectionId: true, takenBy: true, substitutionId: true },
+        select: {
+          sectionId: true,
+          takenBy: true,
+          substitutionId: true,
+          marks: { select: { status: true } },
+        },
       }),
     );
     const names = await this.takerNames(
@@ -179,6 +184,9 @@ export class AttendanceService {
         sectionId: r.sectionId,
         takenByName: names.get(r.takenBy) ?? null,
         bySubstitute: !!r.substitutionId,
+        // Counts for the dashboards' "Attendance today".
+        present: r.marks.filter((m) => m.status === 'present').length,
+        total: r.marks.length,
       })),
     };
   }

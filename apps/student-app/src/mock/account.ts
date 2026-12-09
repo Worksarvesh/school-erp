@@ -1,7 +1,7 @@
 import type { SchoolCard, StudentCard } from '@/api/types';
 
 /**
- * A sample GET /v1/me/student answer, for tests only (the screens read the API).
+ * A sample GET /v1/me/student answer: tests, and the app in sample-data mode (no API URL).
  */
 const school = (id: string, name: string): SchoolCard => ({
   id,

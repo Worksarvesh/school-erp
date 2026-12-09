@@ -2,6 +2,9 @@ import { ApiError, type LoginResponseDto } from '@school-erp/api-client';
 import { apiClient, useAuthStore } from '@school-erp/mobile-core';
 import type { AxiosRequestConfig } from 'axios';
 import type { Language } from '@school-erp/i18n';
+import { isLive } from '@/core/api/live';
+import { mockStudentCard } from '@/mock/account';
+import { mockMySyllabi } from '@/mock/syllabus';
 import type { MeResponse, MySyllabi, SignInResult, StudentCard } from './types';
 
 /** Every Student App call to the API. Tokens live in secure storage (mobile-core); 401s refresh. */
@@ -45,11 +48,16 @@ export const studentApi = {
     await apiClient.patch('/v1/me/preferences', { preferredLanguage }, config);
   },
 
+  // Sample-data mode (no EXPO_PUBLIC_API_URL, sign-in skipped): Home, Profile and Syllabus show the sample student.
   studentProfile: async () =>
-    (await apiClient.get<{ student: StudentCard }>('/v1/me/student')).data.student,
+    isLive
+      ? (await apiClient.get<{ student: StudentCard }>('/v1/me/student')).data.student
+      : mockStudentCard,
 
   mySyllabi: async (schoolId: string) =>
-    (await apiClient.get<MySyllabi>(`/v1/schools/${schoolId}/my-syllabi`)).data,
+    isLive
+      ? (await apiClient.get<MySyllabi>(`/v1/schools/${schoolId}/my-syllabi`)).data
+      : mockMySyllabi,
 
   /** Ends the session of this token on the server (a sign-in that must not be kept). */
   endSession: async (config: AxiosRequestConfig) => {

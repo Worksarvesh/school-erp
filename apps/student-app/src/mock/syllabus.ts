@@ -1,5 +1,5 @@
 /**
- * Sample syllabi for tests (the Syllabus screens read GET /my-syllabi), shaped like `GET /v1/schools/:schoolId/my-syllabi`
+ * Sample syllabi for tests and sample-data mode (the Syllabus screens read GET /my-syllabi), shaped like `GET /v1/schools/:schoolId/my-syllabi`
  * (docs/api/school-syllabus.md): the published syllabi of the student's class and section medium,
  * one per subject, chapters in the school's order. No teaching progress in V1.
  */

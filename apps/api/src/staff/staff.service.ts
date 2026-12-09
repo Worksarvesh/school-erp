@@ -185,6 +185,37 @@ export class StaffService {
     };
   }
 
+  /**
+   * For other modules (timetable, leave cover): active staff with their user id, name, type and
+   * subjects. `ids` limits the rows; `teachingOnly` keeps teaching staff only.
+   */
+  async brief(
+    schoolId: string,
+    opts: { ids?: string[]; teachingOnly?: boolean; userId?: string; userIds?: string[] } = {},
+  ): Promise<StaffBrief[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.staff.findMany({
+        where: {
+          status: 'active',
+          ...(opts.ids && { id: { in: opts.ids } }),
+          ...(opts.userId && { userId: opts.userId }),
+          ...(opts.userIds && { userId: { in: opts.userIds } }),
+          ...(opts.teachingOnly && { staffType: 'teaching' }),
+        },
+        orderBy: { fullName: 'asc' },
+        select: {
+          id: true,
+          userId: true,
+          fullName: true,
+          staffType: true,
+          classTeacherSectionId: true,
+          subjects: { select: { subject: { select: { id: true, name: true } } } },
+        },
+      }),
+    );
+    return rows.map(({ subjects, ...r }) => ({ ...r, subjects: subjects.map((x) => x.subject) }));
+  }
+
   /** The signed-in member's own staff record (profile screens); null for e.g. a Principal. */
   async getMine(tenant: TenantContext) {
     const row = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
@@ -592,4 +623,13 @@ export class StaffService {
       newValue,
     });
   }
+}
+
+export interface StaffBrief {
+  id: string;
+  userId: string;
+  fullName: string;
+  staffType: string;
+  classTeacherSectionId: string | null;
+  subjects: { id: string; name: string }[];
 }

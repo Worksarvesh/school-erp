@@ -97,10 +97,11 @@ describe.each<Language>(['hi', 'mr'])('screens in %s', (lang) => {
     expect(shown.some((s) => /[ऀ-ॿ]/.test(s))).toBe(true);
   });
 
-  it('Home banner leaves out Assignments while that module is off', async () => {
+  it('Home carousel leaves out modules that are switched off', async () => {
     await renderIn(lang, <HomeScreen />);
     const shown = texts(screen.toJSON() as Node | Node[]);
-    expect(shown).toContain(i18n.t('dashboard:hero.subtitleNoAssignments'));
+    expect(shown).toContain(i18n.t('dashboard:carousel.homework.title'));
+    expect(shown).not.toContain(i18n.t('dashboard:carousel.puzzle.title')); // FEATURES.puzzle is off
     expect(shown).not.toContain(i18n.t('dashboard:hero.subtitle'));
   });
 });

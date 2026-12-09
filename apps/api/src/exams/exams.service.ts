@@ -12,7 +12,13 @@ import type { TenantContext } from '../tenancy/tenant-request.js';
 import { TimetableService } from '../timetable/timetable.service.js';
 import type { CreateExamDto, SaveSheetDto, SheetQuery } from './exams.dto.js';
 
-const EXAM = { id: true, name: true, maxMarks: true, passMarks: true } as const;
+const EXAM = {
+  id: true,
+  name: true,
+  maxMarks: true,
+  passMarks: true,
+  resultsPublishedAt: true,
+} as const;
 
 const fail = (status: HttpStatus, code: string, message: string) =>
   new ApiException(status, code, message);
@@ -82,6 +88,75 @@ export class ExamsService {
         return exam;
       }),
     );
+  }
+
+  /**
+   * Makes the exam's results visible to students (once; publishing again changes nothing). Students
+   * see only submitted mark sheets of published exams.
+   */
+  async publishResults(tenant: TenantContext, examId: string) {
+    await this.exam(tenant, examId);
+    await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+      const { count } = await tx.exam.updateMany({
+        where: { id: examId, resultsPublishedAt: null },
+        data: { resultsPublishedAt: new Date(), resultsPublishedBy: tenant.userId },
+      });
+      if (count) {
+        await this.audit.recordIn(tx, {
+          action: 'exam.results_published',
+          schoolId: tenant.schoolId,
+          actorUserId: tenant.userId,
+          targetType: 'exam',
+          targetId: examId,
+        });
+      }
+    });
+    return this.exam(tenant, examId);
+  }
+
+  /**
+   * The signed-in student's results: published exams of their current academic year, with their
+   * own marks from submitted sheets of their section only.
+   */
+  async myResults(tenant: TenantContext) {
+    const items = await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+      const own = await this.students.ownEnrollment(tx, tenant.userId);
+      if (!own?.enrollment) return [];
+      const { studentId, enrollment } = own;
+      return tx.exam.findMany({
+        where: { academicYearId: enrollment.academicYearId, resultsPublishedAt: { not: null } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          ...EXAM,
+          sheets: {
+            where: { sectionId: enrollment.sectionId, status: 'submitted' },
+            select: {
+              subjectId: true,
+              entries: { where: { studentId }, select: { marks: true, absent: true } },
+            },
+          },
+        },
+      });
+    });
+    const subjects = await this.academics.subjectLabels(
+      tenant.schoolId,
+      items.flatMap((e) => e.sheets.map((s) => s.subjectId)),
+    );
+    return {
+      items: items.map(({ sheets, resultsPublishedAt, ...exam }) => ({
+        ...exam,
+        publishedAt: resultsPublishedAt!.toISOString(),
+        subjects: sheets
+          .flatMap((s) =>
+            s.entries.map((e) => ({
+              subjectName: subjects.get(s.subjectId) ?? '',
+              marks: e.marks,
+              absent: e.absent,
+            })),
+          )
+          .sort((a, b) => a.subjectName.localeCompare(b.subjectName)),
+      })),
+    };
   }
 
   /** The class and subject pairs the signed-in teacher may enter marks for. */

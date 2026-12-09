@@ -24,7 +24,7 @@ import {
   Text,
   scaled,
 } from '@school-erp/ui';
-import { MockStudentServices } from '../../../core/mocks/mock-services';
+import { StudentData } from '@/core/api/student-data';
 import { fonts } from '@/theme/fonts';
 
 type HomeworkView = 'all' | 'subject';
@@ -125,8 +125,8 @@ export function HomeworkListScreen() {
   // On focus, not just on mount: homework marked Done on the detail screen must show here.
   useFocusEffect(
     useCallback(() => {
-      MockStudentServices.getHomeworkList()
-        .then(setHomework)
+      StudentData.homework()
+        .then(setHomework, () => undefined)
         .finally(() => setLoading(false));
     }, []),
   );

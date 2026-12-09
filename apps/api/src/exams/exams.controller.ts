@@ -1,4 +1,4 @@
-import { Body, Get, Post, Put, Query } from '@nestjs/common';
+import { Body, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../tenancy/require-permission.decorator.js';
 import { CurrentTenant, SchoolController } from '../tenancy/school-controller.decorator.js';
@@ -23,6 +23,24 @@ export class ExamsController {
   @RequirePermission('exams.manage')
   create(@CurrentTenant() tenant: TenantContext, @Body() dto: CreateExamDto) {
     return this.exams.create(tenant, dto);
+  }
+
+  /** The signed-in student's published results (Student App). */
+  @Get('my-results')
+  @RequirePermission('results.view_own')
+  myResults(@CurrentTenant() tenant: TenantContext) {
+    return this.exams.myResults(tenant);
+  }
+
+  /** Students see the exam's submitted marks from now on (Principal, VP, Admin). */
+  @Post(':examId/publish-results')
+  @HttpCode(200)
+  @RequirePermission('results.publish')
+  publishResults(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('examId', new ParseUUIDPipe()) examId: string,
+  ) {
+    return this.exams.publishResults(tenant, examId);
   }
 }
 

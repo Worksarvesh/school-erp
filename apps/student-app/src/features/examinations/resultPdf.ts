@@ -5,6 +5,14 @@ import type { TFunction } from 'i18next';
 import type { MockExamResult } from '@/mock/exams';
 import { mockStudent } from '@/mock/student';
 
+/** Who the report card is for. */
+export interface ResultStudent {
+  fullName: string;
+  rollNumber: number | string;
+  className: string;
+  section: string;
+}
+
 const esc = (s: string | number) =>
   String(s).replace(
     /[&<>"']/g,
@@ -16,6 +24,7 @@ export function resultHtml(
   result: MockExamResult,
   totals: { max: number; obtained: number; percent: number },
   t: TFunction<'exams'>,
+  student: ResultStudent = mockStudent,
 ): string {
   const p = (
     key:
@@ -50,8 +59,8 @@ tfoot td{background:#F5F3FF;font-weight:bold}
 </style></head><body>
 <h1>${esc(result.title)}</h1>
 <div class="muted">${esc(t('result.pdf.academicYear', { year: result.academicYear }))}</div>
-<div class="info"><span>${p('name')} <b>${esc(mockStudent.fullName)}</b></span><span>${p('rollNo')} <b>${esc(mockStudent.rollNumber)}</b></span></div>
-<div class="info"><span>${p('class')} <b>${esc(mockStudent.className)} - ${esc(mockStudent.section)}</b></span></div>
+<div class="info"><span>${p('name')} <b>${esc(student.fullName)}</b></span><span>${p('rollNo')} <b>${esc(student.rollNumber)}</b></span></div>
+<div class="info"><span>${p('class')} <b>${esc(student.className)} - ${esc(student.section)}</b></span></div>
 <div class="box">
 <div><span class="muted">${p('totalScore')}</span><b>${esc(totals.percent)}%</b></div>
 <div><span class="muted">${p('status')}</span><b>${esc(result.passed ? t('result.pass') : t('result.fail'))}</b></div>

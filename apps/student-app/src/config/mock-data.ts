@@ -3,9 +3,10 @@
  *
  * On the API: student sign-in, the forced password change, Home's header (school, name, class),
  * Profile (the school record; the fields a student types are kept on the device only), the profile
- * completion prompt's school details, and Syllabus. Everything else still shows mock data
- * (src/mock, src/core/mocks): Time Table, Homework, Attendance, Exams and Results, Notices,
- * Notifications, and Home's unread badge and School Notices card.
+ * completion prompt's school details, Syllabus, Assignments, and (2026-12-15) Notices, Home Work,
+ * Attendance, Time Table and exam Results (published only; the exam timetable and unit tests are
+ * empty until exams have dates). Still mock (src/mock, src/core/mocks): Notifications, the
+ * Academic tab's cards, and Home's unread badge.
  *
  * true: those screens show their mock data, as before. false: their routes show "Coming soon"
  * instead, for a build that must not show invented data. The README lists the same screens.
@@ -13,14 +14,7 @@
 export const USE_MOCK_DATA_FOR_UNWIRED_SCREENS = true;
 
 /** Top-level routes of the screens above. */
-const MOCK_ROUTES = [
-  'timetable',
-  'attendance',
-  'homework',
-  'examinations',
-  'notices',
-  'notifications',
-];
+const MOCK_ROUTES = ['notifications'];
 
 /** True for a route whose screen shows mock data. */
 export function isMockRoute(firstSegment: string | undefined): boolean {

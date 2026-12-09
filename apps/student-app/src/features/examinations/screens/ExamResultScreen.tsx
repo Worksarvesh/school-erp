@@ -11,17 +11,20 @@ import {
   Monitor,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, Pressable, TextInput, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { classParts, useAccount } from '@/api/account';
+import { isLive } from '@/core/api/live';
+import { StudentData } from '@/core/api/student-data';
 import { mockExamResults, type ExamResultKind, type MockExamResult } from '@/mock/exams';
 import { mockStudent } from '@/mock/student';
 import { fonts } from '@/theme/fonts';
 import { homeImages } from '@/theme/images';
 import { ExamHeader } from '../components/ExamKit';
-import { downloadResultPdf, resultHtml } from '../resultPdf';
+import { downloadResultPdf, resultHtml, type ResultStudent } from '../resultPdf';
 
 const PURPLE = '#6D28D9';
 const HEADER_PURPLE = '#7C3AED';
@@ -73,7 +76,24 @@ export function ExamResultScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState(false);
-  const tabResults = mockExamResults.filter((r) => r.kind === tab);
+  const { student: card } = useAccount();
+  const own = classParts(card);
+  const student: ResultStudent = isLive
+    ? {
+        fullName: card?.fullName ?? '',
+        rollNumber: own.rollNumber ?? '-',
+        className: own.className,
+        section: own.section,
+      }
+    : mockStudent;
+  // Live: only the exams the school has published, once loaded.
+  const [results, setResults] = useState<readonly MockExamResult[]>(isLive ? [] : mockExamResults);
+  useEffect(() => {
+    if (isLive && card) {
+      void StudentData.results(own.academicYear).then(setResults, () => undefined);
+    }
+  }, [card, own.academicYear]);
+  const tabResults = results.filter((r) => r.kind === tab);
   const result = tabResults.find((r) => r.id === resultId) ?? tabResults[0];
   const totals = useMemo(() => (result ? resultTotals(result) : null), [result]);
 
@@ -230,17 +250,14 @@ export function ExamResultScreen() {
           <View style={styles.summaryText}>
             <Text style={styles.examTitle}>{result.title}</Text>
             <Text style={styles.studentName} testID="exam-result-student">
-              {mockStudent.fullName}
+              {student.fullName}
             </Text>
           </View>
         </View>
         <View style={styles.infoRow}>
-          <InfoItem label={t('result.rollNo')} value={String(mockStudent.rollNumber)} />
+          <InfoItem label={t('result.rollNo')} value={String(student.rollNumber)} />
           <View style={styles.infoDivider} />
-          <InfoItem
-            label={t('result.class')}
-            value={`${mockStudent.className} - ${mockStudent.section}`}
-          />
+          <InfoItem label={t('result.class')} value={`${student.className} - ${student.section}`} />
           <View style={styles.infoDivider} />
           <InfoItem label={t('result.year')} value={result.academicYear} />
         </View>
@@ -333,7 +350,7 @@ export function ExamResultScreen() {
           setDownloadError(false);
           try {
             await downloadResultPdf(
-              resultHtml(result, totals, t),
+              resultHtml(result, totals, t, student),
               t('result.pdf.title', { title: result.title }),
             );
           } catch {

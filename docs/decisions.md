@@ -226,7 +226,9 @@ Product owner decisions for building the full staff app from the HTML prototype 
 | Approval       | In the platform transaction, TenancyService finds the school by `udise_code` or creates it from the snapshot (`address_line` = village, `city` = district because `schools` has no district column, `state`, `pin_code` when it is 6 valid digits, the next `sch` code), then adds the principal as before. Rejection creates nothing |
 | Unique         | `schools.udise_code` was already `UNIQUE` (`schools_udise_code_key`; NULLs never collide), so no new partial index. Two rival approvals at once: the loser's insert hits it and answers `409 school_has_principal`                                                                                                                    |
 
-## Admin workspaces, decided by the user 2026-12-03
+## Admin workspaces, decided by the user 2026-12-03 (superseded 2026-12-09 for new Admins)
+
+> **Superseded** by "Admins work in the Principal's school, 2026-12-09" below: new Admins no longer get a workspace. Workspaces that already exist stay as they are and keep working.
 
 Every Admin gets a school of their own: one Admin ID means one separate school data environment. This overrides the System design v1 / V1.2 model, in which one school has several Admins who share its data.
 
@@ -384,6 +386,8 @@ Supersedes "Student App sign-in and guardian links (S1)" above. Parent accounts 
 
 ## Setup changes go through approval; Vice Principals in Admin workspaces, 2026-12-09 (decided by the user)
 
+> The approval rules stand. The Vice-Principal-in-workspaces part applies only to workspaces opened before "Admins work in the Principal's school" (below); new Admins work in the main school, where the Principal and Vice Principals already are.
+
 | Topic                                                                   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Academic setup by an Admin                                              | Needs the Vice Principal or the Principal: academic year (create, dates), classes, sections, subjects, class subjects, school timings, mediums (add / remove), section medium, school profile (board, minority), syllabus publish / unpublish. Sent as `setup_change` (or `academic_year`) requests and applied in the decision's transaction. The Principal's own change applies at once through the same path. An academic year is decided by the Principal only                                           |
@@ -410,3 +414,15 @@ Re-enabled fees, puzzle, community, assignments in the Student App for V1 testin
 ## Principal may correct attendance and marks, 2026-12-09 (decided by the user)
 
 - The Principal holds `attendance.manage` and `marks.correct` (and `attendance.mark`, which the attendance write routes require), migration `20261214120000_principal_corrections`. Same rules as the Admin: attendance changes after the day (or on any sheet, since the Principal teaches none) are corrections with a required reason and old/new status per student in the audit; a Reset likewise; marks are corrected only after submit through `PUT /marks/sheet/correction`, audited with old and new marks. The Principal still does not enter marks (`marks.enter`).
+
+## Admins work in the Principal's school, 2026-12-09 (decided by the user, pilot)
+
+Supersedes "Admin workspaces" (2026-12-03) for every Admin added from now on.
+
+| Topic         | Decision                                                                                                                                                                                                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model         | `POST /schools/:schoolId/staff` with `staffType: admin` adds the Admin's account, `school_admin` membership and staff record in the Principal's main school; the username comes from its code (e.g. `SCH0005A0001`). No workspace school is opened. `schoolId` in the response is this school                              |
+| Existing data | Workspaces already opened stay as they are (no data moves): the Principal's school switcher, the combined inbox and the leader-membership trigger keep serving them. Adding an Admin inside a workspace answers `409 main_school_only`. `school_open_admin_workspace()` stays in the database, no longer called by the API |
+| Approvals     | Unchanged rules (Phase 2): an Admin's setup changes are `setup_change` / `academic_year` requests decided by the Principal or a Vice Principal of the same school (academic year: Principal only); staff additions are created on approval. The Admin follows its requests in `GET /approvals/mine`                        |
+| Setup wizard  | Decided from the school's data only: needed while the school has no academic year or no active class (`GET /setup-status`, the same rule as staff-web's setup checklist). A member joining a set-up school (new Admin, new teacher) goes straight to the dashboard                                                         |
+| Shared data   | Several Admins of one school share its data (the System design v1 model again)                                                                                                                                                                                                                                             |

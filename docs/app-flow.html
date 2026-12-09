@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Brand Campus School ERP: application flow</title>
+    <style>
+      :root {
+        --ink: #1b1f2a;
+        --mut: #5f6675;
+        --line: #c9cfdb;
+        --bg: #f4f6fb;
+        --pl: #7c3aed;
+        --pl-bg: #f3edff;
+        --pr: #1d4ed8;
+        --pr-bg: #e8efff;
+        --ad: #c2410c;
+        --ad-bg: #fff1e7;
+        --vp: #0e7490;
+        --vp-bg: #e3f6fa;
+        --tc: #15803d;
+        --tc-bg: #e7f7ec;
+        --nt: #a16207;
+        --nt-bg: #fdf6dc;
+        --st: #be185d;
+        --st-bg: #fde9f2;
+        --ok: #16a34a;
+        --no: #dc2626;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        font:
+          15px/1.4 'Segoe UI',
+          system-ui,
+          sans-serif;
+        color: var(--ink);
+      }
+      .page {
+        width: 1600px;
+        padding: 44px 48px 40px;
+      }
+      header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        margin-bottom: 26px;
+      }
+      h1 {
+        font-size: 34px;
+        margin: 0;
+        letter-spacing: -0.5px;
+      }
+      header p {
+        margin: 6px 0 0;
+        color: var(--mut);
+        font-size: 16px;
+      }
+      .legend {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 640px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 5px 11px;
+      }
+      .legend i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        display: block;
+      }
+      .band {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 18px 22px 20px;
+        position: relative;
+        box-shadow: 0 2px 6px rgba(20, 30, 60, 0.05);
+      }
+      .bh {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .num {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        color: #fff;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        font-size: 16px;
+        flex: none;
+      }
+      .bh h2 {
+        margin: 0;
+        font-size: 20px;
+      }
+      .bh small {
+        color: var(--mut);
+        font-size: 14px;
+        margin-left: 4px;
+      }
+      .flow {
+        display: flex;
+        align-items: stretch;
+        flex-wrap: nowrap;
+      }
+      .flow + .flow {
+        margin-top: 12px;
+      }
+      .box {
+        border-radius: 12px;
+        padding: 10px 13px;
+        flex: 1 1 0;
+        min-width: 0;
+        border: 1.5px solid;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .box b {
+        font-size: 14.5px;
+      }
+      .box em {
+        font-style: normal;
+        font-size: 12.5px;
+        color: var(--mut);
+        margin-top: 3px;
+      }
+      .ar {
+        display: flex;
+        align-items: center;
+        padding: 0 6px;
+        color: #8a93a6;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .down {
+        text-align: center;
+        color: #8a93a6;
+        font-size: 26px;
+        line-height: 1;
+        margin: 6px 0;
+      }
+      .pl {
+        background: var(--pl-bg);
+        border-color: var(--pl);
+      }
+      .pr {
+        background: var(--pr-bg);
+        border-color: var(--pr);
+      }
+      .ad {
+        background: var(--ad-bg);
+        border-color: var(--ad);
+      }
+      .vp {
+        background: var(--vp-bg);
+        border-color: var(--vp);
+      }
+      .tc {
+        background: var(--tc-bg);
+        border-color: var(--tc);
+      }
+      .nt {
+        background: var(--nt-bg);
+        border-color: var(--nt);
+      }
+      .st {
+        background: var(--st-bg);
+        border-color: var(--st);
+      }
+      .okb {
+        background: #e8f8ee;
+        border-color: var(--ok);
+      }
+      .nob {
+        background: #fdecec;
+        border-color: var(--no);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+      th {
+        text-align: left;
+        background: #f1f3f8;
+        padding: 8px 10px;
+        font-size: 13px;
+        color: var(--mut);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+      }
+      td {
+        padding: 7px 10px;
+        border-top: 1px solid #e6e9f0;
+        vertical-align: top;
+      }
+      td:first-child {
+        font-weight: 600;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: #f1f3f8;
+        color: var(--mut);
+      }
+      .split {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0;
+        align-items: center;
+      }
+      .split > .flow .box {
+        flex: none;
+        width: 210px;
+      }
+      .cont {
+        width: 34px;
+        flex: none;
+      }
+      .branch {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .branch .flow {
+        flex-wrap: nowrap;
+      }
+      .note {
+        font-size: 13px;
+        color: var(--mut);
+        margin: 12px 0 0;
+      }
+      .roles {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+      }
+      .role {
+        border-radius: 12px;
+        border: 1.5px solid;
+        padding: 12px 13px;
+      }
+      .role h3 {
+        margin: 0 0 4px;
+        font-size: 16px;
+      }
+      .role .tabs {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mut);
+        margin-bottom: 6px;
+      }
+      .role ul {
+        margin: 0;
+        padding-left: 17px;
+        font-size: 13px;
+      }
+      .role li {
+        margin: 2px 0;
+      }
+      .status {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        font-size: 13.5px;
+      }
+      .status div {
+        border-radius: 12px;
+        padding: 12px 14px;
+      }
+      .status h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .status ul {
+        margin: 0;
+        padding-left: 18px;
+      }
+      footer {
+        margin-top: 16px;
+        color: var(--mut);
+        font-size: 12.5px;
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div>
+          <h1>Brand Campus School ERP · Application flow</h1>
+          <p>Principal registration → Admin setup → Approvals → Daily school work → Student app</p>
+        </div>
+        <div class="legend">
+          <span><i style="background: var(--pl)"></i>Platform verifier</span>
+          <span><i style="background: var(--pr)"></i>Principal</span>
+          <span><i style="background: var(--vp)"></i>Vice Principal</span>
+          <span><i style="background: var(--ad)"></i>Admin</span>
+          <span><i style="background: var(--tc)"></i>Teacher</span>
+          <span><i style="background: var(--nt)"></i>Non-teaching</span>
+          <span><i style="background: var(--st)"></i>Student / Parent</span>
+        </div>
+      </header>
+
+      <!-- 1 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--pr)">1</div>
+          <h2>Principal registers the school</h2>
+          <small>Staff app · mobile + OTP, no password</small>
+        </div>
+        <div class="flow">
+          <div class="box pr"><b>Welcome</b><em>Get Started</em></div>
+          <div class="ar">→</div>
+          <div class="box pr"><b>Who is signing in?</b><em>Choose Principal</em></div>
+          <div class="ar">→</div>
+          <div class="box pr"><b>Mobile number</b><em>+91, 10 digits</em></div>
+          <div class="ar">→</div>
+          <div class="box pr"><b>Verify OTP</b><em>6 digits · resend in 30 s</em></div>
+        </div>
+        <div class="flow">
+          <div class="ar">↳</div>
+          <div class="box pr"><b>Your details</b><em>Name, date of birth (21+), gender</em></div>
+          <div class="ar">→</div>
+          <div class="box pr">
+            <b>School location</b><em>State → district → city → town → taluka → village</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box pr">
+            <b>Select school</b><em>By name or UDISE · or “List Your School”</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box pr"><b>Verification pending</b><em>Team replies within 48 hours</em></div>
+          <div class="ar">→</div>
+          <div class="box pl">
+            <b>Verifier decides</b
+            ><em>Approve → school goes live · Reject → reason, resubmit once</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box okb">
+            <b>School verified</b><em>Add Admin · Add Principal · Go to dashboard</em>
+          </div>
+        </div>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 2 + 3 -->
+      <div class="two">
+        <div class="band">
+          <div class="bh">
+            <div class="num" style="background: var(--pr)">2</div>
+            <h2>Principal creates the team</h2>
+            <small>Profile → Admin accounts</small>
+          </div>
+          <div class="flow">
+            <div class="box pr"><b>Add Admin / Vice Principal</b><em>Name, mobile</em></div>
+            <div class="ar">→</div>
+            <div class="box pr">
+              <b>Username + temporary password</b><em>e.g. SCH0001A0001 · shown once</em>
+            </div>
+            <div class="ar">→</div>
+            <div class="box ad"><b>Shared with the person</b><em>Offline</em></div>
+          </div>
+          <p class="note">
+            Usernames: SCH + school no. + role (A, VP, TS, NTS, S) + no. Admin and Principal create
+            teachers, non-teaching staff and students the same way.
+          </p>
+        </div>
+        <div class="band">
+          <div class="bh">
+            <div class="num" style="background: var(--ad)">3</div>
+            <h2>Admin signs in</h2>
+            <small>VP, teachers and staff sign in the same way</small>
+          </div>
+          <div class="flow">
+            <div class="box ad"><b>Choose Admin</b><em>Username + password</em></div>
+            <div class="ar">→</div>
+            <div class="box ad">
+              <b>First sign-in</b><em>Must set own password (10–128 characters)</em>
+            </div>
+            <div class="ar">→</div>
+            <div class="box ad">
+              <b>New school?</b><em>Yes → Academic setup<br />No → Dashboard</em>
+            </div>
+          </div>
+          <p class="note">
+            Forgot password → request goes to the Principal (Admin, VP) or the Admin (teachers,
+            staff). No self-reset.
+          </p>
+        </div>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 4 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--ad)">4</div>
+          <h2>Admin completes academic setup</h2>
+          <small>Finish it before adding students and attendance</small>
+        </div>
+        <div class="flow">
+          <div class="box ad">
+            <b>① Academic year</b><em>Start and end date · a new year needs the Principal only</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box ad">
+            <b>② Working days and timings</b
+            ><em>Days, school hours, student timings per class or section, staff timings</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box ad">
+            <b>③ Set up classes</b
+            ><em
+              >Nursery, LKG, UKG, Class 1–12 · sections A–E · Class 11/12 streams · subjects ·
+              planned students</em
+            >
+          </div>
+          <div class="ar">→</div>
+          <div class="box pr">
+            <b>“New class” requests</b
+            ><em>Sent to the Principal · existing or pending classes are disabled</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box ad"><b>④ Subjects</b><em>Every class needs subjects</em></div>
+          <div class="ar">→</div>
+          <div class="box okb">
+            <b>Review &amp; complete setup</b><em>Only when everything is filled and approved</em>
+          </div>
+        </div>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 5 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--ad)">5</div>
+          <h2>Daily work creates approval requests</h2>
+          <small>Each item gets a “Pending” tag and a request ID (APR-xxxx)</small>
+        </div>
+        <table>
+          <tr>
+            <th style="width: 20%">Who</th>
+            <th style="width: 44%">Action</th>
+            <th>Request type</th>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Add student (name, class, section)</td>
+            <td><span class="tag">Admission</span> Student admission</td>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Add teacher / Add non-teaching staff</td>
+            <td><span class="tag">Staff</span> Teacher / staff addition</td>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Change a teacher's class or subject</td>
+            <td><span class="tag">Staff</span> Teacher assignment change</td>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Weekly timetable for a section</td>
+            <td><span class="tag">Timetable</span> Timetable publication</td>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Fee structure · Add holiday · Class or section change</td>
+            <td>
+              <span class="tag">Finance</span> <span class="tag">Holiday</span>
+              <span class="tag">Setup</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="color: var(--ad)">Admin</td>
+            <td>Start the next academic year</td>
+            <td><span class="tag">Setup</span> New academic year (Principal only)</td>
+          </tr>
+          <tr>
+            <td style="color: var(--vp)">Vice Principal</td>
+            <td>Publish exam results</td>
+            <td><span class="tag">Results</span> Results publication</td>
+          </tr>
+          <tr>
+            <td style="color: var(--tc)">Teacher / Staff</td>
+            <td>Leave · substitution (cover) · room swap</td>
+            <td>
+              <span class="tag">Leave</span> <span class="tag">Room</span> Staff leave, room swap
+            </td>
+          </tr>
+        </table>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 6 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--pr)">6</div>
+          <h2>Approval cycle</h2>
+          <small>Approval Center · All · Pending · Approved · Rejected</small>
+        </div>
+        <div class="split">
+          <div class="flow" style="flex-wrap: nowrap">
+            <div class="box ad"><b>Request submitted</b><em>“Request pending” screen</em></div>
+            <div class="ar">→</div>
+            <div class="box pr">
+              <b>Principal or Vice Principal</b
+              ><em>Either can decide · nobody approves their own request</em>
+            </div>
+            <div class="ar">→</div>
+          </div>
+          <div class="branch">
+            <div class="flow">
+              <div class="box okb">
+                <b>Approve</b><em>Re-checked first (e.g. “class already exists”)</em>
+              </div>
+              <div class="ar">→</div>
+              <div class="box okb">
+                <b>Change applied</b
+                ><em>Class created · person active · timetable or results published</em>
+              </div>
+              <div class="ar">→</div>
+              <div class="box st"><b>Students notified</b><em>Admin sees “Approved by …”</em></div>
+            </div>
+            <div class="flow">
+              <div class="box nob"><b>Reject</b><em>Reason required</em></div>
+              <div class="ar">→</div>
+              <div class="box ad"><b>My approval requests</b><em>Admin sees the reason</em></div>
+              <div class="ar">→</div>
+              <div class="box ad">
+                <b>Edit and resend</b><em>Replaces the same pending request</em>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          Every decision goes to the append-only audit log. Admin corrects attendance directly, with
+          a reason and an audit record; there's no approval for that.
+        </p>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 7 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--tc)">7</div>
+          <h2>What each staff role does</h2>
+          <small>Bottom tabs and main work</small>
+        </div>
+        <div class="roles">
+          <div class="role pr">
+            <h3>Principal</h3>
+            <div class="tabs">Home · People · Approvals · Notices · Profile</div>
+            <ul>
+              <li>School totals and attendance</li>
+              <li>Needs your attention</li>
+              <li>Approves requests</li>
+              <li>Performance, calendar, staff leave</li>
+              <li>Admin accounts, branding</li>
+            </ul>
+          </div>
+          <div class="role vp">
+            <h3>Vice Principal</h3>
+            <div class="tabs">Today · Approvals · Classes · Cover · Profile</div>
+            <ul>
+              <li>Approves requests</li>
+              <li>Substitutions (cover)</li>
+              <li>Exam coordination</li>
+              <li>Discipline, staff tasks</li>
+              <li>Staff leave</li>
+            </ul>
+          </div>
+          <div class="role ad">
+            <h3>Admin</h3>
+            <div class="tabs">Home · Audit log · Timetable · Results · Profile</div>
+            <ul>
+              <li>Academic setup</li>
+              <li>Students and staff</li>
+              <li>Timetable, fees, holidays</li>
+              <li>Notices, attendance, reports, exams</li>
+              <li>Transfer and promotion</li>
+            </ul>
+          </div>
+          <div class="role tc">
+            <h3>Teacher</h3>
+            <div class="tabs">Today · Attendance · Homework · Messages · Profile</div>
+            <ul>
+              <li>Today's periods</li>
+              <li>Marks section attendance</li>
+              <li>Homework, marks entry</li>
+              <li>One-way messages to students</li>
+              <li>Leave, substitution requests</li>
+            </ul>
+          </div>
+          <div class="role nt">
+            <h3>Non-teaching staff</h3>
+            <div class="tabs">Today · Tasks · Assets · Leave · Profile</div>
+            <ul>
+              <li>Assigned tasks</li>
+              <li>Assets</li>
+              <li>Check-in / check-out</li>
+              <li>Leave</li>
+              <li>Internal messages</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="down">↓</div>
+
+      <!-- 8 -->
+      <div class="band">
+        <div class="bh">
+          <div class="num" style="background: var(--st)">8</div>
+          <h2>Student app</h2>
+          <small>Students and parents</small>
+        </div>
+        <div class="flow">
+          <div class="box st"><b>Splash</b><em>School app opens</em></div>
+          <div class="ar">→</div>
+          <div class="box st"><b>Student or Parent</b><em>Choose role</em></div>
+          <div class="ar">→</div>
+          <div class="box st">
+            <b>Student: username + password</b
+            ><em>Issued by the Admin · forgot → contact the school admin</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box st">
+            <b>Complete profile</b><em>Once after first login · never blocks</em>
+          </div>
+          <div class="ar">→</div>
+          <div class="box st">
+            <b>Home</b><em>Time Table, Homework, Attendance, Exams, Results, Syllabus, Notices</em>
+          </div>
+        </div>
+        <div class="flow">
+          <div class="cont"></div>
+          <div class="box st" style="flex: 2 1 0">
+            <b>Parent: mobile + OTP (no password)</b
+            ><em
+              >Linked to a child by a link code from the Principal or Admin · can switch between
+              children</em
+            >
+          </div>
+          <div class="ar">→</div>
+          <div class="box st" style="flex: 2 1 0">
+            <b>Home with child switcher</b><em>Tabs: Home · Academic · Messages · Profile</em>
+          </div>
+        </div>
+        <table style="margin-top: 16px">
+          <tr>
+            <th style="width: 20%">Student sees</th>
+            <th>Comes from</th>
+            <th style="width: 20%">Student sees</th>
+            <th>Comes from</th>
+          </tr>
+          <tr>
+            <td>Class and section</td>
+            <td>Admin admission, after approval</td>
+            <td>Homework</td>
+            <td>Teacher posts it</td>
+          </tr>
+          <tr>
+            <td>Time table</td>
+            <td>Admin timetable, after approval</td>
+            <td>Exams and results</td>
+            <td>Teacher marks, then results publication is approved</td>
+          </tr>
+          <tr>
+            <td>Attendance</td>
+            <td>Teacher marks it daily</td>
+            <td>Notices and messages</td>
+            <td>Principal, Admin, teachers (one-way)</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="band" style="margin-top: 18px">
+        <div class="bh">
+          <div class="num" style="background: var(--mut)">i</div>
+          <h2>Build status today</h2>
+        </div>
+        <div class="status">
+          <div style="background: #e8f8ee">
+            <h3 style="color: var(--ok)">Live on the API</h3>
+            <ul>
+              <li>Principal OTP sign-in, registration, verification</li>
+              <li>Username sign-in, sessions, password change</li>
+              <li>Academic years, timings, classes, sections, subjects</li>
+              <li>Staff, students, enrollments, Admin and VP accounts</li>
+            </ul>
+          </div>
+          <div style="background: #fff6e5">
+            <h3 style="color: #b45309">Still sample data (backend not built yet)</h3>
+            <ul>
+              <li>Approvals engine and setup-change approvals</li>
+              <li>Attendance, notices, homework, timetable, exams, results</li>
+              <li>Holidays, leave, tasks, assets, messages, fees, notifications</li>
+              <li>Student app (mock data, no real sign-in yet)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <footer>
+        Source: design/school-app-v2.html, apps/staff-web, apps/student-app, docs/api,
+        docs/decisions.md · 3 Dec 2026
+      </footer>
+    </div>
+  </body>
+</html>

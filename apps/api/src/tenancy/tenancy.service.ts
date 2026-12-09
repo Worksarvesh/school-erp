@@ -99,6 +99,29 @@ export class TenancyService {
     });
   }
 
+  /** Roles of the user's active memberships in the school (empty when not a member). */
+  /** User ids of active members whose role grants `key` (who to notify, e.g. leave deciders). */
+  async membersWithPermission(schoolId: string, key: PermissionKey): Promise<string[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const roles = await tx.rolePermission.findMany({
+        where: { permission: { key } },
+        select: { role: true },
+      });
+      return tx.schoolMembership.findMany({
+        where: { status: 'active', role: { in: roles.map((r) => r.role) } },
+        select: { userId: true },
+      });
+    });
+    return [...new Set(rows.map((r) => r.userId))];
+  }
+
+  async rolesOf(schoolId: string, userId: string): Promise<Role[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.schoolMembership.findMany({ where: { userId, status: 'active' }, select: { role: true } }),
+    );
+    return rows.map((r) => r.role);
+  }
+
   /**
    * School directory for signed-in principals who are not members yet: name or PIN search through
    * the directory_search_schools() SECURITY DEFINER function (public fields only, no suspended

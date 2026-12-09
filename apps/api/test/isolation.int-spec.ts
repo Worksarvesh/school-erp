@@ -164,6 +164,8 @@ beforeAll(async () => {
       cls: crypto.randomUUID(),
       section: crypto.randomUUID(),
       subject: crypto.randomUUID(),
+      register: crypto.randomUUID(),
+      notice: crypto.randomUUID(),
       designation: crypto.randomUUID(),
       staffUser: crypto.randomUUID(),
       teacherUser: crypto.randomUUID(),
@@ -234,6 +236,56 @@ beforeAll(async () => {
       INSERT INTO user_permission_grants (id, school_id, user_id, permission_id, granted_by)
         SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
         FROM permissions p WHERE p.key = 'inventory.manage';
+      INSERT INTO attendance_registers (id, school_id, section_id, date, kind, taken_by, updated_at)
+        VALUES ('${ids.register}', '${school}', '${ids.section}', '2026-04-02', 'daily', '${ids.teacherUser}', now());
+      INSERT INTO attendance_marks (id, school_id, register_id, student_id, status, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.register}', '${ids.student}', 'present', now());
+      INSERT INTO notices (id, school_id, title, audience, publish_on, created_by, updated_at)
+        VALUES ('${ids.notice}', '${school}', 'Sports day', 'sections', '2026-04-02', '${admin}', now());
+      INSERT INTO notice_sections (id, school_id, notice_id, section_id)
+        VALUES (gen_random_uuid(), '${school}', '${ids.notice}', '${ids.section}');
+      INSERT INTO calendar_events (id, school_id, name, kind, starts_on, ends_on, updated_at)
+        VALUES (gen_random_uuid(), '${school}', 'Holi', 'public_holiday', '2027-03-22', '2027-03-22', now());
+      INSERT INTO timetable_config (id, school_id, periods, period_minutes, starts_at, updated_at)
+        VALUES (gen_random_uuid(), '${school}', 7, 45, '08:00', now());
+      INSERT INTO timetable_slots (id, school_id, section_id, day, period_no, staff_id, updated_at)
+        VALUES (gen_random_uuid(), '${school}', '${ids.section}', 0, 1, '${ids.teacher}', now());
+      INSERT INTO leave_requests (id, school_id, staff_id, leave_type, from_date, to_date, reason,
+          created_by, updated_at)
+        VALUES (gen_random_uuid(), '${school}', '${ids.teacher}', 'sick', '2027-03-01', '2027-03-01',
+          'Fever', '${ids.teacherUser}', now());
+      INSERT INTO substitutions (id, school_id, date, section_id, period_no, absent_staff_id,
+          substitute_staff_id, created_by, updated_at)
+        SELECT gen_random_uuid(), '${school}', '2027-03-01', '${ids.section}', 1, '${ids.teacher}',
+          s.id, '${admin}', now()
+        FROM staff s WHERE s.school_id = '${school}' AND s.user_id = '${ids.staffUser}';
+      INSERT INTO notifications (id, school_id, user_id, kind, title)
+        VALUES (gen_random_uuid(), '${school}', '${admin}', 'leave.requested', 'Leave');
+      WITH e AS (
+        INSERT INTO exams (id, school_id, academic_year_id, name, max_marks, pass_marks, updated_at)
+          SELECT gen_random_uuid(), '${school}', academic_year_id, 'Unit Test 1', 50, 17, now()
+          FROM sections WHERE id = '${ids.section}'
+          RETURNING id
+      ), m AS (
+        INSERT INTO mark_sheets (id, school_id, exam_id, section_id, subject_id, updated_at)
+          SELECT gen_random_uuid(), '${school}', e.id, '${ids.section}', s.id, now()
+          FROM e, (SELECT id FROM subjects WHERE school_id = '${school}' LIMIT 1) s
+          RETURNING id
+      )
+      INSERT INTO mark_entries (id, school_id, sheet_id, student_id, marks, updated_at)
+        SELECT gen_random_uuid(), '${school}', m.id, st.id, 10, now()
+        FROM m, (SELECT id FROM students WHERE school_id = '${school}' LIMIT 1) st;
+      WITH h AS (
+        INSERT INTO homework (id, school_id, section_id, subject_id, title, due_date, created_by,
+            updated_at)
+          SELECT gen_random_uuid(), '${school}', '${ids.section}', id, 'Exercise 1', '2027-03-01',
+            '${admin}', now()
+          FROM subjects WHERE school_id = '${school}' LIMIT 1
+          RETURNING id
+      )
+      INSERT INTO homework_records (id, school_id, homework_id, student_id, done, updated_at)
+        SELECT gen_random_uuid(), '${school}', h.id, st.id, true, now()
+        FROM h, (SELECT id FROM students WHERE school_id = '${school}' LIMIT 1) st;
     `);
   }
   for (const userId of [ADMIN_A, ADMIN_B, VERIFIER]) {

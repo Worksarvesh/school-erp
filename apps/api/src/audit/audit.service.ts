@@ -63,7 +63,30 @@ export type AuditAction =
   | 'approvals.applied_directly'
   | 'approvals.approved'
   | 'approvals.rejected'
-  | 'approvals.cancelled';
+  | 'approvals.cancelled'
+  | 'attendance.daily_saved'
+  | 'attendance.period_saved'
+  | 'attendance.period_copied'
+  | 'notices.published'
+  | 'notices.withdrawn'
+  | 'notices.updated'
+  | 'calendar.holiday_added'
+  | 'calendar.holiday_changed'
+  | 'calendar.event_added'
+  | 'calendar.cancelled'
+  | 'timetable.saved'
+  | 'leave.requested'
+  | 'leave.approved'
+  | 'leave.rejected'
+  | 'leave.cancelled'
+  | 'substitution.assigned'
+  | 'substitution.changed'
+  | 'substitution.cancelled'
+  | 'exam.created'
+  | 'marks.submitted'
+  | 'marks.corrected'
+  | 'homework.created'
+  | 'homework.recorded';
 
 /** A value safe to keep in audit metadata: never personal data, typed identifiers, codes or tokens. */
 type Scalar = string | number | boolean;
@@ -136,6 +159,9 @@ function toRow(entry: AuditEntry): Prisma.AuditLogCreateManyInput {
 }
 
 const MODULE_BY_PREFIX: Record<string, AuditModule> = {
+  exam: 'exams',
+  marks: 'exams',
+  homework: 'homework',
   auth: 'auth',
   account: 'auth',
   directory: 'tenancy',
@@ -146,6 +172,9 @@ const MODULE_BY_PREFIX: Record<string, AuditModule> = {
   staff: 'staff',
   students: 'students',
   approvals: 'approvals',
+  attendance: 'attendance',
+  notices: 'notices',
+  calendar: 'calendar',
 };
 
 function moduleOf(action: AuditAction): AuditModule {

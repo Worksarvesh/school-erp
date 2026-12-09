@@ -7,6 +7,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { DEMO_APPLICANT, DEMO_SCHOOLS, DEMO_USERS, seedDemoData } from './demo-data.js';
 import { DEMO_REQUESTERS, seedDemoApprovals } from './demo-approvals.js';
+import { DEMO_ADMIN, seedDemoAdmin } from './demo-admin.js';
 import { seedDemoSchool } from './demo-school.js';
 
 async function main(): Promise<void> {
@@ -20,10 +21,12 @@ async function main(): Promise<void> {
   }
 
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  let adminUsername: string;
   try {
     await seedDemoData(prisma, password);
     await seedDemoSchool(prisma);
     await seedDemoApprovals(prisma, password);
+    adminUsername = await seedDemoAdmin(prisma, password);
   } finally {
     await prisma.$disconnect();
   }
@@ -47,6 +50,10 @@ async function main(): Promise<void> {
   for (const u of DEMO_REQUESTERS) {
     console.log(`  ${u.email.padEnd(40)} ${u.fullName} (${u.role})`);
   }
+  console.log(
+    `Sunrise demo Admin: ${DEMO_ADMIN.fullName}, username ${adminUsername} (same password), ` +
+      'in an empty Admin workspace of its own.',
+  );
   console.log(
     'Principals also sign in by OTP: POST /v1/auth/otp/request, then /v1/auth/otp/verify with the ' +
       'fixed local code (OTP_FIXED_CODE, default 999999).',

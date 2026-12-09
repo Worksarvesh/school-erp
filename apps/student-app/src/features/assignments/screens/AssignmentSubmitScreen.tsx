@@ -15,10 +15,10 @@ import type { TFunction } from 'i18next';
 import { Linking, Pressable, TextInput, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { Screen, StateView, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
-import { mockAssignments } from '@/mock/assignments';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
 import { assignmentTab, isDriveLink, useSubmissions } from '../submissions';
+import { useAssignments } from '../useAssignments';
 
 const PURPLE = '#5016A8';
 const MAX_ANSWER = 2000;
@@ -58,8 +58,9 @@ export function AssignmentSubmitScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const today = useMemo(() => new Date(), []);
-  const assignment = useMemo(() => mockAssignments(today).find((a) => a.id === id), [id, today]);
-  const submission = useSubmissions((s) => (id ? s.submissions[id] : undefined));
+  const { live, loading, failed, retry, assignments, submissions, marks } = useAssignments(today);
+  const assignment = assignments.find((a) => a.id === id);
+  const submission = id ? submissions[id] : undefined;
   const submit = useSubmissions((s) => s.submit);
 
   const [answer, setAnswer] = useState('');
@@ -77,11 +78,24 @@ export function AssignmentSubmitScreen() {
         <ArrowLeft size={scaled(24)} color="#111827" />
       </Pressable>
       <Text style={styles.headerTitle} accessibilityRole="header">
-        {submission ? t('submit.submission') : t('submit.title')}
+        {live ? t('title') : submission ? t('submit.submission') : t('submit.title')}
       </Text>
       <View style={styles.headerButton} />
     </View>
   );
+
+  if (loading || failed) {
+    return (
+      <Screen>
+        {header}
+        {loading ? (
+          <StateView state="loading" />
+        ) : (
+          <StateView state="error" actionLabel={t('common:actions.retry')} onAction={retry} />
+        )}
+      </Screen>
+    );
+  }
 
   if (!assignment) {
     return (
@@ -107,7 +121,7 @@ export function AssignmentSubmitScreen() {
           <Text style={styles.subject}>{assignment.subject}</Text>
           {submission ? (
             <StatusPill
-              label={t('submit.submitted')}
+              label={live ? t('tabs.done') : t('submit.submitted')}
               bg="#DCFCE7"
               fg="#15803D"
               icon={CircleCheck}
@@ -119,7 +133,9 @@ export function AssignmentSubmitScreen() {
           )}
         </View>
         <Text style={styles.title}>{assignment.title}</Text>
-        <Text style={styles.chapter}>{t('filter.chapter', { value: assignment.chapter })}</Text>
+        {live ? null : (
+          <Text style={styles.chapter}>{t('filter.chapter', { value: assignment.chapter })}</Text>
+        )}
 
         <View style={styles.facts}>
           <Fact
@@ -140,7 +156,20 @@ export function AssignmentSubmitScreen() {
         <Text style={styles.description}>{assignment.description}</Text>
       </View>
 
-      {submission ? (
+      {live ? (
+        <View style={styles.card} testID="assignment-status">
+          <Text style={styles.description}>
+            {submission
+              ? t('card.doneOn', { date: fullDate(submission.submittedOn) })
+              : t('submit.teacherMarks')}
+          </Text>
+          {id && marks[id] != null ? (
+            <Text style={styles.doneTitle}>
+              {t('card.marksGot', { marks: marks[id], total: assignment.totalMarks })}
+            </Text>
+          ) : null}
+        </View>
+      ) : submission ? (
         <View style={styles.card} testID="assignment-submitted">
           <View style={styles.doneRow}>
             <CircleCheck size={scaled(20)} color="#FFFFFF" fill="#16A34A" />

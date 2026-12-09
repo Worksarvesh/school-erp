@@ -333,6 +333,84 @@ export class StudentsService {
 
   // Helpers -----------------------------------------------------------------------------------------
 
+  /**
+   * For the notices module: whether the member is a student of this school, and their current
+   * section (null when not enrolled).
+   */
+  /** For notices to a class: the user ids of the students enrolled in a section. */
+  async userIdsOfSection(schoolId: string, sectionId: string): Promise<string[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.studentEnrollment.findMany({
+        where: { sectionId, status: 'active' },
+        select: { student: { select: { userId: true } } },
+      }),
+    );
+    return rows.flatMap((r) => (r.student.userId ? [r.student.userId] : []));
+  }
+
+  /** The student record of a signed-in member, or null. */
+  async studentIdOf(schoolId: string, userId: string): Promise<string | null> {
+    const row = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.student.findUnique({ where: { userId }, select: { id: true, schoolId: true } }),
+    );
+    return row && row.schoolId === schoolId ? row.id : null;
+  }
+
+  async studentSectionOf(
+    schoolId: string,
+    userId: string,
+  ): Promise<{ student: boolean; sectionId: string | null }> {
+    return withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const st = await tx.student.findUnique({
+        where: { userId },
+        select: {
+          schoolId: true,
+          enrollments: { where: { status: 'active' }, select: { sectionId: true }, take: 1 },
+        },
+      });
+      if (!st || st.schoolId !== schoolId) {
+        return { student: false, sectionId: null };
+      }
+      return { student: true, sectionId: st.enrollments[0]?.sectionId ?? null };
+    });
+  }
+
+  /**
+   * For the attendance module: students with an active enrollment in a section, by roll number.
+   * Null when the section does not exist in this school.
+   */
+  async roster(
+    schoolId: string,
+    sectionId: string,
+  ): Promise<
+    | { studentId: string; fullName: string; admissionNumber: string; rollNumber: number | null }[]
+    | null
+  > {
+    return withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const section = await tx.section.findUnique({
+        where: { id: sectionId },
+        select: { id: true },
+      });
+      if (!section) {
+        return null;
+      }
+      const rows = await tx.studentEnrollment.findMany({
+        where: { sectionId, status: 'active' },
+        orderBy: [{ rollNumber: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
+        select: {
+          rollNumber: true,
+          student: { select: { id: true, fullName: true, admissionNumber: true } },
+        },
+      });
+      return rows.map((r) => ({
+        studentId: r.student.id,
+        fullName: r.student.fullName,
+        admissionNumber: r.student.admissionNumber,
+        rollNumber: r.rollNumber,
+      }));
+    });
+  }
+
   private async enrollInTx(
     tx: Tx,
     tenant: TenantContext,

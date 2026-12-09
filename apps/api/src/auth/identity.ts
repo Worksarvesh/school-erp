@@ -6,7 +6,13 @@ export interface Identity {
   sessionId: string;
 }
 
+/** A caller on a live session, as checked for this request (never cached across requests). */
+export interface SignedInIdentity extends Identity {
+  /** Still on a temporary password: TemporaryPasswordGuard blocks all but a few routes. */
+  mustChangePassword: boolean;
+}
+
 /** Works out who is calling from the request. */
 export abstract class IdentityResolver {
-  abstract resolve(request: Request): Promise<Identity | null>;
+  abstract resolve(request: Request): Promise<SignedInIdentity | null>;
 }

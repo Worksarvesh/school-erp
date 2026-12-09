@@ -29,6 +29,13 @@ The API address comes from `EXPO_PUBLIC_API_URL`; a development build falls back
 an `https://` address. The API allows the Expo web dev server (`http://localhost:8081`) in
 development.
 
+`apps/student-app/.env.local` (gitignored by the root `.env.*` rule, never committed) holds
+`EXPO_PUBLIC_API_URL=http://localhost:3000`, which Expo loads on start, so the local API is used
+without setting the variable in every terminal. Without the variable (delete or rename the file)
+the app runs in **sample-data mode**: no sign-in, and Home, Profile and Syllabus show the sample
+student (`src/mock/account.ts`, `src/mock/syllabus.ts`). With it, sign-in is required and those
+screens read the API.
+
 ## Flow (V1.2 spec)
 
 1. Splash -> Login (there is no role select: V1 has only students).
@@ -42,11 +49,13 @@ development.
 4. Profile completion never blocks Home. Shown once after a student's first login; Skip, Save and
    Back all go to Home. School fields come from the student's record (read-only); what the
    student types is kept on the device only.
-5. Home: school header, greeting, class, bell, hero card, the tiles and one School Notices card.
+5. Home (layout of commit 6e5e646): school header, greeting, date and class, bell, the "Ready to
+   Learn" hero card, the tiles (Time Table, Home Work, Attendance, Assignments, Syllabus, Puzzle,
+   Exam) and the School Notices card.
 6. Profile: the school record, including the guardian's name, mobile and relation (contact data
    the school saved; the guardian has no account).
-7. Tabs: Home, Academic, Messages, Profile (one `TABS` constant in `app/(tabs)/_layout.tsx`).
-   Messages is an empty-state placeholder. Fees is out of V1 and hidden from the tab bar.
+7. Tabs: Home, Community, Fees, Profile (one `TABS` constant in `app/(tabs)/_layout.tsx`).
+   Community and Fees are on for V1 testing (`src/config/features.ts`) and show mock data.
 
 ## Navigation and guard
 

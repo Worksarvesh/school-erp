@@ -1,5 +1,13 @@
 import { CalendarService } from '../calendar/calendar.service.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { AcademicsService } from '../academics/academics.service.js';
+import type {
+  AddMediumDto,
+  BulkSetupClassesDto,
+  CreateSectionDto,
+  CreateSubjectDto,
+  SaveTimingsDto,
+} from '../academics/academics.dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import {
   AccountsService,
@@ -15,11 +23,14 @@ import type { ApprovalStatus, ApprovalType, Role } from '../generated/prisma/enu
 import { AssignmentsService } from '../staff/assignments.service.js';
 import { StaffService } from '../staff/staff.service.js';
 import { StudentsService } from '../students/students.service.js';
+import { SyllabusService } from '../syllabus/syllabus.service.js';
+import type { SaveSchoolProfileDto } from '../tenancy/school-profile.dto.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import {
   approversFor,
   canDecide,
+  PRINCIPAL_ONLY_TYPES,
   requesterRolesFor,
   ROLE_LABEL,
   seniorRole,
@@ -27,6 +38,7 @@ import {
 } from './approval-rules.js';
 import type { CreateApprovalDto, ListApprovalsQuery } from './approvals.dto.js';
 import { validatePayload, type ValidPayload } from './approvals.payloads.js';
+import type { SetupChange } from './setup-changes.js';
 
 type Tx = Prisma.TransactionClient;
 interface Actor {
@@ -81,6 +93,8 @@ export class ApprovalsService {
     private readonly staff: StaffService,
     private readonly students: StudentsService,
     private readonly assignments: AssignmentsService,
+    private readonly academics: AcademicsService,
+    private readonly syllabi: SyllabusService,
     private readonly calendar: CalendarService,
   ) {}
 
@@ -100,7 +114,7 @@ export class ApprovalsService {
       () =>
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
           const me = await this.actor(tx, tenant);
-          const direct = approversFor(me.role).length === 0;
+          const direct = approversFor(me.role, dto.type).length === 0;
           const created = await tx.approvalRequest.create({
             data: {
               schoolId: tenant.schoolId,
@@ -163,6 +177,7 @@ export class ApprovalsService {
           status: query.status,
           requesterRole: { in: requesterRolesFor(me.role) },
           requestedBy: { userId: { not: tenant.userId } },
+          ...(me.role !== 'principal' && { type: { notIn: [...PRINCIPAL_ONLY_TYPES] } }),
         },
         orderBy: { id: 'desc' },
         take: 500,
@@ -170,6 +185,51 @@ export class ApprovalsService {
       });
     });
     return { items: rows.map(present) };
+  }
+
+  /**
+   * The approver's combined inbox: this school's queue plus the queue of every Admin workspace
+   * under it where the caller may decide. Each school is read in its own RLS context (the access
+   * check per workspace is the guard's); nothing reads across schools in one statement. Items say
+   * which school they belong to: decisions go to that school's own approve / reject route.
+   */
+  async inbox(tenant: TenantContext, query: ListApprovalsQuery) {
+    const [main, workspaces] = await Promise.all([
+      withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+        tx.school.findUniqueOrThrow({
+          where: { id: tenant.schoolId },
+          select: { id: true, name: true },
+        }),
+      ),
+      this.tenancy.myWorkspacesUnder(tenant.userId, tenant.schoolId),
+    ]);
+    const queues = await Promise.all([
+      this.listForApprover(tenant, query).then((r) => ({ school: main, items: r.items })),
+      ...workspaces.map(async (school) => {
+        const access = await this.tenancy.checkAccess(school.id, tenant.userId, 'approvals.decide');
+        if (access !== 'allowed') {
+          return { school, items: [] };
+        }
+        const ctx = { schoolId: school.id, userId: tenant.userId };
+        const r = await this.listForApprover(ctx, query).catch((error: unknown) => {
+          // Not an approver there (for example only a teacher): nothing to decide in it.
+          if (error instanceof ApiException && error.getStatus() === HttpStatus.FORBIDDEN) {
+            return { items: [] };
+          }
+          throw error;
+        });
+        return { school, items: r.items };
+      }),
+    ]);
+    const items = queues.flatMap(({ school, items: list }) =>
+      list.map((item) => ({
+        ...item,
+        school: { id: school.id, name: school.name, workspace: school.id !== tenant.schoolId },
+      })),
+    );
+    // UUIDv7 ids sort by creation time: newest first across schools.
+    items.sort((x, y) => (x.id < y.id ? 1 : -1));
+    return { items };
   }
 
   /** The caller's own requests, newest first. */
@@ -194,7 +254,7 @@ export class ApprovalsService {
       }
       if (found.requestedBy.userId !== tenant.userId) {
         const me = await this.actor(tx, tenant);
-        if (!canDecide(me.role, found.requesterRole)) {
+        if (!canDecide(me.role, found.requesterRole, found.type)) {
           throw notFound();
         }
       }
@@ -339,11 +399,13 @@ export class ApprovalsService {
               'You cannot decide your own request',
             );
           }
-          if (!canDecide(me.role, found.requesterRole)) {
+          if (!canDecide(me.role, found.requesterRole, found.type)) {
             throw forbidden(
               found.requesterRole === 'vice_principal'
                 ? 'Only the Principal can decide a Vice Principal’s request'
-                : 'Only the Principal or Vice Principal can decide this request',
+                : PRINCIPAL_ONLY_TYPES.includes(found.type)
+                  ? 'Only the Principal can decide this request'
+                  : 'Only the Principal or Vice Principal can decide this request',
             );
           }
           const done = await tx.approvalRequest.updateMany({
@@ -461,7 +523,90 @@ export class ApprovalsService {
       });
       return { ref: r.studentId, credentials: r.credentials };
     }
+    if (valid.kind === 'year') {
+      const { yearId, ...year } = withoutDisplay(valid.dto);
+      const row = yearId
+        ? await this.academics.updateYear(tenant, yearId, year, tx)
+        : await this.academics.createYear(tenant, year, tx);
+      return { ref: row.id as string };
+    }
+    if (valid.kind === 'setup') {
+      return { ref: await this.applySetup(tx, tenant, valid.dto) };
+    }
     return {};
+  }
+
+  /** One approved setup change, through the academics, syllabus or tenancy service. */
+  private async applySetup(tx: Tx, tenant: TenantContext, dto: SetupChange): Promise<string> {
+    const change = dto.change;
+    const d: Record<string, unknown> = withoutDisplay(dto);
+    delete d.change;
+    const id = (key: string) => d[key] as string;
+    const a = this.academics;
+    switch (change) {
+      case 'classes.bulk':
+        await a.bulkSetup(tenant, d as unknown as BulkSetupClassesDto, tx);
+        return id('academicYearId');
+      case 'class.update': {
+        const { classId, sectionNames, academicYearId, ...rest } = d;
+        await a.updateClass(tenant, classId as string, rest, tx);
+        if (sectionNames) {
+          const names = sectionNames as string[];
+          await a.setClassSections(tenant, classId as string, academicYearId as string, names, tx);
+        }
+        return classId as string;
+      }
+      case 'class.delete':
+        await a.updateClass(tenant, id('classId'), { status: 'inactive' }, tx);
+        return id('classId');
+      case 'section.create':
+        return (await a.createSection(tenant, d as unknown as CreateSectionDto, tx)).id;
+      case 'section.update': {
+        const { sectionId, ...rest } = d;
+        await a.updateSection(tenant, sectionId as string, rest, tx);
+        return sectionId as string;
+      }
+      case 'section.delete':
+        await a.updateSection(tenant, id('sectionId'), { status: 'inactive' }, tx);
+        return id('sectionId');
+      case 'subject.create':
+        return (await a.createSubject(tenant, d as unknown as CreateSubjectDto, tx)).id;
+      case 'subject.update': {
+        const { subjectId, ...rest } = d;
+        await a.updateSubject(tenant, subjectId as string, rest, tx);
+        return subjectId as string;
+      }
+      case 'class.subjects':
+        await a.setClassSubjectsByName(tenant, id('classId'), d.subjectNames as string[], tx);
+        return id('classId');
+      case 'timings': {
+        const { academicYearId, ...rest } = d;
+        await a.saveTimings(
+          tenant,
+          academicYearId as string,
+          rest as unknown as SaveTimingsDto,
+          tx,
+        );
+        return academicYearId as string;
+      }
+      case 'medium.add':
+        return (await a.addMedium(tenant, d as unknown as AddMediumDto, tx)).id;
+      case 'medium.remove':
+        await a.removeMedium(tenant, id('mediumId'), tx);
+        return id('mediumId');
+      case 'profile':
+        await this.tenancy.saveProfile(tenant, d as unknown as SaveSchoolProfileDto, tx);
+        return tenant.schoolId;
+      case 'syllabus.publish':
+      case 'syllabus.unpublish':
+        await this.syllabi.setPublished(
+          tenant,
+          id('syllabusId'),
+          change === 'syllabus.publish',
+          tx,
+        );
+        return id('syllabusId');
+    }
   }
 
   private prepareFor(valid: ValidPayload): Promise<PreparedPassword | undefined> {
@@ -516,6 +661,16 @@ function approverRole(role: Role): boolean {
   return role === 'principal' || role === 'vice_principal';
 }
 
+/** A change's data without the two fields the app only displays. */
+function withoutDisplay<T extends { cls?: unknown; docs?: unknown }>(
+  dto: T,
+): Omit<T, 'cls' | 'docs'> {
+  const copy = { ...dto };
+  delete copy.cls;
+  delete copy.docs;
+  return copy;
+}
+
 function payloadOf(valid: ValidPayload): Record<string, unknown> {
   return valid.kind === 'record' || valid.kind === 'holiday' ? { ...valid.data } : { ...valid.dto };
 }
@@ -534,7 +689,7 @@ function present(row: Row) {
     status: row.status,
     requestedBy: person(row.requestedBy),
     requesterRole: row.requesterRole,
-    approvers: approversFor(row.requesterRole),
+    approvers: approversFor(row.requesterRole, row.type),
     decidedBy: row.status === 'cancelled' ? null : person(row.decidedBy),
     decidedRole: row.decidedRole,
     decidedAt: row.decidedAt,

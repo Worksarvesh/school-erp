@@ -72,29 +72,45 @@ export class StudentsService {
   ) {}
 
   async list(tenant: TenantContext, query: ListStudentsQuery) {
-    const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
-      tx.student.findMany({
-        where: {
-          status: query.status,
-          ...(query.sectionId && {
-            enrollments: { some: { sectionId: query.sectionId, status: 'active' } },
-          }),
-          ...(query.q && {
-            OR: [
-              { fullName: { contains: query.q, mode: 'insensitive' } },
-              { admissionNumber: { contains: query.q, mode: 'insensitive' } },
-            ],
-          }),
-          ...(query.cursor && { id: { gt: query.cursor } }),
-        },
-        orderBy: { id: 'asc' },
-        take: query.limit + 1,
-        select: STUDENT_SELECT,
-      }),
+    const { rows, usernames, sections } = await withSchoolContext(
+      this.prisma,
+      tenant.schoolId,
+      async (tx) => {
+        const rows = await tx.student.findMany({
+          where: {
+            status: query.status,
+            ...(query.sectionId && {
+              enrollments: { some: { sectionId: query.sectionId, status: 'active' } },
+            }),
+            ...(query.q && {
+              OR: [
+                { fullName: { contains: query.q, mode: 'insensitive' } },
+                { admissionNumber: { contains: query.q, mode: 'insensitive' } },
+              ],
+            }),
+            ...(query.cursor && { id: { gt: query.cursor } }),
+          },
+          orderBy: { id: 'asc' },
+          take: query.limit + 1,
+          select: STUDENT_SELECT,
+        });
+        const page = rows.slice(0, query.limit);
+        return {
+          rows,
+          usernames: await this.users.findUsernamesIn(
+            tx,
+            page.map((r) => r.userId),
+          ),
+          sections: await this.academics.sectionLabelsIn(
+            tx,
+            page.flatMap((r) => r.enrollments.map((e) => e.sectionId)),
+          ),
+        };
+      },
     );
     const page = rows.slice(0, query.limit);
     return {
-      items: await this.present(tenant, page),
+      items: presentStudents(page, usernames, sections),
       nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
     };
   }
@@ -473,27 +489,7 @@ export class StudentsService {
         rows.flatMap((r) => r.enrollments.map((e) => e.sectionId)),
       ),
     ]);
-    return rows.map(({ enrollments, ...r }) => {
-      const e = enrollments[0];
-      const section = e ? sections.get(e.sectionId) : undefined;
-      return {
-        ...r,
-        dateOfBirth: fromDbDate(r.dateOfBirth),
-        username: usernames.get(r.userId) ?? null,
-        enrollment: e
-          ? {
-              id: e.id,
-              academicYearId: e.academicYearId,
-              sectionId: e.sectionId,
-              rollNumber: e.rollNumber,
-              startedOn: fromDbDate(e.startedOn),
-              className: section?.className ?? null,
-              sectionName: section?.name ?? null,
-              grade: section?.grade ?? null,
-            }
-          : null,
-      };
-    });
+    return presentStudents(rows, usernames, sections);
   }
 
   /**
@@ -576,4 +572,33 @@ export class StudentsService {
     });
     return student ? { studentId: student.id, enrollment: student.enrollments[0] ?? null } : null;
   }
+}
+
+/** API shape of student rows, with usernames and section labels looked up by the caller. */
+function presentStudents(
+  rows: StudentRow[],
+  usernames: Map<string, string>,
+  sections: Map<string, { className: string; name: string; grade: number }>,
+) {
+  return rows.map(({ enrollments, ...r }) => {
+    const e = enrollments[0];
+    const section = e ? sections.get(e.sectionId) : undefined;
+    return {
+      ...r,
+      dateOfBirth: fromDbDate(r.dateOfBirth),
+      username: usernames.get(r.userId) ?? null,
+      enrollment: e
+        ? {
+            id: e.id,
+            academicYearId: e.academicYearId,
+            sectionId: e.sectionId,
+            rollNumber: e.rollNumber,
+            startedOn: fromDbDate(e.startedOn),
+            className: section?.className ?? null,
+            sectionName: section?.name ?? null,
+            grade: section?.grade ?? null,
+          }
+        : null,
+    };
+  });
 }

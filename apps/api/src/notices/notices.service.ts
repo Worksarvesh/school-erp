@@ -1,10 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { AcademicsService } from '../academics/academics.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { AssignmentsService } from '../staff/assignments.service.js';
 import { StudentsService } from '../students/students.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
@@ -40,7 +42,8 @@ const bad = (code: string, message: string) =>
  * School notices (`notices`, `notice_sections`, owned by this module). Members with
  * notices.publish (Principal, Vice Principal, Admin) publish and withdraw; everyone reads current
  * notices meant for them: students see notices for everyone, for students or for their own section;
- * teachers see notices for everyone, for staff, for teaching staff and for class sections;
+ * teachers see notices for everyone, for staff, for teaching staff and for the class sections they
+ * teach (class teacher or subject teacher);
  * non-teaching staff see notices for everyone, for staff and for non-teaching staff.
  */
 @Injectable()
@@ -50,6 +53,8 @@ export class NoticesService {
     private readonly audit: AuditService,
     private readonly tenancy: TenancyService,
     private readonly students: StudentsService,
+    private readonly academics: AcademicsService,
+    private readonly assignments: AssignmentsService,
   ) {}
 
   async list(tenant: TenantContext, query: ListNoticesQuery) {
@@ -107,8 +112,8 @@ export class NoticesService {
     }
     const row = await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
       if (sectionIds.length) {
-        const found = await tx.section.count({ where: { id: { in: sectionIds } } });
-        if (found !== sectionIds.length) {
+        const found = await this.academics.sectionLabelsIn(tx, sectionIds);
+        if (found.size !== sectionIds.length) {
           throw bad('section_not_found', 'A chosen section does not exist');
         }
       }
@@ -154,7 +159,18 @@ export class NoticesService {
     const audiences = new Set<NoticeAudience>(['all']);
     const or: Prisma.NoticeWhereInput[] = [];
     if (roles.includes('teacher')) {
-      ['staff', 'teaching_staff', 'sections'].forEach((a) => audiences.add(a as NoticeAudience));
+      ['staff', 'teaching_staff'].forEach((a) => audiences.add(a as NoticeAudience));
+      // Section notices: only for the sections this teacher teaches (user decision 2026-12-09).
+      const t = await this.assignments.teachingOf(tenant.schoolId, tenant.userId);
+      const mine = [
+        ...new Set([
+          ...(t.classTeacherSectionId ? [t.classTeacherSectionId] : []),
+          ...t.subjects.map((x) => x.sectionId),
+        ]),
+      ];
+      if (mine.length) {
+        or.push({ audience: 'sections', sections: { some: { sectionId: { in: mine } } } });
+      }
     }
     if (roles.some((r) => r !== 'teacher' && r !== 'student' && r !== 'parent')) {
       ['staff', 'non_teaching_staff'].forEach((a) => audiences.add(a as NoticeAudience));

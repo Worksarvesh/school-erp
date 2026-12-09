@@ -67,6 +67,7 @@ export type AuditAction =
   | 'attendance.daily_saved'
   | 'attendance.period_saved'
   | 'attendance.period_copied'
+  | 'attendance.mark_reset'
   | 'notices.published'
   | 'notices.withdrawn'
   | 'notices.updated'
@@ -130,10 +131,11 @@ export class AuditService {
   }
 
   /**
-   * Writes the entry inside the caller's open school-context transaction, so the audit row commits
-   * or rolls back with the change it describes (used by the approvals engine).
+   * Writes the entry inside the caller's open transaction, so the audit row commits or rolls back
+   * with the change it describes: a school-context one (approvals), or a user-context one for an
+   * entry without a school (sign-in).
    */
-  async recordIn(tx: Prisma.TransactionClient, entry: AuditEntry & { schoolId: string }) {
+  async recordIn(tx: Prisma.TransactionClient, entry: AuditEntry) {
     await tx.auditLog.createMany({ data: [toRow(entry)] });
   }
 }

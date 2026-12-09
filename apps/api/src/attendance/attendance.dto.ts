@@ -5,9 +5,11 @@ import {
   IsIn,
   IsOptional,
   IsInt,
+  IsString,
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -70,6 +72,12 @@ export class SaveDailyDto {
   @Matches(DATE_PATTERN, { message: 'date must be YYYY-MM-DD' })
   date!: string;
 
+  /** Required for a correction (attendance.manage, e.g. the Admin on a past day): why it changes. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
+
   @IsArray()
   @ArrayMaxSize(200)
   @ValidateNested({ each: true })
@@ -91,6 +99,12 @@ export class PeriodRefDto {
 
   @IsUUID()
   subjectId!: string;
+
+  /** Required for a correction (attendance.manage, e.g. the Admin on a past day): why it changes. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }
 
 export class SavePeriodDto extends PeriodRefDto {
@@ -99,4 +113,34 @@ export class SavePeriodDto extends PeriodRefDto {
   @ValidateNested({ each: true })
   @Type(() => MarkDto)
   marks!: MarkDto[];
+}
+
+/**
+ * Clears one student's mark on a daily sheet, or on a period sheet when periodNo and subjectId are
+ * given (back to unmarked). Same rules as saving; a correction needs a reason.
+ */
+export class ResetMarkDto {
+  @IsUUID()
+  sectionId!: string;
+
+  @Matches(DATE_PATTERN, { message: 'date must be YYYY-MM-DD' })
+  date!: string;
+
+  @IsUUID()
+  studentId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(15)
+  periodNo?: number;
+
+  @IsOptional()
+  @IsUUID()
+  subjectId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }

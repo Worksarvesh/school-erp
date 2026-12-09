@@ -78,16 +78,27 @@ Used since 2026-12-03. Integration tests (step 9) still need the Docker test dat
 
    Without the schema owner change, migrations fail with `permission denied for schema public`.
 
-3. Download the CA certificate (Project Settings → Database → SSL Configuration) into the repo folder (`*.crt` is git-ignored). Then, in `.env`, use the pooler host from **Connect → Direct → Session pooler**. The direct host is IPv6 only. The user name is `<role>.<project-ref>`:
+3. Download the CA certificate (Project Settings → Database → SSL Configuration) into the repo folder (`*.crt` is git-ignored). Then, in `.env`, use the pooler host from **Connect** (the transaction and session poolers share the host; only the port differs). The direct host is IPv6 only. The user name is `<role>.<project-ref>`:
 
    ```env
    DATABASE_URL=postgresql://school_erp_app.<ref>:<APP_PASSWORD>@<pooler-host>:6543/postgres?sslmode=require&sslrootcert=C:/school-erp/school-erp/prod-ca-2021.crt
    MIGRATION_DATABASE_URL=postgresql://school_erp_owner.<ref>:<OWNER_PASSWORD>@<pooler-host>:5432/postgres?sslmode=require&sslrootcert=C:/school-erp/school-erp/prod-ca-2021.crt
    ```
 
-   The API uses the transaction pooler (6543); migrations and the seed use the session pooler (5432). Without `sslrootcert` the seed and API fail with `self-signed certificate in certificate chain`.
+   `DATABASE_URL` (the running API) uses the **transaction pooler, port 6543**. `MIGRATION_DATABASE_URL` (migrations and the seed) stays on the **session pooler, port 5432**. The API is safe on the transaction pooler because every setting it makes is transaction-local (`set_config(..., true)`). Without `sslrootcert` the seed and API fail with `self-signed certificate in certificate chain`.
 
 4. Run steps 6 to 8 above. Use `prisma migrate deploy`, never `db:migrate` (`migrate dev` needs a shadow database).
+
+**Measuring latency.** The database is far away (about 55-60 ms per round trip from India to Singapore), so speed is mostly the number of sequential round trips per request. Start the API with `LOG_REQUEST_TIMING=true` (development or test only) and save its output to a file; each request then logs one line with `dbQueries` (round trips), `dbMs` and `connects` (new connections). `apps/api/scripts/measure-latency.mjs` signs in as the Sunrise Principal and two perf users ("Perf Test Admin", "Perf Test Student", created once by the Principal and reused) and prints a table of medians, warm and after a 16 s pause:
+
+```powershell
+cd apps/api
+$env:LOG_REQUEST_TIMING = 'true'; $env:API_PORT = '3100'
+node --env-file=../../.env dist/main.js > $env:TEMPpi.log
+# second terminal, from apps/api
+$env:PERF_API_URL = 'http://localhost:3100/v1'
+node --env-file=../../.env scripts/measure-latency.mjs $env:TEMPpi.log before
+```
 
 **If `corepack enable` fails with a permission error:** open PowerShell as Administrator once, or run `npm install -g pnpm@12.16.1` instead.
 

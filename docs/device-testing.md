@@ -79,6 +79,14 @@ pnpm --filter api exec prisma migrate deploy
 
 `migrate status` lists what is pending (this branch adds at least `20261211100000_student_guardian_relation`). Run `migrate deploy` only when the list is what you expect. Never `migrate dev` against Supabase.
 
+**Phase 2 (`20261213100000_setup_approvals_workspace_leaders`): apply it together with the Phase 2 code, in this order, with nothing in between.**
+
+1. Push the branch (step 3) and let Render build, but keep the old API serving until step 3 here.
+2. `migrate deploy` (above).
+3. Redeploy the API on Render with the Phase 2 code.
+
+Why together: the migration removes `academics.manage` from the Admin role and adds `academics.request_change` and `syllabus.edit`. With the migration but the old code, an Admin can no longer save setup at all; with the new code but no migration, an Admin cannot send setup requests or edit syllabus drafts (the keys do not exist yet). A local API in watch mode against Supabase behaves the same until the migration is applied.
+
 ## 5. Seed the demo data
 
 ```powershell

@@ -196,11 +196,21 @@ describe('notices', () => {
     expect(titles(s1).sort()).toEqual(['8-A picnic', 'Sports meet', 'Winter uniform']);
     const s2 = await as('s2').get('/notices').expect(200);
     expect(titles(s2).sort()).toEqual(['8-B picnic', 'Sports meet', 'Winter uniform']);
+    // A teacher sees section notices only for the sections they teach (class teacher of 8-A).
     const t1 = await as('t1').get('/notices').expect(200);
     expect(titles(t1)).not.toContain('Annual day');
-    expect(titles(t1)).toEqual(
-      expect.arrayContaining(['Staff meeting', '8-A picnic', '8-B picnic']),
-    );
+    expect(titles(t1)).toEqual(expect.arrayContaining(['Staff meeting', '8-A picnic']));
+    expect(titles(t1)).not.toContain('8-B picnic');
+    // Once they also teach a subject in 8-B, its notices reach them too.
+    await owner.query(`
+      INSERT INTO subjects (id, school_id, name, code, updated_at)
+        VALUES ('${id('c7')}', '${SCHOOL_A}', 'Mathematics', 'MATH', now());
+      INSERT INTO teacher_assignments (id, school_id, academic_year_id, staff_id, section_id,
+          subject_id, type, valid_from)
+        VALUES ('${id('c8')}', '${SCHOOL_A}', '${YEAR}', '${STAFF.t1}', '${S8B}', '${id('c7')}',
+          'subject_teacher', '2026-04-01');
+    `);
+    expect(titles(await as('t1').get('/notices').expect(200))).toContain('8-B picnic');
 
     await as('admin')
       .post('/notices', notice('Store audit', { audience: 'non_teaching_staff' }))

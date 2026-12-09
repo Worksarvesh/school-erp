@@ -23,7 +23,8 @@ export function useAccount(): Account {
   const q = useQuery({ queryKey: ACCOUNT_KEYS.student, queryFn: studentApi.studentProfile });
   return {
     student: q.data,
-    isLoading: q.isPending,
+    // isLoading, not isPending: a query that cannot run (offline, paused) is not shown as loading forever.
+    isLoading: q.isLoading,
     isError: q.isError,
     refetch: () => void q.refetch(),
   };

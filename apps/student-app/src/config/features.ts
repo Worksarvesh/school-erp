@@ -3,14 +3,15 @@
  * modules; community is group messaging, and communication is out of V1 for everyone; assignments
  * are homework submissions, while V1 homework is completion only; career guidance has no V1
  * module). Off by default: their tab, tiles, cards, notifications and routes are hidden. Turn one
- * on only when its scope is approved.
+ * on only when its scope is approved. Fees, puzzle, community and assignments are on for V1 testing
+ * at the user's request (2026-12-09, docs/decisions.md); their screens still use mock data.
  */
 export const FEATURES = {
-  fees: false,
-  puzzle: false,
+  fees: true,
+  puzzle: true,
   sports: false,
-  community: false,
-  assignments: false,
+  community: true,
+  assignments: true,
   career: false,
 } as const;
 

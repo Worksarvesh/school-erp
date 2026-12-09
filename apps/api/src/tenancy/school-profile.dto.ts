@@ -37,6 +37,14 @@ export class SaveSchoolProfileDto {
   minorityDetail?: string | null;
 }
 
+export const PROFILE_SELECT = {
+  board: true,
+  boardState: true,
+  boardOther: true,
+  minorityStatus: true,
+  minorityDetail: true,
+} as const;
+
 export interface SchoolProfile {
   board: SchoolBoard;
   boardState: BoardState | null;

@@ -19,16 +19,17 @@ Accounts are created by the SECURITY DEFINER functions `school_issue_account()` 
 
 ## Permissions
 
-| Key                       | Granted to                                         | Allows                                                                                                             |
-| ------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `academics.read`          | Principal, Admin, VP, teachers, non-teaching staff | Read years, timings, classes, sections, subjects                                                                   |
-| `academics.manage`        | Principal, Admin                                   | Change them                                                                                                        |
-| `staff.read`              | Principal, Admin, VP                               | Staff list and records, designations                                                                               |
-| `staff.manage`            | Principal, Admin                                   | Add and edit teaching and non-teaching staff, designations                                                         |
-| `staff.leadership.manage` | Principal                                          | Add, edit and reset **Admin and Vice Principal** accounts (checked on top of `staff.manage` / `credentials.reset`) |
-| `students.read`           | Principal, Admin, VP, teachers                     | Student list and records                                                                                           |
-| `students.manage`         | Principal, Admin                                   | Admit, edit, enrol students                                                                                        |
-| `credentials.reset`       | Principal, Admin                                   | Issue a new temporary password                                                                                     |
+| Key                        | Granted to                                         | Allows                                                                                                                 |
+| -------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `academics.read`           | Principal, Admin, VP, teachers, non-teaching staff | Read years, timings, classes, sections, subjects                                                                       |
+| `academics.manage`         | Principal                                          | Change them                                                                                                            |
+| `academics.request_change` | Principal, Admin                                   | Ask for a change through approvals (since 2026-12-09 an Admin cannot write setup directly: `docs/api/3b-approvals.md`) |
+| `staff.read`               | Principal, Admin, VP                               | Staff list and records, designations                                                                                   |
+| `staff.manage`             | Principal, Admin                                   | Add and edit teaching and non-teaching staff, designations                                                             |
+| `staff.leadership.manage`  | Principal                                          | Add, edit and reset **Admin and Vice Principal** accounts (checked on top of `staff.manage` / `credentials.reset`)     |
+| `students.read`            | Principal, Admin, VP, teachers                     | Student list and records                                                                                               |
+| `students.manage`          | Principal, Admin                                   | Admit, edit, enrol students                                                                                            |
+| `credentials.reset`        | Principal, Admin                                   | Issue a new temporary password                                                                                         |
 
 `GET /v1/me` now returns, per school, `permissions` (the keys that school's roles grant), plus `username` and `mustChangePassword`.
 

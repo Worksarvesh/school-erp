@@ -175,9 +175,11 @@ describe('who teaches what', () => {
     ]);
   });
 
-  it('non-teaching staff and the principal cannot mark attendance', async () => {
+  it('non-teaching staff cannot mark; the Principal only corrects, with a reason', async () => {
     await as('nts').get('/attendance/mine').expect(403);
-    await as('principal').put('/attendance/daily', daily(TODAY)).expect(403);
+    await as('nts').put('/attendance/daily', daily(TODAY)).expect(403);
+    const p = await as('principal').put('/attendance/daily', daily(TODAY)).expect(400);
+    expect(p.body.error.code).toBe('reason_required');
   });
 });
 
@@ -228,28 +230,34 @@ describe('daily attendance', () => {
       present: 2,
       absent: 1,
     });
+    const stamps = `SELECT student_id, updated_at FROM attendance_marks
+      WHERE register_id = $1 ORDER BY student_id`;
+    const before = (await owner.query(stamps, [first.body.id])).rows;
     const again = await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
     expect(again.body.id).toBe(first.body.id);
+    // The one-statement upsert leaves unchanged marks untouched.
+    expect((await owner.query(stamps, [first.body.id])).rows).toEqual(before);
+    const changed = await as('t1')
+      .put('/attendance/daily', daily(TODAY, sheet('absent', 'absent', 'present')))
+      .expect(200);
+    expect(changed.body).toMatchObject({ present: 1, absent: 2 });
+    await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
     expect(again.body.marks).toEqual(expect.arrayContaining(first.body.marks));
     const { rows } = await owner.query(
       `SELECT count(*)::int AS n FROM attendance_marks WHERE register_id = $1`,
       [first.body.id],
     );
     expect(rows[0].n).toBe(3);
-    expect(await auditRows('attendance.daily_saved')).toHaveLength(2);
+    expect(await auditRows('attendance.daily_saved')).toHaveLength(4);
   });
 
-  it('a future day is refused; the class teacher corrects a past day of the year, audited', async () => {
+  it('a future day is refused; no teacher changes a past day, not even the class teacher', async () => {
     const future = await as('t1').put('/attendance/daily', daily(TOMORROW)).expect(400);
     expect(future.body.error.code).toBe('future_date');
-    await as('t1')
+    const past = await as('t1')
       .put('/attendance/daily', daily(shift(-2)))
-      .expect(200);
-    const rows = await auditRows('attendance.daily_saved');
-    expect(rows.at(-1)!.metadata).toMatchObject({ correction: true });
-    // Before the academic year (starts 2026-04-01) the day stays closed.
-    const before = await as('t1').put('/attendance/daily', daily('2026-03-31')).expect(403);
-    expect(before.body.error.code).toBe('day_closed');
+      .expect(403);
+    expect(past.body.error.code).toBe('day_closed');
   });
 
   it("a subject teacher's past period stays closed", async () => {
@@ -259,11 +267,121 @@ describe('daily attendance', () => {
     expect(res.body.error.code).toBe('day_closed');
   });
 
-  it('the Admin corrects a past day, audited as a correction', async () => {
-    const res = await as('admin').put('/attendance/daily', daily(YESTERDAY)).expect(200);
+  it('the Admin corrects only with a reason; the audit keeps each old and new status', async () => {
+    const none = await as('admin')
+      .put('/attendance/daily', daily(shift(-2)))
+      .expect(400);
+    expect(none.body.error.code).toBe('reason_required');
+    const blank = await as('admin')
+      .put('/attendance/daily', { ...daily(TODAY), reason: '  ' })
+      .expect(400);
+    expect(blank.body.error.code).toBe('reason_required');
+    await as('admin')
+      .put('/attendance/daily', { ...daily(shift(-2)), reason: 'Register was not entered' })
+      .expect(200);
+    await as('admin')
+      .put('/attendance/daily', {
+        ...daily(YESTERDAY, sheet('absent', 'absent', 'present')),
+        reason: 'First entry',
+      })
+      .expect(200);
+    const res = await as('admin')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Student was in class' })
+      .expect(200);
     expect(res.body.takenBy).toBe(U.admin);
-    const rows = await auditRows('attendance.daily_saved');
-    expect(rows.at(-1)!.metadata).toMatchObject({ correction: true, present: 2, absent: 1 });
+    const { rows } = await owner.query<{
+      metadata: Record<string, unknown>;
+      reason: string;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT metadata, reason, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.daily_saved' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]!.metadata).toMatchObject({ correction: true, present: 2, absent: 1 });
+    expect(rows[0]!.reason).toBe('Student was in class');
+    expect(rows[0]!.old_value).toEqual({ [ST[0]!]: 'absent' });
+    expect(rows[0]!.new_value).toEqual({ [ST[0]!]: 'present' });
+  });
+
+  it('reset clears one mark the same day, audited; again is 404; the sheet is restored', async () => {
+    const reset = { sectionId: S8A, date: TODAY, studentId: ST[1]! };
+    const res = await as('t1').post('/attendance/reset', reset).expect(200);
+    expect(res.body.marks.map((m: { studentId: string }) => m.studentId)).not.toContain(ST[1]);
+    expect(res.body).toMatchObject({ present: 2, absent: 0 });
+    const { rows } = await owner.query<{
+      metadata: Record<string, unknown>;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT metadata, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.mark_reset' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]!.metadata).toMatchObject({ correction: false });
+    expect(rows[0]!.old_value).toEqual({ [ST[1]!]: 'absent' });
+    expect(rows[0]!.new_value).toEqual({ [ST[1]!]: null });
+    const again = await as('t1').post('/attendance/reset', reset).expect(404);
+    expect(again.body.error.code).toBe('not_marked');
+    await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
+  });
+
+  it('reset follows the edit rules: not another teacher, not a past day, Admin later with a reason', async () => {
+    const today = { sectionId: S8A, date: TODAY, studentId: ST[0]! };
+    const t2 = await as('t2').post('/attendance/reset', today).expect(403);
+    expect(t2.body.error.code).toBe('not_class_teacher');
+    const past = { ...today, date: YESTERDAY };
+    const closed = await as('t1').post('/attendance/reset', past).expect(403);
+    expect(closed.body.error.code).toBe('day_closed');
+    const none = await as('admin').post('/attendance/reset', past).expect(400);
+    expect(none.body.error.code).toBe('reason_required');
+    const half = await as('admin')
+      .post('/attendance/reset', { ...past, periodNo: 1, reason: 'x' })
+      .expect(400);
+    expect(half.body.error.code).toBe('bad_period');
+    await as('admin')
+      .post('/attendance/reset', { ...past, reason: 'Marked by mistake' })
+      .expect(200);
+    const { rows } = await owner.query<{ reason: string; metadata: Record<string, unknown> }>(
+      `SELECT reason, metadata FROM audit_logs
+        WHERE action = 'attendance.mark_reset' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]).toMatchObject({ reason: 'Marked by mistake', metadata: { correction: true } });
+    await as('admin')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Restored' })
+      .expect(200);
+  });
+
+  it('the Principal corrects a past day and resets a mark like the Admin, audited', async () => {
+    const res = await as('principal')
+      .put('/attendance/daily', {
+        ...daily(YESTERDAY, sheet('present', 'present', 'present')),
+        reason: 'Checked with the class register',
+      })
+      .expect(200);
+    expect(res.body.takenBy).toBe(U.principal);
+    const { rows } = await owner.query<{
+      actor_user_id: string;
+      reason: string;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT actor_user_id, reason, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.daily_saved' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]).toEqual({
+      actor_user_id: U.principal,
+      reason: 'Checked with the class register',
+      old_value: { [ST[1]!]: 'absent' },
+      new_value: { [ST[1]!]: 'present' },
+    });
+    const past = { sectionId: S8A, date: YESTERDAY, studentId: ST[1]! };
+    await as('principal').post('/attendance/reset', past).expect(400);
+    await as('principal')
+      .post('/attendance/reset', { ...past, reason: 'Was on a school trip' })
+      .expect(200);
+    await as('principal')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Restored' })
+      .expect(200);
   });
 
   it('an unknown section is 404', async () => {
@@ -404,7 +522,10 @@ describe('history: months and one student', () => {
   const OCT = '2026-10-15';
   beforeAll(async () => {
     await as('admin')
-      .put('/attendance/daily', daily(OCT, sheet('present', 'absent', 'absent')))
+      .put('/attendance/daily', {
+        ...daily(OCT, sheet('present', 'absent', 'absent')),
+        reason: 'Back-filled register',
+      })
       .expect(200);
   });
 

@@ -256,9 +256,12 @@ export class SyllabusService {
     return this.get(tenant, syllabusId);
   }
 
-  /** Students see published syllabi only. An empty syllabus cannot be published. */
-  async setPublished(tenant: TenantContext, syllabusId: string, published: boolean) {
-    await this.run(tenant, async (tx) => {
+  /**
+   * Students see published syllabi only. An empty syllabus cannot be published. With `outer`, runs
+   * inside that transaction (an approved setup change) and returns nothing.
+   */
+  async setPublished(tenant: TenantContext, syllabusId: string, published: boolean, outer?: Tx) {
+    const write = async (tx: Tx) => {
       await this.touch(tx, tenant, syllabusId);
       if (published && (await tx.syllabusChapter.count({ where: { syllabusId } })) === 0) {
         throw new ApiException(
@@ -273,21 +276,42 @@ export class SyllabusService {
           ? { status: 'published', publishedAt: new Date() }
           : { status: 'draft', publishedAt: null },
       });
-    });
-    await this.record(
-      tenant,
-      published ? 'syllabus.published' : 'syllabus.unpublished',
-      syllabusId,
-    );
+    };
+    const action = published ? 'syllabus.published' : 'syllabus.unpublished';
+    if (outer) {
+      await write(outer);
+      await this.audit.recordIn(outer, {
+        action,
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'syllabus',
+        targetId: syllabusId,
+      });
+      return null;
+    }
+    await this.run(tenant, write);
+    await this.record(tenant, action, syllabusId);
     return this.get(tenant, syllabusId);
   }
 
+  /** Drafts only: a published syllabus is unpublished first (for an Admin, through approval). */
   async remove(tenant: TenantContext, syllabusId: string) {
     await this.run(tenant, async (tx) => {
-      const { count } = await tx.syllabus.deleteMany({ where: { id: syllabusId } });
-      if (count === 0) {
+      const found = await tx.syllabus.findUnique({
+        where: { id: syllabusId },
+        select: { status: true },
+      });
+      if (!found) {
         throw notFound('Syllabus');
       }
+      if (found.status === 'published') {
+        throw new ApiException(
+          HttpStatus.CONFLICT,
+          'syllabus_published',
+          'Unpublish this syllabus before deleting it',
+        );
+      }
+      await tx.syllabus.delete({ where: { id: syllabusId } });
     });
     await this.record(tenant, 'syllabus.deleted', syllabusId);
   }
@@ -363,6 +387,13 @@ export class SyllabusService {
       });
       if (count === 0) {
         throw notFound('Chapter');
+      }
+      // A published syllabus never stays empty: with its last chapter gone it is a draft again.
+      if ((await tx.syllabusChapter.count({ where: { syllabusId } })) === 0) {
+        await tx.syllabus.updateMany({
+          where: { id: syllabusId, status: 'published' },
+          data: { status: 'draft', publishedAt: null },
+        });
       }
     });
     await this.record(tenant, 'syllabus.chapter_deleted', syllabusId, { chapterId });

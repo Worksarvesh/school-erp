@@ -8,6 +8,7 @@ export const PERMISSIONS = [
   'members.read',
   'academics.read',
   'academics.manage',
+  'academics.request_change',
   'staff.read',
   'staff.manage',
   'staff.leadership.manage',
@@ -39,6 +40,7 @@ export const PERMISSIONS = [
   'substitutions.manage',
   'notifications.read',
   'syllabus.view_own',
+  'syllabus.edit',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

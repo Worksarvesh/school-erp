@@ -167,19 +167,30 @@ export class ExamsService {
   }
 
   /** Saves a draft, submits it, or (with `marks.correct`) corrects a submitted sheet. */
-  async save(tenant: TenantContext, dto: SaveSheetDto) {
+  /**
+   * 'enter' (PUT /marks/sheet, marks.enter): the teacher of this class and subject, until the sheet
+   * is submitted. 'correct' (PUT /marks/sheet/correction, marks.correct): a submitted sheet only.
+   * The route guard checks the permission.
+   */
+  async save(tenant: TenantContext, dto: SaveSheetDto, mode: 'enter' | 'correct') {
     const exam = await this.exam(tenant, dto.examId);
     const row = await this.row(tenant, dto);
-    const correcting = row?.status === 'submitted';
+    const correcting = mode === 'correct';
     if (correcting) {
-      if (!(await this.has(tenant, 'marks.correct'))) {
+      if (row?.status !== 'submitted') {
         throw fail(
           HttpStatus.CONFLICT,
-          'already_submitted',
-          'These marks are submitted; ask the Admin for a correction',
+          'not_submitted',
+          'Only submitted marks are corrected; the teacher enters the rest',
         );
       }
-    } else if (!(await this.has(tenant, 'marks.enter')) || !(await this.teaches(tenant, dto))) {
+    } else if (row?.status === 'submitted') {
+      throw fail(
+        HttpStatus.CONFLICT,
+        'already_submitted',
+        'These marks are submitted; ask the Admin for a correction',
+      );
+    } else if (!(await this.teaches(tenant, dto))) {
       throw fail(HttpStatus.FORBIDDEN, 'not_your_class', 'You do not teach this subject here');
     }
     const roster = await this.roster(tenant, dto.sectionId);

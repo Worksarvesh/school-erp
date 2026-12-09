@@ -20,8 +20,11 @@ const W = 412,
   H = 915;
 const OUT = join(here, 'out', mode);
 const DESIGN_URL = 'http://localhost:5181/original.html';
+// PROOF_APP_URL: the live app elsewhere, when :5180 is already taken by another server.
 const APP_URL =
-  mode === 'off' ? 'http://localhost:5181/index.html' : 'http://localhost:5180/index.html';
+  mode === 'off'
+    ? 'http://localhost:5181/index.html'
+    : (process.env.PROOF_APP_URL ?? 'http://localhost:5180/index.html');
 const THEMES = mode === 'off' ? ['dark', 'light'] : ['dark'];
 const ROLES = ['principal', 'vp', 'admin', 'teacher', 'staff'];
 

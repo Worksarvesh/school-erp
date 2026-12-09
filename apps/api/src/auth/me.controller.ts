@@ -25,7 +25,7 @@ import { AuthProvider } from './auth-provider.js';
 import { AuthenticatedGuard, CurrentIdentity } from './authenticated.guard.js';
 import { CredentialsService } from './credentials.service.js';
 import { displayUsername } from './identifier.js';
-import type { Identity } from './identity.js';
+import type { Identity, SignedInIdentity } from './identity.js';
 import { SessionsService } from './sessions.service.js';
 import { AllowTemporaryPassword } from './temporary-password.guard.js';
 import { StepUpProvider } from './otp.js';
@@ -48,8 +48,12 @@ export class MeController {
 
   @Get()
   @AllowTemporaryPassword()
-  async me(@CurrentIdentity() identity: Identity) {
-    const profile = await this.users.getOwnProfile(identity.userId);
+  async me(@CurrentIdentity() identity: SignedInIdentity) {
+    // Independent reads: two pooled connections in parallel instead of one after the other.
+    const [profile, schools] = await Promise.all([
+      this.users.getOwnProfile(identity.userId),
+      this.tenancy.listMySchools(identity.userId),
+    ]);
     if (!profile) {
       throw new NotFoundException();
     }
@@ -57,8 +61,8 @@ export class MeController {
     return {
       ...rest,
       username: username ? displayUsername(username) : null,
-      mustChangePassword: await this.credentials.mustChangePassword(identity.userId),
-      schools: await this.tenancy.listMySchools(identity.userId),
+      mustChangePassword: identity.mustChangePassword,
+      schools,
     };
   }
 

@@ -51,10 +51,17 @@ export class MarksController {
     return this.exams.sheet(tenant, query);
   }
 
-  /** Needs marks.enter (own class) or, for a submitted sheet, marks.correct. */
+  /** A teacher's marks for their own class and subject, until submitted. */
   @Put('sheet')
-  @RequirePermission('marks.read')
+  @RequirePermission('marks.enter')
   save(@CurrentTenant() tenant: TenantContext, @Body() dto: SaveSheetDto) {
-    return this.exams.save(tenant, dto);
+    return this.exams.save(tenant, dto, 'enter');
+  }
+
+  /** The Admin's correction of a submitted sheet (audited with old and new marks). */
+  @Put('sheet/correction')
+  @RequirePermission('marks.correct')
+  correct(@CurrentTenant() tenant: TenantContext, @Body() dto: SaveSheetDto) {
+    return this.exams.save(tenant, dto, 'correct');
   }
 }

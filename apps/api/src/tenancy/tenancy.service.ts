@@ -5,37 +5,97 @@ import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Role } from '../generated/prisma/enums.js';
+import { AuditService } from '../audit/audit.service.js';
+import { dbCall } from '../common/db-errors.js';
 import type { PermissionKey } from './permissions.js';
+import {
+  normalizeProfile,
+  PROFILE_SELECT,
+  type SaveSchoolProfileDto,
+} from './school-profile.dto.js';
+import type { TenantContext } from './tenant-request.js';
 
 export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 
 @Injectable()
 export class TenancyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Board and minority status. With `outer`, inside that transaction (an approved setup change). */
+  async saveProfile(
+    tenant: TenantContext,
+    dto: SaveSchoolProfileDto,
+    outer?: Prisma.TransactionClient,
+  ) {
+    const data = normalizeProfile(dto);
+    const write = async (tx: Prisma.TransactionClient) => {
+      const saved = await tx.school.update({
+        where: { id: tenant.schoolId },
+        data: { ...data, updatedBy: tenant.userId },
+        select: PROFILE_SELECT,
+      });
+      // Board and minority status describe the school, not a person: safe in audit metadata.
+      await this.audit.recordIn(tx, {
+        action: 'school.profile_updated',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'school',
+        targetId: tenant.schoolId,
+        newValue: {
+          board: saved.board,
+          boardState: saved.boardState,
+          minorityStatus: saved.minorityStatus,
+        },
+      });
+      return saved;
+    };
+    return outer
+      ? write(outer)
+      : dbCall(() => withSchoolContext(this.prisma, tenant.schoolId, write));
+  }
+
+  /**
+   * The Admin workspaces under `schoolId` where the user has an active membership (none when
+   * `schoolId` is itself a workspace: they never nest). Read in the user's own context.
+   */
+  async myWorkspacesUnder(userId: string, schoolId: string) {
+    const rows = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findMany({
+        where: { userId, status: 'active', school: { parentSchoolId: schoolId } },
+        distinct: ['schoolId'],
+        orderBy: { schoolId: 'asc' },
+        select: { school: { select: { id: true, name: true } } },
+      }),
+    );
+    return rows.map((r) => r.school);
+  }
 
   /**
    * Does the user have an active membership in the school whose role grants `permission`, or an
    * open per-member grant of it? Both are read on every request, so a revoke applies at once.
    */
   checkAccess(schoolId: string, userId: string, permission: PermissionKey): Promise<SchoolAccess> {
+    // One statement (one round trip), still under the school's RLS context like every tenant read.
     return withSchoolContext(this.prisma, schoolId, async (tx) => {
-      const memberships = await tx.schoolMembership.findMany({
-        where: { userId, status: 'active' },
-        select: { role: true },
-      });
-      if (memberships.length === 0) {
+      const [row] = await tx.$queryRaw<{ member: boolean; allowed: boolean }[]>`
+        SELECT
+          EXISTS (SELECT 1 FROM school_memberships m
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active') AS member,
+          EXISTS (SELECT 1 FROM school_memberships m
+                  JOIN role_permissions rp ON rp.role = m.role
+                  JOIN permissions p ON p.id = rp.permission_id
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active' AND p.key = ${permission})
+          OR EXISTS (SELECT 1 FROM user_permission_grants g
+                  JOIN permissions p ON p.id = g.permission_id
+                  WHERE g.user_id = ${userId}::uuid AND g.revoked_at IS NULL AND p.key = ${permission})
+            AS allowed`;
+      if (!row?.member) {
         return 'not_member';
       }
-      const byRole = await tx.rolePermission.count({
-        where: { role: { in: memberships.map((m) => m.role) }, permission: { key: permission } },
-      });
-      if (byRole > 0) {
-        return 'allowed';
-      }
-      const byGrant = await tx.userPermissionGrant.count({
-        where: { userId, revokedAt: null, permission: { key: permission } },
-      });
-      return byGrant > 0 ? 'allowed' : 'missing_permission';
+      return row.allowed ? 'allowed' : 'missing_permission';
     });
   }
 

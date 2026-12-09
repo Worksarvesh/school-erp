@@ -1186,6 +1186,7 @@
 
     /* academic year and timings */
     IDS.year = R.year ? R.year.id : null;
+    IDS.yearName = R.year ? R.year.name : null;
     if (R.year) {
       SETUP.start = R.year.startsOn;
       SETUP.end = R.year.endsOn;
@@ -2611,14 +2612,16 @@
     md.days.forEach(function (d) {
       st[d.date] = d.status;
     });
-    /* Edit mode (class teacher only): tap a taken day to switch this student's P / A; Save
-       re-saves each changed day's whole daily sheet (the API audits it as a correction). */
+    /* Edit mode (class teacher only, today only since 2026-12-09): tap today to cycle this
+       student's P / A / not marked; Save re-saves the daily sheet, or resets the mark
+       (POST /attendance/reset) for "not marked". */
     var sec = atSection(),
       canEdit = !!(sec && sec.classTeacher),
-      ed = canEdit && AT.ed && AT.ed.key === arg ? AT.ed : null;
+      ed = canEdit && AT.ed && AT.ed.key === arg ? AT.ed : null,
+      was = Object.assign({}, st);
     if (ed)
       Object.keys(ed.ch).forEach(function (iso) {
-        st[iso] = ed.ch[iso];
+        st[iso] = ed.ch[iso] === 'none' ? null : ed.ch[iso];
       });
     var y = +mon.slice(0, 4),
       mo = +mon.slice(5, 7) - 1,
@@ -2643,8 +2646,10 @@
             ') 24%,var(--card));'
           : '',
         lab = d + ' ' + MONTH[mo] + (s ? ', ' + s : hol ? ', ' + hol.name : sun ? ', Sunday' : '');
+      /* Teachers change only today's mark; later corrections are the Admin's (2026-12-09). */
       var tap =
           ed &&
+          iso === now &&
           md.days.some(function (x) {
             return x.date === iso;
           }),
@@ -2677,14 +2682,18 @@
       tools = !canEdit
         ? ''
         : ed
-          ? '<p class="note">Tap a day to switch between P and A.' +
+          ? '<p class="note">Tap today to switch between P, A and not marked.' +
             (nch ? ' ' + nch + (nch === 1 ? ' day' : ' days') + ' changed.' : '') +
             '</p><div class="btns"><button class="bt ol" data-act="athEx">Cancel</button><button class="bt" data-act="athEs"' +
             (nch ? '' : ' disabled') +
             '>Save changes</button></div>'
           : '';
     var editBtn =
-      canEdit && !ed && md.days.length
+      canEdit &&
+      !ed &&
+      md.days.some(function (x) {
+        return x.date === now;
+      })
         ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="bt ol" style="flex:0 0 auto;width:auto;padding:8px 18px" data-act="athEo:' +
           h.esc(arg) +
           '">Edit</button></div>'
@@ -2694,9 +2703,10 @@
       ab = md.absent;
     if (ed)
       Object.keys(ed.ch).forEach(function (iso) {
-        var to = ed.ch[iso];
-        pr += to === 'present' ? 1 : -1;
-        ab += to === 'absent' ? 1 : -1;
+        var to = ed.ch[iso],
+          from = was[iso];
+        pr += (to === 'present' ? 1 : 0) - (from === 'present' ? 1 : 0);
+        ab += (to === 'absent' ? 1 : 0) - (from === 'absent' ? 1 : 0);
       });
     var pct = pr + ab ? Math.round((pr * 1000) / (pr + ab)) / 10 : null;
     return {
@@ -2804,10 +2814,9 @@
   }
   function atEditDay(iso) {
     if (!AT.ed) return;
-    var saved = atEdSaved(iso),
-      cur = AT.ed.ch[iso] || saved;
-    if (!cur) return;
-    var next = cur === 'present' ? 'absent' : 'present';
+    var saved = atEdSaved(iso) || 'none',
+      cur = AT.ed.ch[iso] || saved,
+      next = cur === 'present' ? 'absent' : cur === 'absent' ? 'none' : 'present';
     if (next === saved) delete AT.ed.ch[iso];
     else AT.ed.ch[iso] = next;
     render(true);
@@ -2823,6 +2832,14 @@
     days
       .reduce(function (p, iso) {
         return p.then(function () {
+          if (ed.ch[iso] === 'none')
+            return http('POST', sp('/attendance/reset'), {
+              sectionId: AT.sec,
+              date: iso,
+              studentId: sid,
+            }).then(function () {
+              done++;
+            });
           return http('GET', sp('/attendance/registers?sectionId=' + AT.sec + '&date=' + iso)).then(
             function (r) {
               var by = {};
@@ -3279,7 +3296,11 @@
      The Approval Center, "My requests" and the Request pending screen read the API; approving and
      rejecting go to the API, so the Vice Principal and the Principal see the same requests on every
      device and the first decision wins (a later one shows "already approved by …"). Staff and student
-     additions are created by the server when approved. */
+     additions are created by the server when approved, and so are academic setup changes (Phase 2,
+     decided by the user 2026-12-09): an Admin's setup change is a request; nothing changes until the
+     Principal or Vice Principal approves it (an academic year: the Principal). The Principal and the
+     Vice Principal read one inbox: their school's requests and those of every Admin workspace under
+     it; each decision goes to the request's own school. */
   var AP_TAG = {
     student_admission: 'Admission',
     teacher_addition: 'Staff',
@@ -3324,7 +3345,11 @@
       tag: AP_TAG[r.type] || 'Setup',
       type: r.title,
       by: (r.requestedBy && r.requestedBy.name) || '',
-      role: AP_ROLE[r.requesterRole] || '',
+      /* from the combined inbox: the Admin's workspace goes into the requester line */
+      role:
+        (AP_ROLE[r.requesterRole] || '') +
+        (r.school && r.school.workspace ? ' · ' + r.school.name : ''),
+      sch: r.school ? r.school.id : '',
       scope: r.scope,
       /* the person to be added (staff and student additions) */
       who: pl.fullName || '',
@@ -3343,6 +3368,14 @@
     };
   }
   var MINE = {};
+  /* An approved setup change of mine: the school is loaded again to show it. */
+  var SETUP_TYPES = { setup_change: 1, academic_year: 1 },
+    SETUP_DONE = false;
+  function chgOf(sid) {
+    return (window.CHG || []).find(function (y) {
+      return y.sid === sid;
+    });
+  }
   function isMine(r) {
     return !!MINE[r.id];
   }
@@ -3364,8 +3397,30 @@
         return;
       }
       var f = apFields(r);
+      var x = chgOf(r.id);
+      if (!it && x) {
+        /* the design's own class / section request (CHG): keep its id so its screens find it */
+        it = APPROVALS.find(function (y) {
+          return y.id === x.apr;
+        });
+        if (!it) {
+          f.id = x.apr;
+          f.chg = x.id;
+          Array.prototype.push.call(APPROVALS, f);
+          it = f;
+        }
+      }
+      if (x && r.status !== 'pending') {
+        x.status = r.status;
+        x.reason = r.rejectReason || r.decisionNote || '';
+        x.by2 = f.decidedBy;
+        x.role2 = f.decidedRole;
+        x.at2 = f.decidedAt;
+      }
       if (it) {
         var was = it.status;
+        if (was === 'pending' && r.status === 'approved' && SETUP_TYPES[r.type] && MINE[r.id])
+          SETUP_DONE = true;
         Object.assign(it, f);
         if (it.rec && was !== it.status) it.rec.pend = it.status === 'approved' ? 0 : 'rej';
         if (it.atype === 'holiday' && was !== it.status) BR.ncLoad();
@@ -3384,7 +3439,7 @@
   function apFetch() {
     return Promise.all([
       can('approvals.request') ? http('GET', sp('/approvals/mine')) : null,
-      can('approvals.decide') ? http('GET', sp('/approvals')) : null,
+      can('approvals.decide') ? http('GET', sp('/approvals/inbox')) : null,
     ]).then(function (v) {
       return { mine: (v[0] && v[0].items) || [], queue: (v[1] && v[1].items) || [] };
     });
@@ -3399,6 +3454,12 @@
     return apFetch().then(function (r) {
       apMerge(r.mine, r.queue);
       apCredentials();
+      if (SETUP_DONE) {
+        SETUP_DONE = false;
+        return BR.hydrate().then(function () {
+          return true;
+        });
+      }
       return (
         before !==
         JSON.stringify(
@@ -3464,10 +3525,59 @@
         var x = (window.CHG || []).find(function (y) {
           return y.id === it.chg;
         });
-        p.op = x ? x.op : '';
-      } else p.name = String(it.type || '').replace('New academic year ', '');
+        return Object.assign(p, x ? chgPayload(x) : { err: 'This request no longer exists' });
+      }
+      if (it.yr) return Object.assign(p, it.yr);
+      /* "Start new academic year": the year after the current one, April to March */
+      var ny = +String(SETUP.start || '').slice(0, 4) + 1;
+      if (!ny || ny < 2000) return { err: 'Save the current academic year first' };
+      return Object.assign(p, {
+        name: ny + '–' + String(ny + 1).slice(2),
+        startsOn: ny + '-04-01',
+        endsOn: ny + 1 + '-03-31',
+        status: 'planned',
+      });
     }
     return p;
+  }
+  /* The API change for one of the design's class / section requests (CHG: op and data d). */
+  function chgPayload(x) {
+    var d = x.d || {},
+      cid = IDS.cls[d.c],
+      sec = function (n) {
+        return IDS.sec[d.c + '|' + n];
+      };
+    if (!IDS.year) return { err: 'Save the academic year first' };
+    if (x.op === 'addClass') {
+      var g = +(d.cn || (/^class\s+(\d{1,2})$/i.exec(d.nm || '') || [])[1] || 0);
+      if (!(g >= 1 && g <= 12)) return { err: 'Only Classes 1 to 12 can be added for now' };
+      return {
+        change: 'classes.bulk',
+        academicYearId: IDS.year,
+        classes: [{ name: d.nm, grade: g }],
+        sectionNames: d.sl,
+      };
+    }
+    if (x.op === 'addSec')
+      return {
+        change: 'section.create',
+        academicYearId: IDS.year,
+        classId: cid,
+        name: d.v,
+        schoolMediumId: d.m && medById(d.m) ? d.m : undefined,
+      };
+    if (x.op === 'editClass') {
+      var q = { change: 'class.update', classId: cid, name: d.nm };
+      if (d.sl) {
+        q.academicYearId = IDS.year;
+        q.sectionNames = d.sl;
+      }
+      return q;
+    }
+    if (x.op === 'delClass') return { change: 'class.delete', classId: cid };
+    if (x.op === 'editSec') return { change: 'section.update', sectionId: sec(d.s), name: d.nv };
+    if (x.op === 'delSec') return { change: 'section.delete', sectionId: sec(d.s) };
+    return { err: 'Unknown change' };
   }
   /* Every request the prototype adds goes to the API. Staff and student additions were sent before
      the prototype adds them (BR._nextSid); the rest are sent here. */
@@ -3482,15 +3592,36 @@
     }
     var type = apTypeOf(it);
     if (!type) return;
-    apRequest(type, it, apPayload(it)).then(
+    var payload = apPayload(it),
+      x;
+    var fail = function (m) {
+      var i = APPROVALS.indexOf(it);
+      if (i > -1) APPROVALS.splice(i, 1);
+      if (it.rec) it.rec.pend = 0;
+      if (it.chg) {
+        var cx = (window.CHG || []).find(function (y) {
+          return y.id === it.chg;
+        });
+        if (cx) CHG.splice(CHG.indexOf(cx), 1);
+      }
+      say('Request not sent: ' + m);
+      render(true);
+    };
+    /* Fees are out of V1 (decision 2026-11-18): a fee structure is never sent */
+    if (type === 'fee_structure') return fail('fee structures are not part of this version');
+    if (payload.err) return fail(payload.err);
+    apRequest(type, it, payload).then(
       function (sid) {
         it.sid = sid;
+        if (it.chg) {
+          x = (window.CHG || []).find(function (y) {
+            return y.id === it.chg;
+          });
+          if (x) x.sid = sid;
+        }
       },
       function (e) {
-        var i = APPROVALS.indexOf(it);
-        if (i > -1) APPROVALS.splice(i, 1);
-        if (it.rec) it.rec.pend = 0;
-        say('Request not sent: ' + msg(e));
+        fail(msg(e));
       },
     );
   }
@@ -3521,9 +3652,10 @@
       (part === 2 && BR._render2 ? BR._render2 : render)(true);
     };
     busy(true);
+    /* decided in the request's own school (an Admin workspace's request from the inbox) */
     http(
       'POST',
-      sp('/approvals/' + it.sid + '/' + k),
+      (it.sch ? '/schools/' + it.sch : sp('')) + '/approvals/' + it.sid + '/' + k,
       k === 'reject' ? { reason: c } : c ? { note: c } : {},
     ).then(
       function (r) {
@@ -3754,6 +3886,16 @@
         '<button class="bt w" data-act="lvApply">Apply for leave</button>' +
         h.sec('Your requests') +
         list,
+    };
+  }
+
+  function lvDecider(view) {
+    return function () {
+      if (can('leave.decide')) return view.apply(this, arguments);
+      return {
+        title: 'Leave requests',
+        body: '<div class="card"><div class="empty">You do not decide staff leave.</div></div>',
+      };
     };
   }
 
@@ -4554,13 +4696,14 @@
     if (bad) say(bad);
     return bad ? null : list;
   }
-  function mkSave(submit, done) {
+  /* fix: the Admin's correction of a submitted sheet (its own route, marks.correct). */
+  function mkSave(submit, done, fix) {
     var d = MK.sheet,
       entries = mkEntries(submit);
     if (!entries) return lvClose();
     lvSend(
       'PUT',
-      '/marks/sheet',
+      fix ? '/marks/sheet/correction' : '/marks/sheet',
       {
         examId: d.exam.id,
         sectionId: d.sectionId,
@@ -4618,7 +4761,7 @@
           'Save',
           'lvMkFix',
         );
-    } else if (c === 'lvMkFix') mkSave(true, 'Marks corrected');
+    } else if (c === 'lvMkFix') mkSave(true, 'Marks corrected', true);
     else return false;
     return true;
   }
@@ -4949,8 +5092,9 @@
     var me = h.MORE.teacher[h.MORE.teacher.length - 1][1];
     me.splice(0, me.length, ['leave', 'Leave', 'clock', 'Apply and see the status']);
     V.leave = V['staff.leave'] = lvLeave;
-    V.lvreq = lvRequests;
-    V.lvd = lvDetail;
+    /* Deciding staff leave needs leave.decide (Principal, VP); without it the screen is closed. */
+    V.lvreq = lvDecider(lvRequests);
+    V.lvd = lvDecider(lvDetail);
     V.lvtoday = lvToday;
     V.lvsub = lvClass;
     V.marks = V['teacher.marks'] = mkTeacher;
@@ -4965,7 +5109,10 @@
       v.body =
         h.sec('Teacher leave') +
         h.card([
-          h.row({ ico: 'clock', t: 'Leave requests', d: 'Approve or reject', go: 'lvreq' }),
+          /* Only members who decide staff leave (Principal, VP) see the requests (2026-12-09). */
+          can('leave.decide')
+            ? h.row({ ico: 'clock', t: 'Leave requests', d: 'Approve or reject', go: 'lvreq' })
+            : '',
           h.row({
             ico: 'swap',
             t: 'Today’s substitutions',
@@ -5403,6 +5550,57 @@
       return y;
     });
   }
+  /* An academic setup change goes to the API as a request (setup_change or academic_year). Resolves
+     true when it applied at once (the Principal's own), false when it waits for approval; the
+     school is loaded again after an applied change. A refused request shows the API's message. */
+  function setupReq(type, payload, title, scope) {
+    busy(true);
+    return http('POST', sp('/approvals'), {
+      type: type,
+      title: title,
+      scope: scope || 'Academic setup',
+      detail: '',
+      payload: payload,
+    }).then(
+      function (r) {
+        busy(false);
+        MINE[r.request.id] = true;
+        apMerge([r.request], []);
+        if (r.applied) {
+          return BR.hydrate().then(function () {
+            render(true);
+            toast(title + ' saved');
+            return true;
+          });
+        }
+        toast(
+          title +
+            (type === 'academic_year'
+              ? ' sent to the Principal for approval'
+              : ' sent to the Principal or Vice Principal for approval'),
+        );
+        return false;
+      },
+      function (e) {
+        busy(false);
+        say(msg(e));
+        throw e;
+      },
+    );
+  }
+  function quiet() {}
+  /* Lets the design check and apply an edit on its own copy (its messages and validation), then
+     puts the copy back and sends the edit as a request: nothing changes until it is approved. */
+  function viaDesign(take, put, send) {
+    var before = JSON.stringify(take());
+    setTimeout(function () {
+      var now = take();
+      put(JSON.parse(before));
+      render(true);
+      if (JSON.stringify(now) !== before) send(now);
+    }, 0);
+    return false;
+  }
   function write(p, done) {
     busy(true);
     return p.then(
@@ -5461,19 +5659,16 @@
         minorityStatus: P.min,
         minorityDetail: P.min === 'none' ? null : P.mdet.trim() || null,
       };
-      write(http('PUT', sp('/profile'), body), function (r) {
-        PROF.board = r.board || '';
-        PROF.bstate = r.boardState || '';
-        PROF.bother = r.boardOther || '';
-        PROF.min = r.minorityStatus || '';
-        PROF.mdet = r.minorityDetail || '';
-        SUGG = {};
-        delete S.prf;
-        fsMark('prof');
-        S.stack.pop();
-        render();
-        toast('School profile saved');
-      });
+      setupReq('setup_change', Object.assign({ change: 'profile' }, body), 'School profile').then(
+        function (applied) {
+          if (applied) return;
+          delete S.prf;
+          fsMark('prof');
+          S.stack.pop();
+          render();
+        },
+        quiet,
+      );
       return true;
     }
     if (a === 'medAddOk') {
@@ -5487,13 +5682,15 @@
         })
       )
         return false;
-      write(http('POST', sp('/mediums'), { languageCode: l, semiEnglish: se }), function (m) {
-        MEDS.push({ id: m.id, l: m.languageCode, se: !!m.semiEnglish });
-        SUGG = {};
+      setupReq(
+        'setup_change',
+        { change: 'medium.add', languageCode: l, semiEnglish: se },
+        'New medium: ' + medName({ l: l, se: se }),
+        'School profile · mediums',
+      ).then(function () {
         closeSheet();
         render(true);
-        toast(medName(MEDS[MEDS.length - 1]) + ' added', 1);
-      });
+      }, quiet);
       return true;
     }
     if (a.indexOf('medDel:') === 0) {
@@ -5507,17 +5704,14 @@
         })
       )
         return false;
-      write(http('DELETE', sp('/mediums/' + id)), function () {
-        window.MEDS = MEDS.filter(function (m) {
-          return m.id !== id;
-        });
-        Object.keys(SECMED).forEach(function (k) {
-          if (SECMED[k] === id) SECMED[k] = '';
-        });
-        SUGG = {};
+      setupReq(
+        'setup_change',
+        { change: 'medium.remove', mediumId: id },
+        'Remove medium: ' + medName(md),
+        'School profile · mediums',
+      ).then(function () {
         render(true);
-        toast(medName(md) + ' removed', 1);
-      });
+      }, quiet);
       return true;
     }
     if (a.indexOf('secMedSet:') === 0) {
@@ -5526,12 +5720,20 @@
         cs = q[0] + '|' + q.slice(1).join('-'),
         sid = IDS.sec[cs];
       if (!sid) return false;
-      write(http('PATCH', sp('/sections/' + sid), { schoolMediumId: z[1] }), function () {
-        SECMED[cs] = z[1];
+      setupReq(
+        'setup_change',
+        {
+          change: 'section.update',
+          sectionId: sid,
+          schoolMediumId: z[1],
+          cls: CLN(+q[0]) + '-' + cs.split('|')[1],
+        },
+        'Section medium: ' + CLN(+q[0]) + '-' + cs.split('|')[1],
+        'Academic setup · sections',
+      ).then(function () {
         S.stack.pop();
         render(true);
-        toast('Medium saved');
-      });
+      }, quiet);
       return true;
     }
     if (!/^(sylUse|chAddOk$|chEdOk:|chDelOk:|sylPub:)/.test(a)) return false;
@@ -5599,11 +5801,8 @@
       write(
         http('DELETE', sp('/syllabi/' + y.id + '/chapters/' + gone.id)).then(function () {
           y.ch.splice(i, 1);
-          /* a published syllabus with no chapters left goes back to draft, as in the design */
-          if (!y.ch.length && y.st === 'pub')
-            return http('POST', sp('/syllabi/' + y.id + '/unpublish')).then(function () {
-              y.st = 'draft';
-            });
+          /* a published syllabus with no chapters left goes back to draft (the API does it too) */
+          if (!y.ch.length && y.st === 'pub') y.st = 'draft';
         }),
         function () {
           closeSheet();
@@ -5616,15 +5815,148 @@
     if (a.indexOf('sylPub:') === 0) {
       var on = a === 'sylPub:1';
       if (on && !y.ch.length) return false;
-      write(
-        http('POST', sp('/syllabi/' + y.id + (on ? '/publish' : '/unpublish'))),
-        function (full) {
-          sylFill(y, full);
-          render(true);
-          toast(on ? 'Syllabus published. Students can see it now' : 'Syllabus moved to draft');
+      /* drafts are the Admin's own; publishing and unpublishing are approved like setup changes */
+      setupReq(
+        'setup_change',
+        { change: on ? 'syllabus.publish' : 'syllabus.unpublish', syllabusId: y.id },
+        (on ? 'Publish syllabus' : 'Unpublish syllabus') + (y.sub ? ': ' + y.sub : ''),
+        'Syllabus',
+      ).then(function () {
+        render(true);
+      }, quiet);
+      return true;
+    }
+    return false;
+  }
+
+  /* Academic setup actions the design applies on its own: sent as requests instead. */
+  function setupAct1(a) {
+    var x;
+    /* the prototype's "Approve now (prototype bypass)": only the Principal or VP approve */
+    if (a.indexOf('chgBypass:') === 0) {
+      toast('Waiting for the Principal or Vice Principal to approve');
+      return true;
+    }
+    /* withdraw: the request is cancelled in the API too */
+    if (a.indexOf('chgDrop:') === 0) {
+      x = (window.CHG || []).find(function (y) {
+        return y.id === a.slice(8);
+      });
+      if (x && x.sid && x.status === 'pending')
+        http('POST', sp('/approvals/' + x.sid + '/cancel')).then(quiet, function (e) {
+          say(msg(e));
+        });
+      return false;
+    }
+    if (a === 'fssave') {
+      toast('Fee structures are not part of this version');
+      return true;
+    }
+    if (a === 'setYearSave') {
+      var D = syDraft(),
+        ys = D.s,
+        ye = D.e;
+      /* the design's own checks and messages */
+      if (!ys || !ye || ye <= ys || ye < todayIso()) return false;
+      var len = (new Date(ye + 'T00:00:00') - new Date(ys + 'T00:00:00')) / 864e5;
+      if (len < 180 || len > 400) return false;
+      var name = IDS.yearName || ys.slice(0, 4) + '–' + ye.slice(2, 4);
+      var yr = IDS.year
+        ? { yearId: IDS.year, name: name, startsOn: ys, endsOn: ye }
+        : { name: name, startsOn: ys, endsOn: ye, status: 'active' };
+      setupReq(
+        'academic_year',
+        Object.assign({ cls: 'All classes', docs: '—' }, yr),
+        (IDS.year ? 'Academic year dates ' : 'Academic year ') + name,
+        'Whole school',
+      ).then(function (applied) {
+        if (applied) return;
+        FS.year = true;
+        fsSave();
+        S.stack.pop();
+        render();
+      }, quiet);
+      return true;
+    }
+    if (a === 'setDaysSave') {
+      if (!IDS.year) return false;
+      var keys = ['days', 'from', 'to', 'tim', 'stf', 'slots', 'sat2', 'sat4'];
+      return viaDesign(
+        function () {
+          var o = {};
+          keys.forEach(function (k) {
+            o[k] = SETUP[k];
+          });
+          return JSON.parse(JSON.stringify(o));
+        },
+        function (o) {
+          keys.forEach(function (k) {
+            SETUP[k] = o[k];
+          });
+        },
+        function (now) {
+          var m = function (t) {
+              var q = String(t).split(':');
+              return +q[0] * 60 + +q[1];
+            },
+            span = m(now.to) - m(now.from),
+            pm = 45,
+            pc = Math.min(15, Math.floor(span / 45));
+          if (pc < 1) {
+            pm = Math.max(10, Math.min(120, span));
+            pc = 1;
+          }
+          setupReq(
+            'setup_change',
+            {
+              change: 'timings',
+              academicYearId: IDS.year,
+              workingDays: DAY3.map(function (d, i) {
+                return now.days[d] ? i + 1 : 0;
+              }).filter(Boolean),
+              dayStart: now.from,
+              dayEnd: now.to,
+              periodMinutes: pm,
+              periodCount: pc,
+              cls: 'All classes',
+            },
+            'Working days and timings',
+          ).then(quiet, quiet);
         },
       );
-      return true;
+    }
+    if (a.indexOf('subAddOk:') === 0 || a.indexOf('subRm:') === 0) {
+      var c = +a.slice(a.indexOf(':') + 1).split('~')[0],
+        cid = IDS.cls[c];
+      if (!cid) return false;
+      return viaDesign(
+        function () {
+          return {
+            names: subjFor(c).slice(),
+            c: CSUBJ[c] || null,
+            s: CSUBJS[c] || null,
+            sub: SUBJ.slice(),
+            cust: SUBJ_CUSTOM.slice(),
+          };
+        },
+        function (o) {
+          if (o.c) CSUBJ[c] = o.c;
+          else delete CSUBJ[c];
+          if (o.s) CSUBJS[c] = o.s;
+          else delete CSUBJS[c];
+          SUBJ.length = 0;
+          [].push.apply(SUBJ, o.sub);
+          SUBJ_CUSTOM.length = 0;
+          [].push.apply(SUBJ_CUSTOM, o.cust);
+        },
+        function (now) {
+          setupReq(
+            'setup_change',
+            { change: 'class.subjects', classId: cid, subjectNames: now.names, cls: CLN(c) },
+            'Subjects of ' + CLN(c),
+          ).then(quiet, quiet);
+        },
+      );
     }
     return false;
   }
@@ -5632,6 +5964,8 @@
   BR.act1 = function (a) {
     if (!S.role) return false;
     if (sylAct1(a)) return true;
+    if (setupAct1(a)) return true;
+    if (/^(chgDrop:|setDaysSave$|subAddOk:|subRm:)/.test(a)) return false;
     if (a === 'brSecOk') {
       nsCreate();
       return true;

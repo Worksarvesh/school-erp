@@ -213,7 +213,11 @@ describe('first sign-in with a temporary password', () => {
 
 describe('academic setup', () => {
   it('creates a year, its timings, classes with sections, and subjects', async () => {
-    const year = await as(adminAuth)
+    // Since 2026-12-09 the Admin asks through approvals (setup_change); the Principal writes.
+    await as(adminAuth)
+      .post(a('/academic-years'), { name: 'X', startsOn: '2026-04-01', endsOn: '2027-03-31' })
+      .expect(403);
+    const year = await as(principalA)
       .post(a('/academic-years'), {
         name: '2026–27',
         startsOn: '2026-04-01',
@@ -223,11 +227,11 @@ describe('academic setup', () => {
       .expect(201);
     yearId = year.body.id;
     expect(year.body).toMatchObject({ startsOn: '2026-04-01', status: 'active' });
-    await as(adminAuth)
+    await as(principalA)
       .post(a('/academic-years'), { name: 'Bad', startsOn: '2027-03-31', endsOn: '2026-04-01' })
       .expect(400);
 
-    const tooLong = await as(adminAuth)
+    const tooLong = await as(principalA)
       .put(a(`/academic-years/${yearId}/timings`), {
         workingDays: [1, 2, 3, 4, 5, 6],
         dayStart: '08:00',
@@ -237,7 +241,7 @@ describe('academic setup', () => {
       })
       .expect(400);
     expect(tooLong.body.error.code).toBe('periods_do_not_fit');
-    const timings = await as(adminAuth)
+    const timings = await as(principalA)
       .put(a(`/academic-years/${yearId}/timings`), {
         workingDays: [6, 1, 2, 3, 4, 5],
         dayStart: '08:10',
@@ -248,7 +252,7 @@ describe('academic setup', () => {
       .expect(200);
     expect(timings.body).toMatchObject({ workingDays: [1, 2, 3, 4, 5, 6], dayStart: '08:10' });
 
-    const bulk = await as(adminAuth)
+    const bulk = await as(principalA)
       .post(a('/classes/bulk'), {
         academicYearId: yearId,
         classes: [
@@ -260,7 +264,7 @@ describe('academic setup', () => {
       .expect(201);
     expect(bulk.body).toEqual({ classesCreated: 2, sectionsCreated: 4 });
     // Running it again creates nothing twice.
-    const again = await as(adminAuth)
+    const again = await as(principalA)
       .post(a('/classes/bulk'), {
         academicYearId: yearId,
         classes: [{ name: 'Class 8', grade: 8 }],
@@ -269,7 +273,7 @@ describe('academic setup', () => {
       .expect(201);
     expect(again.body).toEqual({ classesCreated: 0, sectionsCreated: 1 });
 
-    const sections = await as(adminAuth)
+    const sections = await as(principalA)
       .get(a(`/sections?academicYearId=${yearId}`))
       .expect(200);
     expect(
@@ -279,19 +283,19 @@ describe('academic setup', () => {
     ).toEqual(['Class 8-A', 'Class 8-B', 'Class 8-C', 'Class 9-A', 'Class 9-B']);
     sectionA8 = sections.body.items[0].id;
 
-    const math = await as(adminAuth)
+    const math = await as(principalA)
       .post(a('/subjects'), { name: 'Mathematics', code: 'MATH' })
       .expect(201);
-    await as(adminAuth).post(a('/subjects'), { name: 'Maths again', code: 'MATH' }).expect(409);
-    const classes = await as(adminAuth).get(a('/classes')).expect(200);
+    await as(principalA).post(a('/subjects'), { name: 'Maths again', code: 'MATH' }).expect(409);
+    const classes = await as(principalA).get(a('/classes')).expect(200);
     const class8 = classes.body.items[0].id;
-    const set = await as(adminAuth)
+    const set = await as(principalA)
       .put(a(`/classes/${class8}/subjects`), { subjectIds: [math.body.id] })
       .expect(200);
     expect(set.body.items).toEqual([expect.objectContaining({ code: 'MATH' })]);
   });
 
-  it('lets every staff member read the setup but only Principal and Admin change it', async () => {
+  it('lets every staff member read the setup but only the Principal change it', async () => {
     const teacher = await as(adminAuth)
       .post(a('/staff'), { fullName: 'Rahul Deshmukh', staffType: 'teaching' })
       .expect(201);

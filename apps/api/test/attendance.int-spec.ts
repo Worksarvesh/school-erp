@@ -228,15 +228,25 @@ describe('daily attendance', () => {
       present: 2,
       absent: 1,
     });
+    const stamps = `SELECT student_id, updated_at FROM attendance_marks
+      WHERE register_id = $1 ORDER BY student_id`;
+    const before = (await owner.query(stamps, [first.body.id])).rows;
     const again = await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
     expect(again.body.id).toBe(first.body.id);
+    // The one-statement upsert leaves unchanged marks untouched.
+    expect((await owner.query(stamps, [first.body.id])).rows).toEqual(before);
+    const changed = await as('t1')
+      .put('/attendance/daily', daily(TODAY, sheet('absent', 'absent', 'present')))
+      .expect(200);
+    expect(changed.body).toMatchObject({ present: 1, absent: 2 });
+    await as('t1').put('/attendance/daily', daily(TODAY)).expect(200);
     expect(again.body.marks).toEqual(expect.arrayContaining(first.body.marks));
     const { rows } = await owner.query(
       `SELECT count(*)::int AS n FROM attendance_marks WHERE register_id = $1`,
       [first.body.id],
     );
     expect(rows[0].n).toBe(3);
-    expect(await auditRows('attendance.daily_saved')).toHaveLength(2);
+    expect(await auditRows('attendance.daily_saved')).toHaveLength(4);
   });
 
   it('a future day is refused; no teacher changes a past day, not even the class teacher', async () => {

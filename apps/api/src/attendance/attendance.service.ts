@@ -6,6 +6,7 @@ import { ATTENDANCE_PERIOD, LeaveService } from '../leave/leave.service.js';
 import { StaffService } from '../staff/staff.service.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
+import { uuidv7 } from '../common/uuid.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -803,12 +804,21 @@ async function putMarks(
       })
     ).map((m) => [m.studentId, m.status as string]),
   );
-  for (const m of marks) {
-    await tx.attendanceMark.upsert({
-      where: { schoolId_registerId_studentId: { schoolId, registerId, studentId: m.studentId } },
-      create: { schoolId, registerId, studentId: m.studentId, status: m.status },
-      update: { status: m.status },
-    });
+  // One statement for the whole sheet; a mark whose status is unchanged is not rewritten, so a
+  // retried save changes nothing.
+  if (marks.length) {
+    await tx.$executeRaw`
+      INSERT INTO attendance_marks (id, school_id, register_id, student_id, status, updated_at)
+      SELECT m.id, ${schoolId}::uuid, ${registerId}::uuid, m.student_id,
+             m.status::attendance_status, now()
+        FROM unnest(
+          ${marks.map(() => uuidv7())}::uuid[],
+          ${marks.map((m) => m.studentId)}::uuid[],
+          ${marks.map((m) => m.status)}::text[]
+        ) AS m(id, student_id, status)
+      ON CONFLICT (school_id, register_id, student_id)
+      DO UPDATE SET status = EXCLUDED.status, updated_at = now()
+        WHERE attendance_marks.status IS DISTINCT FROM EXCLUDED.status`;
   }
   const changed = marks.filter((m) => before.get(m.studentId) !== m.status);
   return {

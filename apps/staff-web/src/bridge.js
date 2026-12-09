@@ -3889,6 +3889,16 @@
     };
   }
 
+  function lvDecider(view) {
+    return function () {
+      if (can('leave.decide')) return view.apply(this, arguments);
+      return {
+        title: 'Leave requests',
+        body: '<div class="card"><div class="empty">You do not decide staff leave.</div></div>',
+      };
+    };
+  }
+
   /* --- A1: leave requests --- */
   function lvRequests() {
     var h = LV.h,
@@ -5082,8 +5092,9 @@
     var me = h.MORE.teacher[h.MORE.teacher.length - 1][1];
     me.splice(0, me.length, ['leave', 'Leave', 'clock', 'Apply and see the status']);
     V.leave = V['staff.leave'] = lvLeave;
-    V.lvreq = lvRequests;
-    V.lvd = lvDetail;
+    /* Deciding staff leave needs leave.decide (Principal, VP); without it the screen is closed. */
+    V.lvreq = lvDecider(lvRequests);
+    V.lvd = lvDecider(lvDetail);
     V.lvtoday = lvToday;
     V.lvsub = lvClass;
     V.marks = V['teacher.marks'] = mkTeacher;
@@ -5098,7 +5109,10 @@
       v.body =
         h.sec('Teacher leave') +
         h.card([
-          h.row({ ico: 'clock', t: 'Leave requests', d: 'Approve or reject', go: 'lvreq' }),
+          /* Only members who decide staff leave (Principal, VP) see the requests (2026-12-09). */
+          can('leave.decide')
+            ? h.row({ ico: 'clock', t: 'Leave requests', d: 'Approve or reject', go: 'lvreq' })
+            : '',
           h.row({
             ico: 'swap',
             t: 'Today’s substitutions',

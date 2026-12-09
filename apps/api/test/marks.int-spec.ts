@@ -148,6 +148,11 @@ describe('marks', () => {
       .put('/marks/sheet', body(false, [40, null]))
       .expect(200);
     expect(draft.body).toMatchObject({ status: 'draft', canEdit: true });
+    // A draft is the teacher's: the Admin's correction route takes submitted sheets only.
+    const early = await as('admin')
+      .put('/marks/sheet/correction', body(false, [41, null]))
+      .expect(409);
+    expect(early.body.error.code).toBe('not_submitted');
     const partial = await as('t1')
       .put('/marks/sheet', body(true, [40, null]))
       .expect(400);
@@ -162,9 +167,16 @@ describe('marks', () => {
     expect(again.body.error.code).toBe('already_submitted');
   });
 
-  it('the Admin corrects a submitted sheet, and the change is audited', async () => {
-    const fixed = await as('admin')
+  it('the Admin corrects a submitted sheet on its own route, and the change is audited', async () => {
+    // Guards: entering needs marks.enter (not the Admin), correcting needs marks.correct (not a teacher).
+    await as('admin')
       .put('/marks/sheet', body(false, [42, 'A']))
+      .expect(403);
+    await as('t1')
+      .put('/marks/sheet/correction', body(false, [42, 'A']))
+      .expect(403);
+    const fixed = await as('admin')
+      .put('/marks/sheet/correction', body(false, [42, 'A']))
       .expect(200);
     expect(fixed.body.status).toBe('submitted');
     expect(fixed.body.students[0].marks).toBe(42);

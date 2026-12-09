@@ -4686,13 +4686,14 @@
     if (bad) say(bad);
     return bad ? null : list;
   }
-  function mkSave(submit, done) {
+  /* fix: the Admin's correction of a submitted sheet (its own route, marks.correct). */
+  function mkSave(submit, done, fix) {
     var d = MK.sheet,
       entries = mkEntries(submit);
     if (!entries) return lvClose();
     lvSend(
       'PUT',
-      '/marks/sheet',
+      fix ? '/marks/sheet/correction' : '/marks/sheet',
       {
         examId: d.exam.id,
         sectionId: d.sectionId,
@@ -4750,7 +4751,7 @@
           'Save',
           'lvMkFix',
         );
-    } else if (c === 'lvMkFix') mkSave(true, 'Marks corrected');
+    } else if (c === 'lvMkFix') mkSave(true, 'Marks corrected', true);
     else return false;
     return true;
   }

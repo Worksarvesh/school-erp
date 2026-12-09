@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Text, scaled } from '@school-erp/ui';
 import { useAuthStore } from '@school-erp/mobile-core';
+import { isLive, signInStudent } from '@/core/api/live';
 import { mockSignInResponse } from '@/mock/auth';
 import { MOCK_UNREGISTERED_PARENT_MOBILE } from '@/mock/student';
 import type { AppRole } from '@/state/session';
@@ -48,8 +49,12 @@ function StudentLogin() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
+  const [failure, setFailure] = useState<'wrong' | 'notStudent' | null>(null);
+
   /** Validates one field when the user leaves it, so errors show before pressing Sign in. */
   const validateField = (field: 'username' | 'password', value: string) => {
+    // With the school's server, the server decides which passwords are right.
+    if (isLive) return;
     const result = studentLoginSchema.safeParse({ username, password, [field]: value });
     const message = result.success ? undefined : fieldErrors(result.error)[field];
     setErrors((prev) => {
@@ -70,18 +75,29 @@ function StudentLogin() {
 
   const onSubmit = async () => {
     const result = studentLoginSchema.safeParse({ username, password });
-    if (!result.success) {
+    if (!isLive && !result.success) {
       setErrors(fieldErrors(result.error));
       return;
     }
+    if (isLive && (!username.trim() || !password)) return;
     setErrors({});
+    setFailure(null);
     setLoading(true);
     try {
+      const signedIn = isLive
+        ? await signInStudent(username.trim(), password)
+        : mockSignInResponse('student');
+      if (!signedIn) {
+        setFailure('notStudent');
+        return;
+      }
       const session = useSession.getState();
       await session.hydrate();
       await session.selectRole('student');
       await useLanguage.getState().afterSignIn();
-      await setSession(mockSignInResponse('student'));
+      await setSession(signedIn);
+    } catch {
+      setFailure('wrong');
     } finally {
       setLoading(false);
     }
@@ -123,6 +139,13 @@ function StudentLogin() {
         onSubmitEditing={() => void onSubmit()}
         error={vt(errors.password, { min: PASSWORD_MIN_LENGTH })}
       />
+      {failure ? (
+        <View accessibilityLiveRegion="polite" style={{ marginBottom: 12 }}>
+          <Text style={{ color: AUTH.error, fontSize: 13 }}>
+            {failure === 'wrong' ? t('login.failed') : t('login.notStudent')}
+          </Text>
+        </View>
+      ) : null}
       <AuthLink
         testID="forgot-password"
         label={t('login.forgotPassword')}

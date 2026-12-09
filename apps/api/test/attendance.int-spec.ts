@@ -239,11 +239,24 @@ describe('daily attendance', () => {
     expect(await auditRows('attendance.daily_saved')).toHaveLength(2);
   });
 
-  it('a future day is refused, a past day is closed for teachers', async () => {
+  it('a future day is refused; the class teacher corrects a past day of the year, audited', async () => {
     const future = await as('t1').put('/attendance/daily', daily(TOMORROW)).expect(400);
     expect(future.body.error.code).toBe('future_date');
-    const past = await as('t1').put('/attendance/daily', daily(YESTERDAY)).expect(403);
-    expect(past.body.error.code).toBe('day_closed');
+    await as('t1')
+      .put('/attendance/daily', daily(shift(-2)))
+      .expect(200);
+    const rows = await auditRows('attendance.daily_saved');
+    expect(rows.at(-1)!.metadata).toMatchObject({ correction: true });
+    // Before the academic year (starts 2026-04-01) the day stays closed.
+    const before = await as('t1').put('/attendance/daily', daily('2026-03-31')).expect(403);
+    expect(before.body.error.code).toBe('day_closed');
+  });
+
+  it("a subject teacher's past period stays closed", async () => {
+    const res = await as('t2')
+      .put('/attendance/period', period(1, MATH, sheet('present', 'present', 'present'), YESTERDAY))
+      .expect(403);
+    expect(res.body.error.code).toBe('day_closed');
   });
 
   it('the Admin corrects a past day, audited as a correction', async () => {
@@ -340,5 +353,117 @@ describe('period attendance', () => {
       .get(`/attendance/registers?sectionId=${S8A}&date=${TODAY}`)
       .expect(404);
     expect(res.body.error.code).toBe('section_not_found');
+  });
+});
+
+describe('month view', () => {
+  const MONTH = TODAY.slice(0, 7);
+  const url = (month = MONTH, section = S8A) =>
+    `/attendance/month?sectionId=${section}&month=${month}`;
+
+  it('the teacher sees each day, each student and the percentage', async () => {
+    const res = await as('t2').get(url()).expect(200);
+    expect(res.body).toMatchObject({ sectionId: S8A, month: MONTH, from: `${MONTH}-01` });
+    const day = res.body.days.find((d: { date: string }) => d.date === TODAY);
+    expect(day.present + day.absent).toBe(3);
+    expect(day.absentIds).toHaveLength(day.absent);
+    expect(res.body.students.map((s: { studentId: string }) => s.studentId)).toEqual(
+      ST.slice(0, 3),
+    );
+    const sum = res.body.students.reduce(
+      (t: number[], s: { present: number; absent: number }) => [
+        t[0]! + s.present,
+        t[1]! + s.absent,
+      ],
+      [0, 0],
+    );
+    const { summary } = res.body;
+    expect([summary.present, summary.absent]).toEqual(sum);
+    expect(summary.daysTaken).toBe(res.body.days.length);
+    expect(summary.percent).toBe(
+      Math.round((summary.present * 1000) / (summary.present + summary.absent)) / 10,
+    );
+  });
+
+  it('a month without sheets has no days and no percentage', async () => {
+    const res = await as('principal').get(url('2001-01')).expect(200);
+    expect(res.body.days).toEqual([]);
+    expect(res.body.summary).toMatchObject({ daysTaken: 0, present: 0, percent: null });
+    expect(res.body.students[0]).toMatchObject({ present: 0, absent: 0, percent: null });
+  });
+
+  it('a bad month is 400; non-teaching staff 403; another school 404', async () => {
+    const bad = await as('t1').get(url('2026-13')).expect(400);
+    expect(bad.body.error.code).toBe('validation_failed');
+    await as('nts').get(url()).expect(403);
+    await as('adminB', SCHOOL_B).get(url()).expect(404);
+  });
+});
+
+describe('history: months and one student', () => {
+  const OCT = '2026-10-15';
+  beforeAll(async () => {
+    await as('admin')
+      .put('/attendance/daily', daily(OCT, sheet('present', 'absent', 'absent')))
+      .expect(200);
+  });
+
+  it('each month of the academic year so far, with the class percentage', async () => {
+    const res = await as('t1').get(`/attendance/months?sectionId=${S8A}`).expect(200);
+    expect(res.body).toMatchObject({ sectionId: S8A, from: '2026-04-01', to: TODAY });
+    const months = res.body.months.map((m: { month: string }) => m.month);
+    expect(months[0]).toBe('2026-04');
+    expect(months.at(-1)).toBe(TODAY.slice(0, 7));
+    expect(res.body.months[0]).toMatchObject({ daysTaken: 0, present: 0, percent: null });
+    expect(res.body.months.find((m: { month: string }) => m.month === '2026-10')).toEqual({
+      month: '2026-10',
+      daysTaken: 1,
+      present: 1,
+      absent: 2,
+      percent: 33.3,
+    });
+  });
+
+  it('one student: each month, overall, and the days of a chosen month', async () => {
+    const res = await as('t1')
+      .get(`/attendance/students/${ST[0]}?sectionId=${S8A}&month=2026-10`)
+      .expect(200);
+    expect(res.body.student.studentId).toBe(ST[0]);
+    expect(res.body.months.find((m: { month: string }) => m.month === '2026-10')).toEqual({
+      month: '2026-10',
+      present: 1,
+      absent: 0,
+      percent: 100,
+    });
+    const sum = res.body.months.reduce(
+      (t: number[], m: { present: number; absent: number }) => [
+        t[0]! + m.present,
+        t[1]! + m.absent,
+      ],
+      [0, 0],
+    );
+    expect([res.body.overall.present, res.body.overall.absent]).toEqual(sum);
+    expect(res.body.month).toMatchObject({
+      month: '2026-10',
+      days: [{ date: OCT, status: 'present' }],
+      present: 1,
+      absent: 0,
+      percent: 100,
+      holidays: [],
+    });
+    const plain = await as('principal')
+      .get(`/attendance/students/${ST[1]}?sectionId=${S8A}`)
+      .expect(200);
+    expect(plain.body.month).toBeNull();
+  });
+
+  it('a student of another section is 404; non-teaching staff 403; another school 404', async () => {
+    const other = await as('t1').get(`/attendance/students/${ST[3]}?sectionId=${S8A}`).expect(404);
+    expect(other.body.error.code).toBe('student_not_in_section');
+    await as('nts').get(`/attendance/months?sectionId=${S8A}`).expect(403);
+    await as('adminB', SCHOOL_B).get(`/attendance/months?sectionId=${S8A}`).expect(404);
+    await as('t1')
+      .get(`/attendance/months?sectionId=${id('99')}`)
+      .expect(404);
   });
 });

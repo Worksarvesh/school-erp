@@ -165,6 +165,19 @@ model School {
   permissionGrants     UserPermissionGrant[]
   attendanceRegisters  AttendanceRegister[]
   attendanceMarks      AttendanceMark[]
+  notices              Notice[]
+  noticeSections       NoticeSection[]
+  calendarEvents       CalendarEvent[]
+  timetableConfig      TimetableConfig?
+  timetableSlots       TimetableSlot[]
+  exams                Exam[]
+  markSheets           MarkSheet[]
+  markEntries          MarkEntry[]
+  homework             Homework[]
+  homeworkRecords      HomeworkRecord[]
+  leaveRequests        LeaveRequest[]
+  substitutions        Substitution[]
+  notifications        Notification[]
 
   @@index([parentSchoolId])
   @@map("schools")
@@ -673,13 +686,16 @@ model Section {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy      String?      @map("created_by") @db.Uuid
 
-  school       School               @relation(fields: [schoolId], references: [id])
-  academicYear AcademicYear         @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
-  class        Class                @relation(fields: [schoolId, classId], references: [schoolId, id])
-  enrollments  StudentEnrollment[]
-  classTeacher Staff[]
-  assignments  TeacherAssignment[]
-  attendance   AttendanceRegister[]
+  school         School               @relation(fields: [schoolId], references: [id])
+  academicYear   AcademicYear         @relation(fields: [schoolId, academicYearId], references: [schoolId, id])
+  class          Class                @relation(fields: [schoolId, classId], references: [schoolId, id])
+  enrollments    StudentEnrollment[]
+  classTeacher   Staff[]
+  assignments    TeacherAssignment[]
+  attendance     AttendanceRegister[]
+  noticeSections NoticeSection[]
+  timetableSlots TimetableSlot[]
+  substitutions  Substitution[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, academicYearId, classId, name])
@@ -696,11 +712,12 @@ model Subject {
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   createdBy String?      @map("created_by") @db.Uuid
 
-  school      School               @relation(fields: [schoolId], references: [id])
-  classes     ClassSubject[]
-  staff       StaffSubject[]
-  assignments TeacherAssignment[]
-  attendance  AttendanceRegister[]
+  school         School               @relation(fields: [schoolId], references: [id])
+  classes        ClassSubject[]
+  staff          StaffSubject[]
+  assignments    TeacherAssignment[]
+  attendance     AttendanceRegister[]
+  timetableSlots TimetableSlot[]
 
   @@unique([schoolId, id])
   @@unique([schoolId, code])
@@ -770,6 +787,10 @@ model Staff {
   classTeacherSection Section?            @relation(fields: [schoolId, classTeacherSectionId], references: [schoolId, id])
   subjects            StaffSubject[]
   assignments         TeacherAssignment[]
+  timetableSlots      TimetableSlot[]
+  leaveRequests       LeaveRequest[]
+  substitutionsTaken  Substitution[]      @relation("SubstituteStaff")
+  substitutionsLeft   Substitution[]      @relation("AbsentStaff")
 
   @@unique([schoolId, id])
   @@unique([schoolId, userId])
@@ -1029,20 +1050,22 @@ enum AttendanceStatus {
 /// One attendance sheet. Daily: unique per section and date. Period: unique per section, date and
 /// period number, with the subject taught. CHECKs keep the kind columns consistent.
 model AttendanceRegister {
-  id           String           @id @default(uuid(7)) @db.Uuid
-  schoolId     String           @map("school_id") @db.Uuid
-  sectionId    String           @map("section_id") @db.Uuid
-  date         DateTime         @db.Date
-  kind         AttendanceKind
-  periodNo     Int?             @map("period_no") @db.SmallInt
-  subjectId    String?          @map("subject_id") @db.Uuid
-  source       AttendanceSource @default(manual)
-  copiedFromId String?          @map("copied_from_id") @db.Uuid
-  takenBy      String           @map("taken_by") @db.Uuid
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
-  createdBy    String?          @map("created_by") @db.Uuid
-  updatedBy    String?          @map("updated_by") @db.Uuid
+  id             String           @id @default(uuid(7)) @db.Uuid
+  schoolId       String           @map("school_id") @db.Uuid
+  sectionId      String           @map("section_id") @db.Uuid
+  date           DateTime         @db.Date
+  kind           AttendanceKind
+  periodNo       Int?             @map("period_no") @db.SmallInt
+  subjectId      String?          @map("subject_id") @db.Uuid
+  source         AttendanceSource @default(manual)
+  copiedFromId   String?          @map("copied_from_id") @db.Uuid
+  /// Set when a substitute teacher saved the sheet (leave module's substitutions.id).
+  substitutionId String?          @map("substitution_id") @db.Uuid
+  takenBy        String           @map("taken_by") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?          @map("created_by") @db.Uuid
+  updatedBy      String?          @map("updated_by") @db.Uuid
 
   school     School               @relation(fields: [schoolId], references: [id])
   section    Section              @relation(fields: [schoolId, sectionId], references: [schoolId, id])
@@ -1075,4 +1098,390 @@ model AttendanceMark {
   @@unique([schoolId, registerId, studentId])
   @@index([schoolId, studentId])
   @@map("attendance_marks")
+}
+
+// -------------------------------------------------------------------------------------------------
+// Slice 5 (part): notices and the school calendar (holidays and events).
+
+enum NoticeAudience {
+  all
+  students
+  staff
+  teaching_staff
+  non_teaching_staff
+  sections
+
+  @@map("notice_audience")
+}
+
+enum NoticeStatus {
+  published
+  withdrawn
+
+  @@map("notice_status")
+}
+
+/// A school notice (circular). Published at once by a member with notices.publish; shown from
+/// publish_on until expires_on. Withdrawn notices are kept, never deleted.
+model Notice {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  schoolId    String         @map("school_id") @db.Uuid
+  title       String
+  body        String?
+  category    String         @default("general")
+  audience    NoticeAudience
+  important   Boolean        @default(false)
+  publishOn   DateTime       @map("publish_on") @db.Date
+  expiresOn   DateTime?      @map("expires_on") @db.Date
+  status      NoticeStatus   @default(published)
+  withdrawnBy String?        @map("withdrawn_by") @db.Uuid
+  withdrawnAt DateTime?      @map("withdrawn_at") @db.Timestamptz
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy   String         @map("created_by") @db.Uuid
+
+  school   School          @relation(fields: [schoolId], references: [id])
+  sections NoticeSection[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status, publishOn])
+  @@map("notices")
+}
+
+/// The sections a notice with audience "sections" is for.
+model NoticeSection {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  noticeId  String   @map("notice_id") @db.Uuid
+  sectionId String   @map("section_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school  School  @relation(fields: [schoolId], references: [id])
+  notice  Notice  @relation(fields: [schoolId, noticeId], references: [schoolId, id])
+  section Section @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+
+  @@unique([schoolId, noticeId, sectionId])
+  @@index([schoolId, sectionId])
+  @@map("notice_sections")
+}
+
+enum CalendarEventKind {
+  public_holiday
+  school_holiday
+  vacation
+  exam_break
+  event
+
+  @@map("calendar_event_kind")
+}
+
+enum CalendarAudience {
+  whole_school
+  students
+  staff
+
+  @@map("calendar_audience")
+}
+
+enum CalendarEventStatus {
+  active
+  cancelled
+
+  @@map("calendar_event_status")
+}
+
+/// A day or range on the school calendar. Holidays (every kind but event) come from approved
+/// holiday requests; events are added directly. Cancelled rows are kept.
+model CalendarEvent {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  schoolId          String              @map("school_id") @db.Uuid
+  name              String
+  kind              CalendarEventKind
+  audience          CalendarAudience    @default(whole_school)
+  startsOn          DateTime            @map("starts_on") @db.Date
+  endsOn            DateTime            @map("ends_on") @db.Date
+  description       String?
+  status            CalendarEventStatus @default(active)
+  approvalRequestId String?             @map("approval_request_id") @db.Uuid
+  cancelledBy       String?             @map("cancelled_by") @db.Uuid
+  cancelledAt       DateTime?           @map("cancelled_at") @db.Timestamptz
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy         String?             @map("created_by") @db.Uuid
+  updatedBy         String?             @map("updated_by") @db.Uuid
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status, startsOn, endsOn])
+  @@map("calendar_events")
+}
+
+// Slice 7 (part): timetable. Owned by the timetable module.
+
+/// School-wide period settings (one row per school).
+model TimetableConfig {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  schoolId      String   @unique @map("school_id") @db.Uuid
+  periods       Int      @db.SmallInt
+  periodMinutes Int      @map("period_minutes") @db.SmallInt
+  /// School start, 'HH:MM'.
+  startsAt      String   @map("starts_at")
+  /// Break after this period (0 = no break).
+  breakAfter    Int      @default(0) @map("break_after") @db.SmallInt
+  breakMinutes  Int      @default(0) @map("break_minutes") @db.SmallInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy     String?  @map("created_by") @db.Uuid
+  updatedBy     String?  @map("updated_by") @db.Uuid
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@map("timetable_config")
+}
+
+/// One period of a section's weekly timetable. day: 0 = Monday ... 5 = Saturday. A teacher is
+/// never booked in two sections at the same time (unique per staff, day and period).
+model TimetableSlot {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  sectionId String   @map("section_id") @db.Uuid
+  day       Int      @db.SmallInt
+  periodNo  Int      @map("period_no") @db.SmallInt
+  staffId   String   @map("staff_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?  @map("created_by") @db.Uuid
+
+  school  School   @relation(fields: [schoolId], references: [id])
+  section Section  @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+  staff   Staff    @relation(fields: [schoolId, staffId], references: [schoolId, id])
+  subject Subject? @relation(fields: [schoolId, subjectId], references: [schoolId, id])
+
+  @@unique([schoolId, sectionId, day, periodNo])
+  @@unique([schoolId, staffId, day, periodNo])
+  @@map("timetable_slots")
+}
+
+// Staff leave and substitute cover. Owned by the leave module.
+
+enum LeaveType {
+  casual
+  sick
+  earned
+  other
+
+  @@map("leave_type")
+}
+
+enum LeaveStatus {
+  pending
+  approved
+  rejected
+  cancelled
+
+  @@map("leave_status")
+}
+
+/// A staff member's leave request. Decided by members with leave.decide (never their own).
+model LeaveRequest {
+  id           String      @id @default(uuid(7)) @db.Uuid
+  schoolId     String      @map("school_id") @db.Uuid
+  staffId      String      @map("staff_id") @db.Uuid
+  leaveType    LeaveType   @map("leave_type")
+  fromDate     DateTime    @map("from_date") @db.Date
+  toDate       DateTime    @map("to_date") @db.Date
+  reason       String
+  status       LeaveStatus @default(pending)
+  decidedBy    String?     @map("decided_by") @db.Uuid
+  decidedAt    DateTime?   @map("decided_at") @db.Timestamptz
+  rejectReason String?     @map("reject_reason")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy    String      @map("created_by") @db.Uuid
+
+  school        School         @relation(fields: [schoolId], references: [id])
+  staff         Staff          @relation(fields: [schoolId, staffId], references: [schoolId, id])
+  substitutions Substitution[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status, fromDate])
+  @@index([schoolId, staffId])
+  @@map("leave_requests")
+}
+
+enum SubstitutionStatus {
+  active
+  cancelled
+
+  @@map("substitution_status")
+}
+
+/// One period covered by another teacher on one date. At most one active substitution per
+/// section, date and period, and a substitute covers at most one class per date and period.
+model Substitution {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  schoolId          String             @map("school_id") @db.Uuid
+  date              DateTime           @db.Date
+  sectionId         String             @map("section_id") @db.Uuid
+  periodNo          Int                @map("period_no") @db.SmallInt
+  subjectId         String?            @map("subject_id") @db.Uuid
+  absentStaffId     String             @map("absent_staff_id") @db.Uuid
+  substituteStaffId String             @map("substitute_staff_id") @db.Uuid
+  leaveRequestId    String?            @map("leave_request_id") @db.Uuid
+  status            SubstitutionStatus @default(active)
+  cancelledBy       String?            @map("cancelled_by") @db.Uuid
+  cancelledAt       DateTime?          @map("cancelled_at") @db.Timestamptz
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy         String             @map("created_by") @db.Uuid
+
+  school       School        @relation(fields: [schoolId], references: [id])
+  section      Section       @relation(fields: [schoolId, sectionId], references: [schoolId, id])
+  absentStaff  Staff         @relation("AbsentStaff", fields: [schoolId, absentStaffId], references: [schoolId, id])
+  substitute   Staff         @relation("SubstituteStaff", fields: [schoolId, substituteStaffId], references: [schoolId, id])
+  leaveRequest LeaveRequest? @relation(fields: [schoolId, leaveRequestId], references: [schoolId, id])
+
+  @@unique([schoolId, sectionId, date, periodNo], map: "substitutions_active_slot", where: raw("status = 'active'"))
+  @@unique([schoolId, substituteStaffId, date, periodNo], map: "substitutions_active_teacher", where: raw("status = 'active'"))
+  @@index([schoolId, date])
+  @@map("substitutions")
+}
+
+// In-app notifications (push comes with the notifications slice). Owned by the notifications module.
+
+/// One message for one member of a school. Members read only their own (service filter).
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  schoolId  String    @map("school_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime? @map("read_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdBy String?   @map("created_by") @db.Uuid
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId, userId, createdAt])
+  @@map("notifications")
+}
+
+// ---------------------------------------------------------------------------
+// Exams and marks. Owned by the exams module; other ids are kept as plain references.
+
+/// An exam the school set up for one academic year. Never deleted.
+model Exam {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  schoolId       String   @map("school_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  name           String
+  maxMarks       Int      @map("max_marks")
+  passMarks      Int      @map("pass_marks")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy      String?  @map("created_by") @db.Uuid
+
+  school School      @relation(fields: [schoolId], references: [id])
+  sheets MarkSheet[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, academicYearId, name])
+  @@map("exams")
+}
+
+enum MarkSheetStatus {
+  draft
+  submitted
+
+  @@map("mark_sheet_status")
+}
+
+/// The marks of one section in one subject for one exam. Final once submitted.
+model MarkSheet {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  schoolId    String          @map("school_id") @db.Uuid
+  examId      String          @map("exam_id") @db.Uuid
+  sectionId   String          @map("section_id") @db.Uuid
+  subjectId   String          @map("subject_id") @db.Uuid
+  status      MarkSheetStatus @default(draft)
+  submittedBy String?         @map("submitted_by") @db.Uuid
+  submittedAt DateTime?       @map("submitted_at") @db.Timestamptz
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy   String?         @map("created_by") @db.Uuid
+
+  school  School      @relation(fields: [schoolId], references: [id])
+  exam    Exam        @relation(fields: [schoolId, examId], references: [schoolId, id])
+  entries MarkEntry[]
+
+  @@unique([schoolId, id])
+  @@unique([schoolId, examId, sectionId, subjectId])
+  @@map("mark_sheets")
+}
+
+/// One student's mark on a sheet: a number, or absent.
+model MarkEntry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  sheetId   String   @map("sheet_id") @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  marks     Int?
+  absent    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String?  @map("created_by") @db.Uuid
+
+  school School    @relation(fields: [schoolId], references: [id])
+  sheet  MarkSheet @relation(fields: [schoolId, sheetId], references: [schoolId, id])
+
+  @@unique([schoolId, sheetId, studentId])
+  @@map("mark_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Homework (assignments). Owned by the homework module; completion only, no files.
+
+/// Work a teacher gave one section in one subject. With maxMarks it may also be marked.
+model Homework {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  sectionId String   @map("section_id") @db.Uuid
+  subjectId String   @map("subject_id") @db.Uuid
+  title     String
+  details   String?
+  dueDate   DateTime @map("due_date") @db.Date
+  maxMarks  Int?     @map("max_marks")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy String   @map("created_by") @db.Uuid
+
+  school  School           @relation(fields: [schoolId], references: [id])
+  records HomeworkRecord[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, sectionId, dueDate])
+  @@map("homework")
+}
+
+/// What the teacher recorded for one student: done or not, and marks if the work has them.
+model HomeworkRecord {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  schoolId   String   @map("school_id") @db.Uuid
+  homeworkId String   @map("homework_id") @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  done       Boolean  @default(false)
+  marks      Int?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy  String?  @map("created_by") @db.Uuid
+
+  school   School   @relation(fields: [schoolId], references: [id])
+  homework Homework @relation(fields: [schoolId, homeworkId], references: [schoolId, id])
+
+  @@unique([schoolId, homeworkId, studentId])
+  @@map("homework_records")
 }

@@ -1,9 +1,18 @@
-import { Body, Get, HttpCode, Post, Put, Query } from '@nestjs/common';
+import { Body, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../tenancy/require-permission.decorator.js';
 import { CurrentTenant, SchoolController } from '../tenancy/school-controller.decorator.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
-import { PeriodRefDto, RegistersQuery, SaveDailyDto, SavePeriodDto } from './attendance.dto.js';
+import {
+  MonthQuery,
+  PeriodRefDto,
+  RegistersQuery,
+  SaveDailyDto,
+  SavePeriodDto,
+  SectionQuery,
+  StudentHistoryQuery,
+  DailyStatusQuery,
+} from './attendance.dto.js';
 import { AttendanceService } from './attendance.service.js';
 
 const IDEMPOTENCY = {
@@ -29,6 +38,47 @@ export class AttendanceController {
   @RequirePermission('attendance.read')
   registers(@CurrentTenant() tenant: TenantContext, @Query() query: RegistersQuery) {
     return this.attendance.registers(tenant, query.sectionId, query.date);
+  }
+
+  /** One month of daily attendance for a section: per day, per student and overall percentage. */
+  @Get('month')
+  @RequirePermission('attendance.read')
+  month(@CurrentTenant() tenant: TenantContext, @Query() query: MonthQuery) {
+    return this.attendance.month(tenant, query.sectionId, query.month);
+  }
+
+  /** Each month of the section's academic year so far: days taken and present percentage. */
+  @Get('months')
+  @RequirePermission('attendance.read')
+  months(@CurrentTenant() tenant: TenantContext, @Query() query: SectionQuery) {
+    return this.attendance.months(tenant, query.sectionId);
+  }
+
+  /** One student of a section: present percentage per month and overall; with month, its days. */
+  @Get('students/:studentId')
+  @RequirePermission('attendance.read')
+  student(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('studentId', new ParseUUIDPipe()) studentId: string,
+    @Query() query: StudentHistoryQuery,
+  ) {
+    return this.attendance.studentHistory(tenant, query.sectionId, studentId, query.month);
+  }
+
+  /** The class a substitute covers today: roster and daily sheet. */
+  @Get('substitute/:substitutionId')
+  @RequirePermission('attendance.mark')
+  substituteClass(
+    @CurrentTenant() tenant: TenantContext,
+    @Param('substitutionId', new ParseUUIDPipe()) id: string,
+  ) {
+    return this.attendance.substituteClass(tenant, id);
+  }
+
+  @Get('daily-status')
+  @RequirePermission('attendance.read')
+  dailyStatus(@CurrentTenant() tenant: TenantContext, @Query() query: DailyStatusQuery) {
+    return this.attendance.dailyStatus(tenant, query.date);
   }
 
   @Put('daily')

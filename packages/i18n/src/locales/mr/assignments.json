@@ -3,7 +3,8 @@
   "tabs": {
     "upcoming": "येणारे",
     "past": "मागील",
-    "submitted": "जमा केलेले"
+    "submitted": "जमा केलेले",
+    "done": "पूर्ण"
   },
   "filterMenuA11y": "फिल्टर मेन्यू",
   "searchPlaceholder": "विषय, नोंदी शोधा",
@@ -29,7 +30,9 @@
     "viewLessA11y": "कमी पहा",
     "viewMoreA11y": "{{subject}} बद्दल अधिक पहा",
     "viewLess": "कमी पहा",
-    "viewMore": "अधिक पहा"
+    "viewMore": "अधिक पहा",
+    "doneOn": "{{date}} रोजी पूर्ण",
+    "marksGot": "गुण: {{marks}} / {{total}}"
   },
   "chooseSubject": "विषय निवडा",
   "chooseChapter": "धडा निवडा",
@@ -73,7 +76,8 @@
     "submitLateA11y": "उशिरा जमा करा",
     "submitA11y": "असाइनमेंट जमा करा",
     "submitLate": "उशिरा जमा करा",
-    "hint": "जमा करण्यासाठी उत्तर लिहा किंवा Drive लिंक जोडा."
+    "hint": "जमा करण्यासाठी उत्तर लिहा किंवा Drive लिंक जोडा.",
+    "teacherMarks": "पूर्ण झाल्याची नोंद तुमचे शिक्षक करतील."
   },
   "due": {
     "today": "आज जमा करायचे आहे",

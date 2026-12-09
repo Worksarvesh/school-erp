@@ -270,6 +270,7 @@ System design v1 has daily attendance only. The user asked for period attendance
 - The copy is a one-time snapshot (`source = copied_from_daily`, `copied_from_id`); after it the period sheet is edited on its own ("Copy ek baar, phir alag").
 - Statuses are present and absent only (the staff app no longer has Late).
 - Teachers write only the same day; the Admin (`attendance.manage`) corrects any day, audited (V1.2 "direct Admin attendance correction").
+- Changed 2026-12-07 (user: "teacher whole year ki attendance edit kar sakta hai"): the class teacher also corrects their section's daily sheet on any past day of its academic year, audited as a correction (`correction: true`). Subject teachers' period sheets stay same-day. In staff-web: "Edit attendance" under a student's month calendar.
 - Who teaches what comes from `teacher_assignments` and the class-teacher section through the staff module's exported service; the roster from the students module's exported service.
 - Saving replaces the whole sheet, so retries are idempotent without an idempotency-key store. Monthly partitions are deferred to slice 8 hardening; the period number is chosen by the teacher until the timetable slice (7).
 
@@ -296,3 +297,39 @@ System design v1 has daily attendance only. The user asked for period attendance
 | Ids         | `book_id` is eBalbharati's own id (text primary key). A chapter id is a UUIDv5 of `"book_id:sort_order"` made by the cleaning script, so a re-load keeps the same ids; no database default. Chapters cascade with their book                                                                        |
 | Hidden rows | Chapters with `needs_review = true` (1,616: garbled, merged or too-long titles) never leave the API, and `review_reason` is never returned. 674 books have no clean chapters and are still listed (`chapterCount: 0`, `chapters: []`). Titles are returned exactly as stored                        |
 | Routes      | `GET /v1/curriculum/textbooks`, `/textbooks/:bookId`, `/subjects`. **Signed in** (`authenticated` in `NON_SCHOOL_ROUTES`), like `/v1/school-directory`. `grade` is required on both lists. A `stream` filter also matches `Common` books. Keyset pages on `bookId`, in subject, title, bookId order |
+
+## Notices and the school calendar (approved by the user 2026-12-05)
+
+The user chose who publishes notices ("Principal + VP + Admin") and gave `School Erp Full App Flow.pdf` as a reference (notices have a category; the calendar holds events as well as holidays). Decided:
+
+- `notices.publish`: Principal, Vice Principal and Admin. Teachers and non-teaching staff only read.
+- Notice audiences follow the app's School Notice screen: everyone, all students, all staff, teaching staff, non-teaching staff, or selected class sections. Each member reads only what is meant for them (by role; students by their own section). Scheduled and withdrawn notices are visible to publishers only.
+- Notices are edited in place (audited) and withdrawn, never deleted. The class sections of a notice are fixed once published.
+- A new `calendar` module owns `calendar_events`: holidays (public, school, vacation, exam break) and events. Holidays still go through the holiday approval (Principal's own requests apply at once); approval creates or changes the calendar row (`eventId` on a change request). Events are added directly by Principal, Vice Principal or Admin. Entries are cancelled, never deleted.
+- Attendance is refused (`409 holiday`) on a day with an active holiday for the whole school or for students.
+- Not yet: attachments (files slice), push notifications for notices (notifications slice), choosing class sections in the staff app's notice and event forms, read receipts ("Seen by" shows "—").
+
+## Teacher leave and substitutes (approved by the user 2026-12-08)
+
+- Admin, Vice Principal and Principal approve or reject teacher leave; a rejection needs a reason; nobody decides their own request.
+- The weekly timetable is stored by the API first (`timetable` module); affected periods and free teachers come from it.
+- A new `leave` module owns `leave_requests` and `substitutions`. Substitutes are assigned manually, one per period.
+- Attendance period: Period 1. A substitute reads only the assigned class on the assigned date, and marks only from Period 1.
+- The class teacher can still correct their own class's past daily attendance (the 2026-12-07 rule stays); a substitute only the same day.
+- Assumption, still to confirm: a class teacher who is present but has no first period can mark their own class that day.
+- In-app notifications now; push later.
+
+## Exams and marks (approved by the user 2026-12-08)
+
+- A teacher enters marks only for the classes and subjects the timetable gives them. A period saved without a subject counts for the teacher's assigned subjects.
+- Submitting is final, with no approval step; afterwards only the Admin corrects, and the change is audited.
+- The Admin (also Principal and Vice Principal through the API) creates each exam with its maximum and passing marks.
+- A new `exams` module owns `exams`, `mark_sheets` and `mark_entries`. Marks are whole numbers.
+- Not yet: results in the student app.
+
+## Assignments (approved by the user 2026-12-08)
+
+- A teacher gives work only to a class, section and subject of their timetable.
+- Completion only, no file uploads: the teacher ticks Done. Marks are optional per assignment.
+- A new `homework` module owns `homework` and `homework_records`. Students are notified in-app.
+- The student app now uses the server for sign-in and assignments when `EXPO_PUBLIC_API_URL` is set; sign-in is then required.

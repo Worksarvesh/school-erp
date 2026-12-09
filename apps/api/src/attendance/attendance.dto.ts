@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsIn,
+  IsOptional,
   IsInt,
   IsUUID,
   Matches,
@@ -19,6 +20,36 @@ export class RegistersQuery {
   @IsUUID()
   sectionId!: string;
 
+  @Matches(DATE_PATTERN, { message: 'date must be YYYY-MM-DD' })
+  date!: string;
+}
+
+export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export class MonthQuery {
+  @IsUUID()
+  sectionId!: string;
+
+  @Matches(MONTH_PATTERN, { message: 'month must be YYYY-MM' })
+  month!: string;
+}
+
+export class SectionQuery {
+  @IsUUID()
+  sectionId!: string;
+}
+
+export class StudentHistoryQuery {
+  @IsUUID()
+  sectionId!: string;
+
+  /** With a month, the response also lists that month's days for the student. */
+  @IsOptional()
+  @Matches(MONTH_PATTERN, { message: 'month must be YYYY-MM' })
+  month?: string;
+}
+
+export class DailyStatusQuery {
   @Matches(DATE_PATTERN, { message: 'date must be YYYY-MM-DD' })
   date!: string;
 }

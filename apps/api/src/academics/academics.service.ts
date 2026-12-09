@@ -338,6 +338,36 @@ export class AcademicsService {
     );
   }
 
+  /** The academic year a section belongs to (dates as YYYY-MM-DD), or null for an unknown section. */
+  async sectionYear(
+    schoolId: string,
+    sectionId: string,
+  ): Promise<{ startsOn: string; endsOn: string } | null> {
+    const row = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.section.findUnique({
+        where: { id: sectionId },
+        select: { academicYear: { select: { startsOn: true, endsOn: true } } },
+      }),
+    );
+    return row
+      ? {
+          startsOn: fromDbDate(row.academicYear.startsOn),
+          endsOn: fromDbDate(row.academicYear.endsOn),
+        }
+      : null;
+  }
+
+  /** The active academic year and its section ids, or null before a year is active. */
+  async activeYear(schoolId: string): Promise<{ id: string; sectionIds: Set<string> } | null> {
+    const row = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.academicYear.findFirst({
+        where: { status: 'active' },
+        select: { id: true, sections: { select: { id: true } } },
+      }),
+    );
+    return row ? { id: row.id, sectionIds: new Set(row.sections.map((s) => s.id)) } : null;
+  }
+
   /** Subject names by id, for other modules' responses. */
   async subjectLabels(schoolId: string, subjectIds: string[]): Promise<Map<string, string>> {
     if (subjectIds.length === 0) {

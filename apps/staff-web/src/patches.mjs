@@ -51,6 +51,102 @@ const TT_APP_CSS = [
 const HOL_RED = 'color-mix(in srgb,var(--bad) 40%,#ff2b2b)';
 
 export const JS_PATCHES = [
+  // Teacher homework: open one to see who submitted it, sample data (user's request 2026-12-08).
+  {
+    name: 'teacher homework: submitted students inside each homework',
+    find: "V['hwnew']=function(){return {title:'Assign homework',body:'<div class=\"two\">'+field('Class','<select",
+    replace:
+      "var HWS=[['Exercise 7.3, Q1–Q8','8-B Mathematics','due Fri 11 Dec',7],['Worksheet: Linear equations','9-A Mathematics','due Sat 12 Dec',9],['Chapter 5 revision test','10-A Mathematics','due Mon 14 Dec',0],['Exercise 7.2','8-B Mathematics','closed 4 Dec',11],['Exercise 7.1','8-B Mathematics','closed 1 Dec',12]];\nvar HWN=['Aarav Bhoyar','Ananya Meshram','Arjun Wankhede','Diya Khobragade','Ishita Dhote','Kabir Thakre','Manav Gajbhiye','Neha Raut','Ojas Shende','Riya Tembhurne','Saanvi Raut','Vivaan Bisen'];\nif(BR.live){var hwRow=function(i){var h=HWS[i];return row({t:h[0],d:h[1]+', '+h[2],end:h[3]+'/'+HWN.length+'<small>submitted</small>',go:'hwd:'+i})};\nV['teacher.homework']=function(){return {title:'Homework',body:'<button class=\"bt w\" data-go=\"hwnew\">'+ic('plus','s')+'Assign homework</button>'+sec('Due soon')+card([0,1,2].map(hwRow))+sec('Closed')+card([3,4].map(hwRow))}};\nV.hwd=function(i){var h=HWS[+i]||HWS[0],who=function(list,done){return list.length?card(list.map(function(n){return row({av:n.split(' ').map(function(w){return w[0]}).join(''),t:n,end:done?'<span class=\"ok\">Submitted</span>':'<span class=\"bad\">Not submitted</span>'})})):'<div class=\"card pad\"><p class=\"faint\">No students.</p></div>'};\nreturn {title:h[0],sub:h[1]+', '+h[2],body:sec('Submitted ('+h[3]+')')+who(HWN.slice(0,h[3]),true)+sec('Not submitted ('+(HWN.length-h[3])+')')+who(HWN.slice(h[3]),false)}}}\nV['hwnew']=function(){return {title:'Assign homework',body:'<div class=\"two\">'+field('Class','<select",
+  },
+  // Teacher home, current period card: only class, subject, timing and Attendance (user's request
+  // 2026-12-08).
+  {
+    name: 'teacher home: current period card without room and topic',
+    find: ' +\'<div class="card pad" style="border-left:3px solid var(--ac)"><p class="faint">Now in R-204, until 11:30</p><h3 class="serif" style="font-size:19px;margin:4px 0 0;line-height:1.25">8-B Mathematics: Cubes and cube roots</h3><div class="btns"><button class="bt ol" data-go="tab:attendance">Attendance</button></div></div>\'',
+    replace:
+      ' +(BR.live?\'<div class="card pad" style="border-left:3px solid var(--ac)"><p class="faint">10:45 – 11:30</p><div style="display:flex;align-items:center;gap:10px;margin-top:6px"><h3 class="serif" style="font-size:19px;margin:0;flex:1;min-width:0;line-height:1.25">8-B Mathematics</h3><button class="bt ol" style="flex:none;padding:10px 14px" data-go="tab:attendance">Attendance</button></div></div>\':\'<div class="card pad" style="border-left:3px solid var(--ac)"><p class="faint">Now in R-204, until 11:30</p><h3 class="serif" style="font-size:19px;margin:4px 0 0;line-height:1.25">8-B Mathematics: Cubes and cube roots</h3><div class="btns"><button class="bt ol" data-go="tab:attendance">Attendance</button></div></div>\')',
+  },
+  // Teacher nav bar and the new home pages, with sample data (user's request 2026-12-08).
+  {
+    name: 'teacher: nav bar and sample pages',
+    find: "V['tt']=function(){return {title:'My timetable',body:ttFrame('teacher')}};",
+    replace: `V['tt']=function(){return {title:'My timetable',body:ttFrame('teacher')}};
+if(BR.live){ROLES.teacher.tabs=[['home','Today','home'],['marks','Marks','pen'],['tassign','Assignment','doc'],['msgs','Community','msg'],['more','Profile','avatar']];
+MORE.teacher=MORE.teacher.slice(1);
+V.tassign=function(){return {title:'Assignments',sub:'Mathematics',body:sec('Open')+card([row({ico:'doc',t:'Linear equations project',d:'9-A, due 14 Dec',end:'12/40<small>submitted</small>'}),row({ico:'doc',t:'Cube roots practice set',d:'8-B, due 16 Dec',end:'6/25<small>submitted</small>'}),row({ico:'doc',t:'Trigonometry model',d:'10-A, due 20 Dec',end:'0/42<small>submitted</small>'})])+sec('Closed')+card([row({ico:'doc',t:'Data handling chart',d:'8-B, closed 2 Dec',end:'25/25'})])}};
+var SYL=[['8-B','Mathematics',[['Rational numbers',['Properties of rational numbers','Rational numbers on a number line','Operations on rational numbers'],3],['Linear equations',['Solving equations','Variable on both sides','Word problems'],3],['Cubes and cube roots',['Perfect cubes','Cube root by prime factors','Cube root by estimation'],2],['Mensuration',['Area of trapezium','Surface area','Volume'],0]]],
+['9-A','Mathematics',[['Number systems',['Irrational numbers','Real numbers','Laws of exponents'],3],['Polynomials',['Zeroes of a polynomial','Remainder theorem','Factorisation'],3],['Linear equations',['Equations in two variables','Graph of an equation'],1],['Triangles',['Congruence','Inequalities'],0]]],
+['9-B','Science',[['Matter',['States of matter','Evaporation'],2],['Cell',['Cell structure','Cell organelles'],2],['Motion',['Speed and velocity','Acceleration','Graphs of motion'],1],['Gravitation',['Free fall','Mass and weight'],0]]],
+['10-A','Mathematics',[['Real numbers',['Fundamental theorem','Irrational numbers'],2],['Quadratic equations',['Factorisation','Quadratic formula'],2],['Trigonometry',['Trigonometric ratios','Standard angles','Identities'],1],['Statistics',['Mean','Median and mode'],0]]]];
+var SYLM={};try{SYLM=JSON.parse(localStorage.getItem('sylDone'))||{}}catch(e){}
+var sylIs=function(c,l,t){var v=SYLM[c+'.'+l+'.'+t];return v===undefined?t<SYL[c][2][l][2]:v};
+var sylLesson=function(c,l){var topics=SYL[c][2][l][1];return [topics.filter(function(_,t){return sylIs(c,l,t)}).length,topics.length]};
+var sylClass=function(c){return SYL[c][2].reduce(function(n,_,l){var x=sylLesson(c,l);return [n[0]+x[0],n[1]+x[1]]},[0,0])};
+var sylNum=function(n){return Math.round(n[0]*100/n[1])+'%'},sylEnd=function(n){return sylNum(n)+'<small>done</small>'};
+window.sylAll=function(){return sylNum(SYL.reduce(function(n,_,c){var x=sylClass(c);return [n[0]+x[0],n[1]+x[1]]},[0,0]))};
+window.sylMark=function(c,l,t){SYLM[c+'.'+l+'.'+t]=!sylIs(c,l,t);try{localStorage.setItem('sylDone',JSON.stringify(SYLM))}catch(e){}render(true)};
+V.tsyll=function(){return {title:'Syllabus',body:card(SYL.map(function(c,i){return row({ico:'book',t:c[0],d:c[1],end:sylEnd(sylClass(i)),go:'tsylc:'+i})}))}};
+V.tsylc=function(i){var c=SYL[+i]?+i:0;return {title:SYL[c][0],sub:SYL[c][1],body:sec('Lessons')+card(SYL[c][2].map(function(l,j){var n=sylLesson(c,j);return row({ico:'book',t:l[0],d:n[0]+' of '+n[1]+' topics done',end:sylEnd(n),go:'tsyll1:'+c+'.'+j})}))}};
+V.tsyll1=function(k){var x=String(k).split('.'),c=+x[0],j=+x[1];if(!SYL[c]||!SYL[c][2][j]){c=0;j=0}var l=SYL[c][2][j];return {title:l[0],sub:SYL[c][0]+' '+SYL[c][1],body:sec(sylNum(sylLesson(c,j))+' done')+'<div class="card">'+l[1].map(function(name,t){var on=sylIs(c,j,t);return '<div class="mrow"><span class="rm">'+name+'</span><button class="'+(on?'ok':'bt ol')+'" style="flex:none;min-width:68px;height:36px;padding:0 12px;display:flex;align-items:center;justify-content:center'+(on?';background:none;border:0':'')+'" aria-label="'+(on?'Done, tap to undo':'Mark as done')+'" aria-pressed="'+on+'" onclick="sylMark('+c+','+j+','+t+')">'+(on?ic('tick'):'Mark as done')+'</button></div>'}).join('')+'</div><p class="note">Tap Mark as done when a topic is finished. Tap the tick to undo.</p>'}};
+var EXS=[['ut1','Unit Test 1','2026-07-20','09:00'],['ut2','Unit Test 2','2026-09-14','09:00'],['ut3','Unit Test 3','2026-11-23','09:00'],['ut4','Unit Test 4','2026-12-10','09:00'],['mid','Mid Term','2026-12-15','10:00'],['end','End Sem','2027-03-16','10:00'],['pr','Practical','2027-01-05','11:00'],['or','Oral Test','2027-01-12','11:00'],['rt','Re-test','2027-01-19','10:00']],EXTABS=[['ut','Unit Test'],['mid','Mid Term'],['end','End Sem']],EXGRP={ut:['ut1','ut2','ut3','ut4','other']},EXOTH=['pr','or','rt'],EXSUB=['Mathematics','Science','English','Hindi','Social Science','Marathi'],EXCLS=['7-C','8-B','9-A','9-B','10-A'];
+var exAdd=function(iso,n){var d=new Date(iso+'T00:00:00');while(n>0){d.setDate(d.getDate()+1);if(d.getDay()!==0)n--}return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+var exMine=function(){var me=BR.tchInfo?BR.tchInfo():null;me=me||{subjects:['Mathematics'],taught:['8-B','9-A','10-A'],ct:'8-B'};if(!me.subjects.length)me={subjects:['Mathematics','Science','Hindi','Marathi'],taught:me.taught.length>1?me.taught:['8-B','9-A','10-A'],ct:me.ct};me.subjects.forEach(function(x){if(EXSUB.indexOf(x)<0)EXSUB.push(x)});(me.taught||[]).concat(me.ct?[me.ct]:[]).forEach(function(x){if(EXCLS.indexOf(x)<0)EXCLS.push(x)});var out=[];EXS.forEach(function(x){EXSUB.forEach(function(s,i){EXCLS.forEach(function(c){var own=me.subjects.indexOf(s)>=0&&(!me.taught.length||me.taught.indexOf(c)>=0),ct=!!me.ct&&c===me.ct;if(own||ct)out.push({e:x[0],s:s,c:c,d:exAdd(x[2],i),t:x[3],own:own,mine:ct})})})});return out};
+window.texamNext=function(){var t=todayIso(),n=exMine().filter(function(x){return x.d>=t}).sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:0})[0];return n?n.d.slice(8)+' '+MN[+n.d.slice(5,7)-1]:'None'};
+window.exPick=function(k,v){S[k]=v;render(true)};
+V.texam=function(){var t=todayIso(),T=S.exT||'ut',ids=EXGRP[T],cur=T,k=T==='ut'?'exU':'exO';
+if(ids){cur=S[k];if(ids.indexOf(cur)<0){var up=EXS.filter(function(x){return ids.indexOf(x[0])>=0&&exAdd(x[2],EXSUB.length-1)>=t})[0];cur=up?up[0]:ids[ids.length-1]}}
+var OT=EXS.filter(function(x){return EXOTH.indexOf(x[0])>=0}),ex=cur==='other'?['other','Other',OT[0][2],'']:EXS.filter(function(x){return x[0]===cur})[0],last=cur==='other'?exAdd(OT[OT.length-1][2],EXSUB.length-1):exAdd(ex[2],EXSUB.length-1),f=function(i){return +i.slice(8)+' '+MN[+i.slice(5,7)-1]};
+var rows=exMine().filter(function(r){return cur==='other'?EXOTH.indexOf(r.e)>=0:r.e===cur}).sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.c<b.c?-1:1});
+var seg='<div style="display:flex;border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:12px;background:var(--card)">'+EXTABS.map(function(x){var on=x[0]===T;return '<button style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 2px;border-radius:999px;font-size:12.5px;font-weight:600;border:0;white-space:nowrap;'+(on?'background:var(--ac);color:var(--on)':'background:none;color:var(--mut)')+'" aria-pressed="'+on+'" onclick="exPick(&quot;exT&quot;,&quot;'+x[0]+'&quot;)">'+x[1]+'</button>'}).join('')+'</div>';
+var opts=(ids?EXS.filter(function(x){return ids.indexOf(x[0])>=0}).concat([['other','Other']]):[ex]);
+var dd=!ids?'':'<select class="in" aria-label="Exam" style="margin-bottom:12px" onchange="exPick(&quot;'+k+'&quot;,this.value)"'+(ids?'':' disabled')+'>'+opts.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===cur?' selected':'')+'>'+x[1]+'</option>'}).join('')+'</select>';
+var EXM={ut1:[30,60],ut2:[30,60],ut3:[30,60],ut4:[30,60],mid:[50,120],end:[80,180],pr:[25,60],or:[20,30],rt:[30,60]},WDS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var h12=function(m){var h=Math.floor(m/60)%24,mm=m%60;return (h%12||12)+':'+String(mm).padStart(2,'0')+' '+(h<12?'AM':'PM')},durT=function(n){return n%60?(n<60?n+' min':(n/60)+' hr'):(n/60)+' hr'};
+var pill='display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--card2,var(--line));color:var(--ac);margin-left:8px;vertical-align:middle';
+var exCards=function(rows){var mon='';return rows.map(function(r){var dt=new Date(r.d+'T00:00:00'),xe=EXS.filter(function(x){return x[0]===r.e})[0],em=EXM[r.e]||[30,60],m0=xe[3].split(':'),st=+m0[0]*60+ +m0[1],ym=MNF[dt.getMonth()]+' '+dt.getFullYear(),hd=ym!==mon?'<h3 style="text-align:center;font-size:15px;font-weight:700;margin:14px 0 10px">'+ym+'</h3>':'';mon=ym;
+return hd+'<div style="display:flex;align-items:center;gap:14px;padding:14px;margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)"><div style="flex:none;width:44px;text-align:center;padding-right:14px;border-right:1px solid var(--line)"><div style="font-size:24px;font-weight:700;line-height:1.1">'+dt.getDate()+'</div><div style="font-size:13px;font-weight:700">'+MN[dt.getMonth()]+'</div><div class="faint" style="font-size:12px">'+WDS[dt.getDay()]+'</div></div><div style="min-width:0"><div style="font-size:17px;font-weight:700;line-height:1.3">'+r.s+'<span style="'+pill+'">'+xe[1]+'</span></div><div style="margin-top:6px;font-size:15px;font-weight:700">'+r.c+'</div><div class="faint" style="margin-top:4px;font-size:13.5px;display:flex;align-items:center;gap:6px">'+ic('clock','s')+h12(st)+' - '+h12(st+em[1])+' ('+durT(em[1])+')</div><div class="faint" style="margin-top:4px;font-size:13.5px;display:flex;align-items:center;gap:6px">'+ic('doc','s')+em[0]+' Marks</div></div></div>'}).join('')};
+var tc=BR.tchInfo?BR.tchInfo():null;tc=tc||{ct:'8-B'};
+var mineR=rows.filter(function(r){return r.own}),clsR=rows.filter(function(r){return r.mine}),list='';
+var V2=S.exV||(tc.ct?'cls':'sub');
+var sc='<div style="display:flex;gap:8px;margin:0 0 12px">'+[['cls','Your class'],['sub','Your subjects']].map(function(x){var on=x[0]===V2;return '<button style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 4px;border-radius:12px;font-size:14px;font-weight:700;border:1px solid '+(on?'var(--ac)':'var(--line)')+';'+(on?'background:var(--ac);color:var(--on)':'background:var(--card);color:var(--mut)')+'" aria-pressed="'+on+'" onclick="exPick(&quot;exV&quot;,&quot;'+x[0]+'&quot;)">'+x[1]+'</button>'}).join('')+'</div>';
+if(V2==='cls'){if(!tc.ct)list='<div class="card pad"><p class="faint">You are not a class teacher.</p></div>';else if(clsR.length)list=sec('Class '+tc.ct)+exCards(clsR)}
+else if(mineR.length)list=exCards(mineR);
+if(!list)list='<div class="card pad"><p class="faint">No papers for this exam.</p></div>';
+return {title:'Exam timetable',sub:'2026–27',body:seg+dd+sc+'<p class="note" style="margin:0 0 4px">'+ex[1]+': '+f(ex[2])+' to '+f(last)+' '+last.slice(0,4)+'</p>'+list}}}`,
+  },
+  {
+    name: 'teacher: messages page is Community',
+    find: "V['teacher.msgs']=function(){return {title:'Messages',sub:'Class and staff groups',",
+    replace:
+      "V['teacher.msgs']=function(){return {title:BR.live?'Community':'Messages',sub:'Class and staff groups',",
+  },
+  // Teacher home: nothing repeats. Attendance is only on the top card; Marks, Homework and Community
+  // are only in the nav bar (user's request 2026-12-08).
+  {
+    name: 'teacher home: tiles in priority order',
+    count: 2,
+    find: "+tiles([['tab:attendance','24/25','Present in 8-B today','--c1'],['tab:homework','3','Homework due this week','--c2'],['tab:msgs','2','Unread messages','--c3'],['marks','15','Marks left to enter','--c4']])\n +sec('Your class, 8-B')",
+    replace:
+      "+tiles(BR.live?[['tab:homework','3','Homework due','--c1'],['tsyll',sylAll(),'Syllabus done','--c2'],['tt','5','Timetable','--c3'],['texam',texamNext(),'Exam timetable','--c1']]:[['tab:attendance','24/25','Present in 8-B today','--c1'],['tab:homework','3','Homework due this week','--c2'],['tab:msgs','2','Unread messages','--c3'],['marks','15','Marks left to enter','--c4']])\n +sec('Your class, 8-B')",
+  },
+
+  // Assign homework: class and section as two dropdowns, the app calendar with past dates blocked,
+  // no attachment (user's request 2026-12-08). What was typed is kept while the calendar opens.
+  {
+    name: 'assign homework: class + section, app calendar, no attachment',
+    find: "V['hwnew']=function(){return {title:'Assign homework',body:'<div class=\"two\">'+field('Class','<select class=\"in\">'+[[1,4]",
+    replace: `function hwF(){var t=todayIso();if(!S.hw)S.hw={c:'8',s:'B',sub:'Mathematics',t:'',i:'',a:t,d:dPlus(t,2)};if(S.hw.a<t)S.hw.a=t;if(S.hw.d<S.hw.a)S.hw.d=S.hw.a;return S.hw}
+CALK.hwA={get:function(){return hwF().a},set:function(v){S.hw.a=v;if(S.hw.d<v)S.hw.d=v},lbl:'assigned date'};
+CALK.hwD={get:function(){return hwF().d},set:function(v){S.hw.d=v},lbl:'submission date',min:function(){return hwF().a}};
+function hwLive(){var F=hwF(),opt=function(list,sel){return list.map(function(v){return '<option'+(String(v)===sel?' selected':'')+'>'+v+'</option>'}).join('')},cls=[1,2,3,4,5,6,7,8,9,10,11,12];
+ return {title:'Assign homework',body:'<div class="two">'+field('Class','<select class="in" aria-label="Class" onchange="S.hw.c=this.value;S.hw.s=SEC(+this.value)[0];render(true)">'+opt(cls,F.c)+'</select>')+field('Section','<select class="in" aria-label="Section" onchange="S.hw.s=this.value;render(true)">'+opt(SEC(+F.c),F.s)+'</select>')+'</div>'
+ +field('Subject','<select class="in" aria-label="Subject" onchange="S.hw.sub=this.value">'+opt(['Mathematics'].concat(SUBJ.filter(function(x){return x!=='Mathematics'})),F.sub)+'</select>')
+ +field('Title','<input class="in" value="'+esc(F.t)+'" placeholder="e.g. Exercise 7.4, Q1–Q10" oninput="S.hw.t=this.value">')
+ +field('Instructions','<textarea class="in" placeholder="What should students do?" oninput="S.hw.i=this.value">'+esc(F.i)+'</textarea>')
+ +'<div class="two">'+field('Assigned on',calTrig('hwA',dayShort(F.a)))+field('Submit by',calTrig('hwD',dayShort(F.d)))+'</div>',
+ dock:'<div class="btns"><button class="bt" data-act="toast:Homework assigned to '+esc(F.c+'-'+F.s)+'|back">Assign to class</button></div>'}}
+V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework',body:'<div class="two">'+field('Class','<select class="in">'+[[1,4]`,
+  },
   // Fee Structure: no "Development Fee" type, also not in the sample Class 10 structure (user's request 2026-12-04).
   {
     name: 'fee structure: no Development Fee type',
@@ -116,7 +212,7 @@ export const JS_PATCHES = [
     name: 'part 2: hand its own data to the bridge, then boot',
     find: '__unpatchEL();\nrender();\n\n})();',
     replace:
-      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
+      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,NOTICES:NOTICES,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
   },
 
   // ---------- actions: the bridge gets the first look at every button action
@@ -386,7 +482,7 @@ export const JS_PATCHES = [
     name: 'school calendar: current month',
     find: "V['calendar']=function(){var ev={2:1,14:1,28:1}",
     replace:
-      "V['calendar']=function(){if(BR.live)return BR.calendar({sec:sec,ic:ic,isheet:typeof isheet==='function'?isheet:null});var ev={2:1,14:1,28:1}",
+      "V['calendar']=function(){if(BR.live)return BR.calendar({sec:sec,ic:ic,row:row,st:st,esc:esc,isheet:typeof isheet==='function'?isheet:null});var ev={2:1,14:1,28:1}",
     count: 2,
   },
 
@@ -468,7 +564,7 @@ export const JS_PATCHES = [
     name: 'teacher: empty period reads Not assigned (Today)',
     find: '\'</div><div class="c">\'+p.c+\'</div><div class="sj">\'',
     replace:
-      "'</div><div class=\"c\">'+(BR.live&&p.c==='Free'?'Not assigned':p.c)+'</div><div class=\"sj\">'",
+      "'</div><div class=\"c\">'+(BR.live&&p.c==='Free'?'<span style=\"font-size:13px\">Not assigned</span>':p.c)+'</div><div class=\"sj\">'",
     count: 2,
   },
   {
@@ -514,7 +610,7 @@ export const JS_PATCHES = [
     name: 'teacher attendance: live screen from the API',
     find: "V['teacher.attendance']=function(){var c={P:0,A:0,L:0};",
     replace:
-      "V['teacher.attendance']=function(){if(BR.live&&S.role==='teacher')return BR.att({esc:esc,chips:chips,tabsH:tabsH});var c={P:0,A:0,L:0};",
+      "V['teacher.attendance']=function(){if(BR.live&&S.role==='teacher')return BR.att({esc:esc,chips:chips,tabsH:tabsH,sec:sec,card:card,row:row,st:st});var c={P:0,A:0,L:0};",
     count: 2,
   },
 
@@ -692,6 +788,81 @@ function ttTheme(){var r=getComputedStyle(document.documentElement),g=function(k
  var dk=document.documentElement.getAttribute('data-theme')==='dark';ac=dk?'#7DB9F0':'#2F7FC8';var on=dk?'#0B2236':'#FFFFFF';
  return ':root:root:root{--bg:'+g('--bg')+';--card:'+g('--card')+';--ink:'+g('--ink')+';--mute:'+g('--mut')+';--line:'+g('--line')+';--acc:'+ac+';--accT:'+on+';--ok:'+g('--ok')+';--bad:'+g('--bad')+';--now:'+ac+'}body[data-role][data-role]{--acc:'+ac+';--accT:'+on+'}'+TT_APP_CSS}
 var TT_APP_CSS='${TT_APP_CSS}';
-function ttSrc(m){if(BR.live&&m!=='teacher'){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:6px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}'+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script></body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
+function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob(TTSRC_ADMIN)));return ttSrc.a.split('family=Lexend:wght@300;400;500;600;700;800').join('family=Public+Sans:wght@400;500;600;700').split('Lexend').join('Public Sans').split('@media (prefers-color-scheme:dark)').join(document.documentElement.getAttribute('data-theme')==='dark'?'@media all':'@media not all').replace('</style>','html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none}.row:has([data-cls]){display:grid;grid-template-columns:repeat(6,minmax(38px,1fr));gap:6px;overflow:visible;padding-bottom:0}.row:has([data-cls]) .pl{grid-column:1/-1;margin:0}.row:has([data-cls]) .pl~.pl{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}'+(m==='teacher'?'#tabs,#page>.card:nth-child(-n+2),.row:has([data-v]){display:none}':'')+ttTheme()+'</style>').replace('</body>','<script>'+BR.tpSrc+'</'+'script>'+(m==='teacher'?'<script>ui.view="week";render()</'+'script>':'')+'</body>')}if(!ttSrc.c)ttSrc.c=decodeURIComponent(escape(atob(TTSRC)))`,
+  },
+  // ---------- Notices and holidays (slice 5b, 2026-12-06): notices, holidays and calendar events
+  // come from the API (BR.ncLoad); publishing, editing and removing go to it.
+  {
+    name: 'notices: expired list from the API',
+    find: "+sec('Expired')+card([row({t:'Diwali vacation",
+    replace:
+      "+sec('Expired')+(BR.live?BR.ntExp({card:card,row:row,st:st,esc:esc}):card)([row({t:'Diwali vacation",
+    count: 2,
+  },
+  {
+    name: 'admin school notice: send, schedule and edit through the API',
+    find: "if(H.i===''){SNOT.unshift(rec)}else{SNOT[H.i]=rec}",
+    replace:
+      "if(BR.live)return BR.snSave(H,rec);if(H.i===''){SNOT.unshift(rec)}else{SNOT[H.i]=rec}",
+  },
+  {
+    name: 'new notice: publish today, no expiry by default',
+    find: "field('Publish on',input('2026-11-26','','date'))+field('Expires on',input('2026-12-05','','date'))",
+    replace:
+      "field('Publish on',input(BR.live?BR.isoToday():'2026-11-26','','date'))+field('Expires on',input(BR.live?'':'2026-12-05','','date'))",
+    count: 2,
+  },
+  {
+    name: 'notice sheet: Remove withdraws the notice; no made-up read counts or resend',
+    find: "'Seen by':(n.a==='Teachers'?'58 of 62':'1,102 of 1,248')},'<button class=\"bt ol\" data-act=\"toast:Notice removed\">Remove</button><button class=\"bt\" data-act=\"toast:Notice sent again\">Resend</button>'",
+    replace:
+      '\'Seen by\':BR.live?\'—\':(n.a===\'Teachers\'?\'58 of 62\':\'1,102 of 1,248\')},BR.live&&n.id?\'<button class="bt ol" data-act="close">Close</button><button class="bt del" data-act="ntRm:\'+n.id+\'">Remove</button>\':\'<button class="bt ol" data-act="toast:Notice removed">Remove</button><button class="bt" data-act="toast:Notice sent again">Resend</button>\'',
+  },
+  {
+    name: 'add event: today by default',
+    find: '<input class="in" type="date" value="2026-12-01"><select class="in"><option>All students</option>',
+    replace:
+      '<input class="in" type="date" value="\'+(BR.live?BR.isoToday():\'2026-12-01\')+\'"><select class="in"><option>All students</option>',
+  },
+  {
+    // Teacher and non-teaching staff see notices on Home (user's request 2026-12-07): the design has
+    // no notice screen for them, so the section uses the design's own sec, card and row.
+    name: 'teacher home: notices for teachers',
+    find: "end:'12:15'})])}};",
+    replace: "end:'12:15'})])+(BR.live?BR.ntHome({sec:sec,card:card,row:row,esc:esc}):'')}};",
+    count: 2,
+  },
+  {
+    name: 'non-teaching staff home: notices for them',
+    find: "['profile','Profile','users']])}};",
+    replace:
+      "['profile','Profile','users']])+(BR.live?BR.ntHome({sec:sec,card:card,row:row,esc:esc}):'')}};",
+    count: 2,
+  },
+  {
+    // Teacher leave and substitutes (Prompt 14): the new screens live in bridge.js and use the
+    // design's own helpers, handed over once its views exist.
+    name: 'leave and substitutes: register the live screens',
+    find: 'function render(keep){',
+    replace:
+      'if(BR.live)BR.lv({V:V,row:row,card:card,sec:sec,st:st,ms:ms,tabsH:tabsH,chips:chips,field:field,input:input,sheet:sheet,closeSheet:closeSheet,NOTIFS:NOTIFS,MORE:MORE});\nfunction render(keep){',
+  },
+  {
+    name: 'add teacher: new section from the dropdown',
+    find: "sel('trS','Section',cn?SEC(cn):['A','B','C','D'],G.trS)",
+    replace: "sel('trS','Section',BR.live&&cn?BR.secOpts(cn):cn?SEC(cn):['A','B','C','D'],G.trS)",
+  },
+  {
+    // The card names the person to be added and says who asked (user's request 2026-12-08).
+    name: 'approval list: name of the new person',
+    find: "<p>'+a.by+', '+a.scope+'</p><p>'+a.date+'</p></div>",
+    replace:
+      "<p>'+(BR.live&&a.who?'<b>'+a.who+'</b> · '+a.scope+'</p><p>'+a.role+': '+a.by:a.by+', '+a.scope)+'</p><p>'+a.date+'</p></div>",
+  },
+  {
+    // Every teacher of the school, whatever class is chosen in the form (user's request 2026-12-08).
+    name: 'add teacher: list shows all teachers',
+    find: "if(!cn)return card2('All teaching staff',TCH);",
+    replace: "if(!cn||BR.live)return card2('All teaching staff',TCH);",
   },
 ];

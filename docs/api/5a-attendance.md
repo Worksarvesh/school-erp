@@ -30,13 +30,18 @@ Migration: `apps/api/prisma/migrations/20261205100000_attendance`. Tests: `apps/
 
 ## Endpoints
 
-| Endpoint                                                       | Permission        | Notes                                                                                    |
-| -------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
-| `GET /v1/schools/:schoolId/attendance/mine`                    | `attendance.mark` | Sections the caller teaches: `classTeacher` and the subjects they teach there; `today`   |
-| `GET /v1/schools/:schoolId/attendance/registers`               | `attendance.read` | `sectionId`, `date`: the roster, the daily sheet (or null) and every period sheet        |
-| `PUT /v1/schools/:schoolId/attendance/daily`                   | `attendance.mark` | `{ sectionId, date, marks: [{ studentId, status }] }`                                    |
-| `PUT /v1/schools/:schoolId/attendance/period`                  | `attendance.mark` | `{ sectionId, date, periodNo, subjectId, marks }`                                        |
-| `POST /v1/schools/:schoolId/attendance/period/copy-from-daily` | `attendance.mark` | `{ sectionId, date, periodNo, subjectId }`; `409 daily_not_taken` before the daily sheet |
+| Endpoint                                                       | Permission        | Notes                                                                                                                                                                                                                             |
+| -------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/schools/:schoolId/attendance/mine`                    | `attendance.mark` | Sections the caller teaches: `classTeacher` and the subjects they teach there; `today`                                                                                                                                            |
+| `GET /v1/schools/:schoolId/attendance/registers`               | `attendance.read` | `sectionId`, `date`: the roster, the daily sheet (or null) and every period sheet                                                                                                                                                 |
+| `GET /v1/schools/:schoolId/attendance/month`                   | `attendance.read` | `sectionId`, `month` (YYYY-MM): each day's daily sheet (present, absent, absent ids), each student's present/absent days and percentage, the month's percentage and student holidays. Days without a daily sheet count for nobody |
+| `GET /v1/schools/:schoolId/attendance/months`                  | `attendance.read` | `sectionId`: every month of the section's academic year up to today, with days taken, present and absent marks and the class percentage (students now on the roster)                                                              |
+| `GET /v1/schools/:schoolId/attendance/students/:studentId`     | `attendance.read` | `sectionId`, optional `month`: one roster student's present/absent days and percentage per month and overall; with `month`, that month's days (`present` / `absent`) and student holidays. `404 student_not_in_section`           |
+| `PUT /v1/schools/:schoolId/attendance/daily`                   | `attendance.mark` | `{ sectionId, date, marks: [{ studentId, status }] }`                                                                                                                                                                             |
+| `PUT /v1/schools/:schoolId/attendance/period`                  | `attendance.mark` | `{ sectionId, date, periodNo, subjectId, marks }`                                                                                                                                                                                 |
+| `POST /v1/schools/:schoolId/attendance/period/copy-from-daily` | `attendance.mark` | `{ sectionId, date, periodNo, subjectId }`; `409 daily_not_taken` before the daily sheet                                                                                                                                          |
+
+Who writes: a teacher saves their own sheets on the same day. The class teacher also corrects the daily sheet on any past day of the section's academic year, and the Admin (`attendance.manage`) any day; both are audited with `correction: true`. Otherwise `403 day_closed`.
 
 Errors: `400 future_date`, `400 marks_incomplete`, `400 student_not_in_section`, `400 duplicate_student`, `403 not_class_teacher`, `403 not_subject_teacher`, `403 day_closed`, `404 section_not_found`, `409 daily_not_taken`, `409 period_taken` (period already taken for another subject), `409 attendance_busy` (two first saves at the same moment; try again).
 
@@ -58,6 +63,8 @@ What do I teach, and who is on the roster today?
 $mine = Invoke-RestMethod "$api/schools/$school/attendance/mine" -Headers $h
 $sec = $mine.items[0].sectionId
 $reg = Invoke-RestMethod "$api/schools/$school/attendance/registers?sectionId=$sec&date=$($mine.today)" -Headers $h
+$month = Invoke-RestMethod "$api/schools/$school/attendance/month?sectionId=$sec&month=$($mine.today.Substring(0,7))" -Headers $h
+$month.summary   # daysTaken, present, absent, percent
 $reg.roster | Format-Table rollNumber, fullName
 ```
 
@@ -75,3 +82,7 @@ As the subject teacher (sign in again as them, same steps), copy the class teach
 $subject = $mine.items[0].subjects[0].id
 Invoke-RestMethod -Method Post "$api/schools/$school/attendance/period/copy-from-daily" -Headers $h -ContentType 'application/json' -Body (@{ sectionId = $sec; date = $mine.today; periodNo = 1; subjectId = $subject } | ConvertTo-Json)
 ```
+
+## Teacher screen: history (staff web, user's flow 2026-12-07)
+
+On the teacher Attendance screen the sheet has **Select / Present all / Absent all** above the students (in place of "All present"). The **History** tab lists the months of the year with the class percentage; a month opens its calendar (each day's percentage), a day lists its present and absent students (each with their month percentage, collapsible), a student shows every month and overall, and a month of that student shows each day as P or A. Code: `apps/staff-web/src/bridge.js` (`atMonths`, `atDay`, `atStudent`, `atStudentMonth`, views `athm`, `athd`, `aths`, `athsm`). These screens are not in the approved design; they use the design's own classes.

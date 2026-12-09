@@ -1,6 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AcademicsService } from '../academics/academics.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { CalendarService } from '../calendar/calendar.service.js';
+import { ATTENDANCE_PERIOD, LeaveService } from '../leave/leave.service.js';
+import { StaffService } from '../staff/staff.service.js';
 import { fromDbDate, toDbDate, todayInIndia } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
@@ -24,6 +27,7 @@ const REGISTER = {
   source: true,
   copiedFromId: true,
   takenBy: true,
+  substitutionId: true,
   updatedAt: true,
   marks: { select: { studentId: true, status: true } },
 } as const;
@@ -36,8 +40,9 @@ const err = (status: HttpStatus, code: string, message: string) =>
 /**
  * Attendance registers (`attendance_registers`, `attendance_marks`, owned by this module).
  * Daily: the section's class teacher. Period: the section's subject teacher for that subject, or
- * its class teacher. Teachers save only today's sheets; members with attendance.manage (Admin)
- * correct any past day. Saving replaces the whole sheet, so a retried request changes nothing.
+ * its class teacher. Teachers save only today's sheets, except that the class teacher corrects
+ * past daily sheets of the academic year; members with attendance.manage (Admin) correct any past
+ * day. Saving replaces the whole sheet, so a retried request changes nothing.
  */
 @Injectable()
 export class AttendanceService {
@@ -48,6 +53,9 @@ export class AttendanceService {
     private readonly assignments: AssignmentsService,
     private readonly students: StudentsService,
     private readonly academics: AcademicsService,
+    private readonly calendar: CalendarService,
+    private readonly leave: LeaveService,
+    private readonly staff: StaffService,
   ) {}
 
   /** Sections the signed-in teacher takes attendance for, with the subjects they teach there. */
@@ -98,24 +106,265 @@ export class AttendanceService {
       rows.flatMap((r) => (r.subjectId ? [r.subjectId] : [])),
     );
     const daily = rows.find((r) => r.kind === 'daily');
+    const names = await this.takerNames(
+      tenant,
+      rows.map((r) => r.takenBy),
+    );
+    const named = (r: RegisterRow) => ({
+      ...present(r, subjects),
+      takenByName: names.get(r.takenBy) ?? null,
+    });
     return {
       sectionId,
       date,
       roster,
-      daily: daily ? present(daily, subjects) : null,
-      periods: rows.filter((r) => r.kind === 'period').map((r) => present(r, subjects)),
+      daily: daily ? named(daily) : null,
+      periods: rows.filter((r) => r.kind === 'period').map(named),
+    };
+  }
+
+  /**
+   * The substitute's view of a class they cover: only their own active cover, only on its date.
+   * Attendance is taken in the first period; a sheet someone else saved is read-only.
+   */
+  async substituteClass(tenant: TenantContext, substitutionId: string) {
+    const cover = await this.leave.ownCover(tenant.schoolId, tenant.userId, substitutionId);
+    if (!cover) {
+      throw err(HttpStatus.NOT_FOUND, 'not_found', 'Substitution not found');
+    }
+    if (cover.date !== todayInIndia()) {
+      throw err(
+        HttpStatus.FORBIDDEN,
+        'not_today',
+        'You can open this class only on the day you cover it',
+      );
+    }
+    const view = await this.registers(tenant, cover.sectionId, cover.date);
+    const daily = view.daily;
+    return {
+      substitutionId,
+      sectionId: cover.sectionId,
+      date: cover.date,
+      periodNo: cover.periodNo,
+      attendancePeriod: cover.periodNo === ATTENDANCE_PERIOD,
+      canMark: cover.periodNo === ATTENDANCE_PERIOD && (!daily || daily.takenBy === tenant.userId),
+      roster: view.roster,
+      daily,
+    };
+  }
+
+  /** Whether each section's daily sheet of a date is saved (Today's Substitutions). */
+  async dailyStatus(tenant: TenantContext, date: string) {
+    const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+      tx.attendanceRegister.findMany({
+        where: { date: toDbDate(date), kind: 'daily' },
+        select: { sectionId: true, takenBy: true, substitutionId: true },
+      }),
+    );
+    const names = await this.takerNames(
+      tenant,
+      rows.map((r) => r.takenBy),
+    );
+    return {
+      date,
+      marked: rows.map((r) => ({
+        sectionId: r.sectionId,
+        takenByName: names.get(r.takenBy) ?? null,
+        bySubstitute: !!r.substitutionId,
+      })),
+    };
+  }
+
+  private async takerNames(tenant: TenantContext, userIds: string[]) {
+    const ids = [...new Set(userIds)];
+    const staff = ids.length ? await this.staff.brief(tenant.schoolId, { userIds: ids }) : [];
+    return new Map(staff.map((x) => [x.userId, x.fullName]));
+  }
+
+  /**
+   * One month of the section's daily (class teacher) attendance: each day with its counts and the
+   * absent students, each student's present/absent days and percentage, and the student holidays.
+   * Days without a daily sheet count for nobody.
+   */
+  async month(tenant: TenantContext, sectionId: string, month: string) {
+    const roster = await this.roster(tenant, sectionId);
+    const from = `${month}-01`;
+    const last = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+    const to = `${month}-${String(last).padStart(2, '0')}`;
+    const [rows, events] = await Promise.all([
+      withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+        tx.attendanceRegister.findMany({
+          where: { sectionId, kind: 'daily', date: { gte: toDbDate(from), lte: toDbDate(to) } },
+          orderBy: { date: 'asc' },
+          select: { date: true, marks: { select: { studentId: true, status: true } } },
+        }),
+      ),
+      this.calendar.list(tenant, from, to),
+    ]);
+    const holidays = events.items
+      .filter((e) => e.holiday && (e.audience === 'whole_school' || e.audience === 'students'))
+      .map((e) => ({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn }));
+    const onRoster = new Set(roster.map((r) => r.studentId));
+    const per = new Map(roster.map((r) => [r.studentId, { present: 0, absent: 0 }]));
+    const days = rows.map((r) => {
+      const marks = r.marks.filter((m) => onRoster.has(m.studentId));
+      for (const m of marks) {
+        const p = per.get(m.studentId)!;
+        if (m.status === 'present') p.present++;
+        else p.absent++;
+      }
+      return {
+        date: fromDbDate(r.date),
+        ...counts(marks),
+        absentIds: marks.filter((m) => m.status === 'absent').map((m) => m.studentId),
+      };
+    });
+    const pct = (p: number, a: number) => (p + a ? Math.round((p * 1000) / (p + a)) / 10 : null);
+    const total = days.reduce(
+      (t, d) => ({ present: t.present + d.present, absent: t.absent + d.absent }),
+      { present: 0, absent: 0 },
+    );
+    return {
+      sectionId,
+      month,
+      from,
+      to,
+      today: todayInIndia(),
+      days,
+      holidays,
+      summary: { daysTaken: days.length, ...total, percent: pct(total.present, total.absent) },
+      students: roster.map((r) => {
+        const p = per.get(r.studentId)!;
+        return { ...r, ...p, percent: pct(p.present, p.absent) };
+      }),
+    };
+  }
+
+  /**
+   * Each month of the section's academic year up to today (India): days with a daily sheet and the
+   * present percentage of the students now on the roster.
+   */
+  async months(tenant: TenantContext, sectionId: string) {
+    const { roster, from, to } = await this.yearScope(tenant, sectionId);
+    const rows = await this.dailyMarks(tenant, sectionId, from, to);
+    const onRoster = new Set(roster.map((r) => r.studentId));
+    const byMonth = new Map<string, { daysTaken: number; present: number; absent: number }>();
+    for (const m of monthsBetween(from, to)) {
+      byMonth.set(m, { daysTaken: 0, present: 0, absent: 0 });
+    }
+    for (const r of rows) {
+      const t = byMonth.get(fromDbDate(r.date).slice(0, 7));
+      if (!t) continue;
+      t.daysTaken++;
+      for (const m of r.marks) {
+        if (!onRoster.has(m.studentId)) continue;
+        if (m.status === 'present') t.present++;
+        else t.absent++;
+      }
+    }
+    return {
+      sectionId,
+      from,
+      to,
+      today: todayInIndia(),
+      months: [...byMonth].map(([month, t]) => ({
+        month,
+        ...t,
+        percent: percentOf(t.present, t.absent),
+      })),
+    };
+  }
+
+  /**
+   * One student on the section's roster: present and absent days and the percentage for each
+   * month of the academic year so far, and overall. With `month`, also that month's days
+   * (present or absent) and the student holidays in it.
+   */
+  async studentHistory(
+    tenant: TenantContext,
+    sectionId: string,
+    studentId: string,
+    month?: string,
+  ) {
+    const { roster, from, to } = await this.yearScope(tenant, sectionId);
+    const student = roster.find((r) => r.studentId === studentId);
+    if (!student) {
+      throw err(
+        HttpStatus.NOT_FOUND,
+        'student_not_in_section',
+        'Student not found in this section',
+      );
+    }
+    const rows = await this.dailyMarks(tenant, sectionId, from, to, studentId);
+    const byMonth = new Map<string, { present: number; absent: number }>();
+    for (const m of monthsBetween(from, to)) byMonth.set(m, { present: 0, absent: 0 });
+    const days: { date: string; status: string }[] = [];
+    for (const r of rows) {
+      const mark = r.marks[0];
+      if (!mark) continue;
+      const date = fromDbDate(r.date);
+      const t = byMonth.get(date.slice(0, 7));
+      if (t) {
+        if (mark.status === 'present') t.present++;
+        else t.absent++;
+      }
+      if (month && date.startsWith(month)) days.push({ date, status: mark.status });
+    }
+    const all = [...byMonth.values()].reduce(
+      (s, t) => ({ present: s.present + t.present, absent: s.absent + t.absent }),
+      { present: 0, absent: 0 },
+    );
+    let detail = null;
+    if (month) {
+      const mFrom = `${month}-01`;
+      const last = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+      const mTo = `${month}-${String(last).padStart(2, '0')}`;
+      const events = await this.calendar.list(tenant, mFrom, mTo);
+      const present = days.filter((d) => d.status === 'present').length;
+      detail = {
+        month,
+        days,
+        present,
+        absent: days.length - present,
+        percent: percentOf(present, days.length - present),
+        holidays: events.items
+          .filter((e) => e.holiday && (e.audience === 'whole_school' || e.audience === 'students'))
+          .map((e) => ({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn })),
+      };
+    }
+    return {
+      sectionId,
+      today: todayInIndia(),
+      student,
+      months: [...byMonth].map(([m, t]) => ({
+        month: m,
+        ...t,
+        percent: percentOf(t.present, t.absent),
+      })),
+      overall: { ...all, percent: percentOf(all.present, all.absent) },
+      month: detail,
     };
   }
 
   async saveDaily(tenant: TenantContext, dto: SaveDailyDto) {
-    const correction = await this.checkWrite(tenant, dto.sectionId, dto.date, null);
+    const substitutionId = await this.substituteFor(tenant, dto.sectionId, dto.date);
+    const correction = substitutionId
+      ? false
+      : await this.checkWrite(tenant, dto.sectionId, dto.date, null);
     const roster = await this.roster(tenant, dto.sectionId);
     const marks = checkMarks(dto.marks, roster);
     const row = await this.write(tenant, async (tx) => {
       const existing = await tx.attendanceRegister.findFirst({
         where: { sectionId: dto.sectionId, date: toDbDate(dto.date), kind: 'daily' },
-        select: { id: true },
+        select: { id: true, takenBy: true },
       });
+      if (substitutionId && existing && existing.takenBy !== tenant.userId) {
+        throw err(
+          HttpStatus.CONFLICT,
+          'already_marked',
+          'Attendance of this class is already marked today',
+        );
+      }
       const id =
         existing?.id ??
         (
@@ -126,6 +375,7 @@ export class AttendanceService {
               date: toDbDate(dto.date),
               kind: 'daily',
               takenBy: tenant.userId,
+              substitutionId,
               createdBy: tenant.userId,
             },
             select: { id: true },
@@ -134,7 +384,7 @@ export class AttendanceService {
       if (existing) {
         await tx.attendanceRegister.update({
           where: { id },
-          data: { takenBy: tenant.userId, updatedBy: tenant.userId },
+          data: { takenBy: tenant.userId, substitutionId, updatedBy: tenant.userId },
         });
       }
       await putMarks(tx, tenant.schoolId, id, marks);
@@ -144,7 +394,7 @@ export class AttendanceService {
         actorUserId: tenant.userId,
         targetType: 'attendance_register',
         targetId: id,
-        metadata: { correction, ...counts(marks) },
+        metadata: { correction, substitute: !!substitutionId, ...counts(marks) },
       });
       return tx.attendanceRegister.findUniqueOrThrow({ where: { id }, select: REGISTER });
     });
@@ -266,6 +516,30 @@ export class AttendanceService {
    * Who may write. Returns true for a correction by a member with attendance.manage, false for a
    * teacher's own same-day sheet; throws otherwise. subjectId null = the daily sheet.
    */
+  /**
+   * The substitution that lets the signed-in teacher take this daily sheet: they cover the
+   * section's first period today and are not its class teacher. Null otherwise (the normal rules
+   * then apply).
+   */
+  private async substituteFor(
+    tenant: TenantContext,
+    sectionId: string,
+    date: string,
+  ): Promise<string | null> {
+    if (date !== todayInIndia()) return null;
+    const cover = (await this.leave.coverOf(tenant.schoolId, tenant.userId, date)).find(
+      (c) => c.sectionId === sectionId && c.periodNo === ATTENDANCE_PERIOD,
+    );
+    if (!cover) return null;
+    const t = await this.assignments.teachingOf(tenant.schoolId, tenant.userId);
+    if (t.classTeacherSectionId === sectionId) return null;
+    const holiday = await this.calendar.studentHolidayOn(tenant.schoolId, date);
+    if (holiday) {
+      throw err(HttpStatus.CONFLICT, 'holiday', `No attendance on a holiday (${holiday})`);
+    }
+    return cover.id;
+  }
+
   private async checkWrite(
     tenant: TenantContext,
     sectionId: string,
@@ -280,6 +554,10 @@ export class AttendanceService {
         'Attendance cannot be taken for a future day',
       );
     }
+    const holiday = await this.calendar.studentHolidayOn(tenant.schoolId, date);
+    if (holiday) {
+      throw err(HttpStatus.CONFLICT, 'holiday', `No attendance on a holiday (${holiday})`);
+    }
     const t = await this.assignments.teachingOf(tenant.schoolId, tenant.userId);
     const classTeacher = t.classTeacherSectionId === sectionId;
     const allowed =
@@ -289,6 +567,14 @@ export class AttendanceService {
           t.subjects.some((s) => s.sectionId === sectionId && s.subjectId === subjectId);
     if (allowed && date === today) {
       return false;
+    }
+    // The class teacher corrects their section's daily sheet on any past day of its academic
+    // year (user decision 2026-12-07), audited as a correction like the Admin's.
+    if (subjectId === null && classTeacher) {
+      const year = await this.academics.sectionYear(tenant.schoolId, sectionId);
+      if (year && year.startsOn <= date && date <= year.endsOn) {
+        return true;
+      }
     }
     const manage = await this.tenancy.checkAccess(
       tenant.schoolId,
@@ -308,6 +594,41 @@ export class AttendanceService {
       );
     }
     throw err(HttpStatus.FORBIDDEN, 'day_closed', 'Attendance can be changed only on the same day');
+  }
+
+  /** The roster and the section's academic year from its start to today (or the year's end). */
+  private async yearScope(tenant: TenantContext, sectionId: string) {
+    const roster = await this.roster(tenant, sectionId);
+    const year = await this.academics.sectionYear(tenant.schoolId, sectionId);
+    if (!year) {
+      throw err(HttpStatus.NOT_FOUND, 'section_not_found', 'Section not found');
+    }
+    const today = todayInIndia();
+    const to = year.endsOn < today ? year.endsOn : today;
+    return { roster, from: year.startsOn, to: to < year.startsOn ? year.startsOn : to };
+  }
+
+  /** Daily sheets of a section between two dates with their marks (one student's only, if given). */
+  private dailyMarks(
+    tenant: TenantContext,
+    sectionId: string,
+    from: string,
+    to: string,
+    studentId?: string,
+  ) {
+    return withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+      tx.attendanceRegister.findMany({
+        where: { sectionId, kind: 'daily', date: { gte: toDbDate(from), lte: toDbDate(to) } },
+        orderBy: { date: 'asc' },
+        select: {
+          date: true,
+          marks: {
+            where: studentId ? { studentId } : undefined,
+            select: { studentId: true, status: true },
+          },
+        },
+      }),
+    );
   }
 
   private async roster(tenant: TenantContext, sectionId: string) {
@@ -397,8 +718,33 @@ function present(row: RegisterRow, subjects: Map<string, string>) {
     source: row.source,
     copiedFromId: row.copiedFromId,
     takenBy: row.takenBy,
+    bySubstitute: !!row.substitutionId,
     updatedAt: row.updatedAt.toISOString(),
     marks: row.marks,
     ...counts(row.marks),
   };
+}
+
+/** Present percentage with one decimal, or null when nothing was marked. */
+function percentOf(present: number, absent: number) {
+  return present + absent ? Math.round((present * 1000) / (present + absent)) / 10 : null;
+}
+
+/** Every month (YYYY-MM) from one date's month to another's, inclusive. */
+function monthsBetween(from: string, to: string) {
+  const out: string[] = [];
+  let y = +from.slice(0, 4);
+  let m = +from.slice(5, 7);
+  const end = to.slice(0, 7);
+  for (;;) {
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    if (key > end) break;
+    out.push(key);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
 }

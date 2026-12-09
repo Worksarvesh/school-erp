@@ -5,6 +5,7 @@ import type { ApprovalType } from '../generated/prisma/enums.js';
 import { TeacherAssignmentChangeDto } from '../staff/assignments.dto.js';
 import { CreateStaffDto } from '../staff/staff.dto.js';
 import { CreateStudentDto } from '../students/students.dto.js';
+import type { HolidayPayload } from '../calendar/calendar.dto.js';
 
 /** Largest payload accepted, as JSON text. */
 const MAX_PAYLOAD_BYTES = 16 * 1024;
@@ -39,6 +40,7 @@ export type ValidPayload =
   | { kind: 'staff'; dto: CreateStaffDto }
   | { kind: 'student'; dto: CreateStudentDto }
   | { kind: 'assignment'; dto: TeacherAssignmentChangeDto }
+  | { kind: 'holiday'; data: HolidayPayload }
   | { kind: 'record'; data: Record<string, unknown> };
 
 /** Checks a request's payload for its type; throws 400 with the problems found. */
@@ -73,6 +75,13 @@ export function validatePayload(
     }
     return { kind: 'assignment', dto };
   }
+  if (type === 'holiday') {
+    const problems = holidayProblems(payload);
+    if (problems.length) {
+      throw invalid(problems);
+    }
+    return { kind: 'holiday', data: payload as unknown as HolidayPayload };
+  }
   const problems = Object.entries(REQUIRED[type] ?? {})
     .filter(([key, ok]) => !ok(payload[key]))
     .map(([key]) => `payload.${key} is missing or not valid`);
@@ -101,4 +110,28 @@ function messages(e: ValidationError): string[] {
 /** Same shape as the ValidationPipe's errors: 400 validation_failed with the field messages. */
 function invalid(details: string[]): BadRequestException {
   return new BadRequestException({ message: details });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A holiday request is applied to the calendar on approval, so its dates must be real dates. */
+function holidayProblems(p: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  if (!text(p.name)) out.push('payload.name is missing or not valid');
+  if (!date(p.from) || Number.isNaN(Date.parse(String(p.from)))) {
+    out.push('payload.from is missing or not valid');
+  }
+  if (p.to !== undefined && p.to !== '' && (!date(p.to) || String(p.to) < String(p.from))) {
+    out.push('payload.to must be a date on or after payload.from');
+  }
+  for (const k of ['kind', 'audience'] as const) {
+    if (p[k] !== undefined && p[k] !== '' && !text(p[k])) out.push(`payload.${k} is not valid`);
+  }
+  if (p.note !== undefined && (typeof p.note !== 'string' || p.note.length > 1000)) {
+    out.push('payload.note is not valid');
+  }
+  if (p.eventId !== undefined && !(typeof p.eventId === 'string' && UUID.test(p.eventId))) {
+    out.push('payload.eventId is not valid');
+  }
+  return out;
 }

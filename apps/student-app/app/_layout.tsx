@@ -7,12 +7,13 @@ import { ThemeProvider, Screen, StateView, TextStyleAdjustContext, useTheme } fr
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { queryClient, useAuthStore } from '@school-erp/mobile-core';
 import { landingRouteAfterSignIn, useSession } from '@/state/session';
+import { isLive } from '@/core/api/live';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { i18n, useLanguage } from '@/i18n';
 import { devanagariTextStyle } from '@/i18n/devanagari';
 
-/** Temporary: open straight on Home with no login. Set to false to bring sign-in back. */
-const SKIP_LOGIN = true;
+/** Temporary: the sample-data app opens straight on Home. With the school's server, sign in first. */
+const SKIP_LOGIN = !isLive;
 
 function RootNavigationGate() {
   const { isDark } = useTheme();

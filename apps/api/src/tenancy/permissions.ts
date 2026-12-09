@@ -21,6 +21,23 @@ export const PERMISSIONS = [
   'attendance.read',
   'attendance.mark',
   'attendance.manage',
+  'notices.read',
+  'notices.publish',
+  'calendar.read',
+  'calendar.manage',
+  'homework.read',
+  'homework.manage',
+  'homework.own',
+  'exams.manage',
+  'marks.read',
+  'marks.enter',
+  'marks.correct',
+  'timetable.read',
+  'timetable.manage',
+  'leave.apply',
+  'leave.decide',
+  'substitutions.manage',
+  'notifications.read',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

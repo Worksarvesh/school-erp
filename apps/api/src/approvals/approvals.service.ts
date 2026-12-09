@@ -1,3 +1,4 @@
+import { CalendarService } from '../calendar/calendar.service.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import {
@@ -80,6 +81,7 @@ export class ApprovalsService {
     private readonly staff: StaffService,
     private readonly students: StudentsService,
     private readonly assignments: AssignmentsService,
+    private readonly calendar: CalendarService,
   ) {}
 
   /** Sends a request. A Principal's request applies at once and is stored as approved. */
@@ -401,6 +403,9 @@ export class ApprovalsService {
       });
       return { ref };
     }
+    if (valid.kind === 'holiday') {
+      return { ref: await this.calendar.applyHoliday(tx, tenant, valid.data, requestId) };
+    }
     if (valid.kind === 'staff') {
       const r = await this.staff.createForApproval(tx, tenant, valid.dto, prepared!, requestId);
       await this.audit.recordIn(tx, {
@@ -481,7 +486,7 @@ function approverRole(role: Role): boolean {
 }
 
 function payloadOf(valid: ValidPayload): Record<string, unknown> {
-  return valid.kind === 'record' ? valid.data : { ...valid.dto };
+  return valid.kind === 'record' || valid.kind === 'holiday' ? { ...valid.data } : { ...valid.dto };
 }
 
 /** API shape of a request. */

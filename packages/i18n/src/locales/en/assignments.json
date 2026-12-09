@@ -3,7 +3,8 @@
   "tabs": {
     "upcoming": "Upcoming",
     "past": "Past",
-    "submitted": "Submitted"
+    "submitted": "Submitted",
+    "done": "Done"
   },
   "filterMenuA11y": "Filter menu",
   "searchPlaceholder": "Search subjects, records",
@@ -29,7 +30,9 @@
     "viewLessA11y": "View less",
     "viewMoreA11y": "View more about {{subject}}",
     "viewLess": "View Less",
-    "viewMore": "View More"
+    "viewMore": "View More",
+    "doneOn": "Done {{date}}",
+    "marksGot": "Marks: {{marks}} / {{total}}"
   },
   "chooseSubject": "Choose subject",
   "chooseChapter": "Choose chapter",
@@ -73,7 +76,8 @@
     "submitLateA11y": "Submit late",
     "submitA11y": "Submit assignment",
     "submitLate": "Submit Late",
-    "hint": "Write an answer or add a Drive link to submit."
+    "hint": "Write an answer or add a Drive link to submit.",
+    "teacherMarks": "Your teacher marks this as done."
   },
   "due": {
     "today": "Due today",

@@ -28,5 +28,30 @@
     "notices": "School Notices",
     "career": "Career Guidance",
     "events": "Events"
+  },
+  "carousel": {
+    "previous": "Previous feature",
+    "next": "Next feature",
+    "show": "Show {{name}}",
+    "attendance": {
+      "title": "Attendance",
+      "description": "Track your daily attendance, monitor your progress and stay regular at school."
+    },
+    "notices": {
+      "title": "School Notices",
+      "description": "Never miss an announcement. Read the latest circulars and updates from school."
+    },
+    "timetable": {
+      "title": "Time Table",
+      "description": "See your classes for the day, subject teachers and period timings at a glance."
+    },
+    "homework": {
+      "title": "Home Work",
+      "description": "Check pending homework, due dates and submit your work on time."
+    },
+    "puzzle": {
+      "title": "Puzzle",
+      "description": "Sharpen your mind with fun puzzles and brain teasers every day."
+    }
   }
 }

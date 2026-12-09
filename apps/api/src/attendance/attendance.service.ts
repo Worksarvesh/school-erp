@@ -40,9 +40,10 @@ const err = (status: HttpStatus, code: string, message: string) =>
 /**
  * Attendance registers (`attendance_registers`, `attendance_marks`, owned by this module).
  * Daily: the section's class teacher. Period: the section's subject teacher for that subject, or
- * its class teacher. Teachers save only today's sheets, except that the class teacher corrects
- * past daily sheets of the academic year; members with attendance.manage (Admin) correct any past
- * day. Saving replaces the whole sheet, so a retried request changes nothing.
+ * its class teacher. Teachers save only today's sheets; only members with attendance.manage (Admin)
+ * correct a sheet afterwards (or one they do not teach), with a reason, and the audit entry keeps
+ * each student's old and new status (user decision 2026-12-09). Saving replaces the whole sheet,
+ * so a retried request changes nothing.
  */
 @Injectable()
 export class AttendanceService {
@@ -352,6 +353,7 @@ export class AttendanceService {
       ? false
       : await this.checkWrite(tenant, dto.sectionId, dto.date, null);
     const roster = await this.roster(tenant, dto.sectionId);
+    const reason = reasonFor(correction, dto.reason);
     const marks = checkMarks(dto.marks, roster);
     const row = await this.write(tenant, async (tx) => {
       const existing = await tx.attendanceRegister.findFirst({
@@ -387,14 +389,20 @@ export class AttendanceService {
           data: { takenBy: tenant.userId, substitutionId, updatedBy: tenant.userId },
         });
       }
-      await putMarks(tx, tenant.schoolId, id, marks);
+      const changes = await putMarks(tx, tenant.schoolId, id, marks);
       await this.audit.recordIn(tx, {
         action: 'attendance.daily_saved',
         schoolId: tenant.schoolId,
         actorUserId: tenant.userId,
         targetType: 'attendance_register',
         targetId: id,
-        metadata: { correction, substitute: !!substitutionId, ...counts(marks) },
+        metadata: {
+          correction,
+          substitute: !!substitutionId,
+          ...counts(marks),
+        },
+        ...reason,
+        ...changes,
       });
       return tx.attendanceRegister.findUniqueOrThrow({ where: { id }, select: REGISTER });
     });
@@ -404,10 +412,11 @@ export class AttendanceService {
   async savePeriod(tenant: TenantContext, dto: SavePeriodDto) {
     const correction = await this.checkWrite(tenant, dto.sectionId, dto.date, dto.subjectId);
     const roster = await this.roster(tenant, dto.sectionId);
+    const reason = reasonFor(correction, dto.reason);
     const marks = checkMarks(dto.marks, roster);
     const row = await this.write(tenant, async (tx) => {
       const id = await this.periodRegister(tx, tenant, dto, correction, null);
-      await putMarks(tx, tenant.schoolId, id, marks);
+      const changes = await putMarks(tx, tenant.schoolId, id, marks);
       await this.audit.recordIn(tx, {
         action: 'attendance.period_saved',
         schoolId: tenant.schoolId,
@@ -415,6 +424,8 @@ export class AttendanceService {
         targetType: 'attendance_register',
         targetId: id,
         metadata: { correction, periodNo: dto.periodNo, ...counts(marks) },
+        ...reason,
+        ...changes,
       });
       return tx.attendanceRegister.findUniqueOrThrow({ where: { id }, select: REGISTER });
     });
@@ -428,6 +439,7 @@ export class AttendanceService {
   async copyFromDaily(tenant: TenantContext, dto: PeriodRefDto) {
     const correction = await this.checkWrite(tenant, dto.sectionId, dto.date, dto.subjectId);
     const roster = await this.roster(tenant, dto.sectionId);
+    const reason = reasonFor(correction, dto.reason);
     const onRoster = new Set(roster.map((r) => r.studentId));
     const row = await this.write(tenant, async (tx) => {
       const daily = await tx.attendanceRegister.findFirst({
@@ -443,7 +455,7 @@ export class AttendanceService {
       }
       const marks = daily.marks.filter((m) => onRoster.has(m.studentId));
       const id = await this.periodRegister(tx, tenant, dto, correction, daily.id);
-      await putMarks(tx, tenant.schoolId, id, marks);
+      const changes = await putMarks(tx, tenant.schoolId, id, marks);
       await this.audit.recordIn(tx, {
         action: 'attendance.period_copied',
         schoolId: tenant.schoolId,
@@ -451,6 +463,8 @@ export class AttendanceService {
         targetType: 'attendance_register',
         targetId: id,
         metadata: { correction, periodNo: dto.periodNo, ...counts(marks) },
+        ...reason,
+        ...changes,
       });
       return tx.attendanceRegister.findUniqueOrThrow({ where: { id }, select: REGISTER });
     });
@@ -568,14 +582,8 @@ export class AttendanceService {
     if (allowed && date === today) {
       return false;
     }
-    // The class teacher corrects their section's daily sheet on any past day of its academic
-    // year (user decision 2026-12-07), audited as a correction like the Admin's.
-    if (subjectId === null && classTeacher) {
-      const year = await this.academics.sectionYear(tenant.schoolId, sectionId);
-      if (year && year.startsOn <= date && date <= year.endsOn) {
-        return true;
-      }
-    }
+    // Afterwards (or on a sheet they do not teach) only attendance.manage corrects, with a reason
+    // (user decision 2026-12-09; teachers no longer correct past days).
     const manage = await this.tenancy.checkAccess(
       tenant.schoolId,
       tenant.userId,
@@ -593,7 +601,11 @@ export class AttendanceService {
           : 'You do not teach this subject in this section',
       );
     }
-    throw err(HttpStatus.FORBIDDEN, 'day_closed', 'Attendance can be changed only on the same day');
+    throw err(
+      HttpStatus.FORBIDDEN,
+      'day_closed',
+      'Attendance can be changed only on the same day; ask the Admin for a correction',
+    );
   }
 
   /** The roster and the section's academic year from its start to today (or the year's end). */
@@ -686,12 +698,31 @@ function checkMarks(
   return marks;
 }
 
+/** A correction needs a reason; returns it for the audit metadata. */
+function reasonFor(correction: boolean, reason: string | undefined): { reason?: string } {
+  if (!correction) return {};
+  const why = reason?.trim();
+  if (!why) {
+    throw err(HttpStatus.BAD_REQUEST, 'reason_required', 'Give a reason for this correction');
+  }
+  return { reason: why };
+}
+
+/** Writes the sheet's marks; returns the changed students' old and new status (by student id) for the audit. */
 async function putMarks(
   tx: Tx,
   schoolId: string,
   registerId: string,
   marks: { studentId: string; status: 'present' | 'absent' }[],
-) {
+): Promise<{ oldValue: Record<string, string | null>; newValue: Record<string, string> }> {
+  const before = new Map(
+    (
+      await tx.attendanceMark.findMany({
+        where: { registerId },
+        select: { studentId: true, status: true },
+      })
+    ).map((m) => [m.studentId, m.status as string]),
+  );
   for (const m of marks) {
     await tx.attendanceMark.upsert({
       where: { schoolId_registerId_studentId: { schoolId, registerId, studentId: m.studentId } },
@@ -699,6 +730,13 @@ async function putMarks(
       update: { status: m.status },
     });
   }
+  const changed = marks.filter((m) => before.get(m.studentId) !== m.status);
+  return {
+    oldValue: Object.fromEntries(
+      changed.map((m) => [m.studentId, before.get(m.studentId) ?? null]),
+    ),
+    newValue: Object.fromEntries(changed.map((m) => [m.studentId, m.status])),
+  };
 }
 
 function counts(marks: { status: string }[]) {

@@ -6,19 +6,19 @@ Migration: `apps/api/prisma/migrations/20261205100000_attendance`. Tests: `apps/
 
 ## Rules
 
-| Rule         | Detail                                                                                                                                                                  |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tables       | `attendance_registers` (one sheet) and `attendance_marks` (one student on one sheet), both with RLS. Owned by the attendance module                                     |
-| Daily sheet  | One per section and day. Only the section's **class teacher** takes it                                                                                                  |
-| Period sheet | One per section, day and period (1-15), with the subject. The **subject teacher** of that subject in that section, or the class teacher                                 |
-| Copy         | `copy-from-daily` ("Mark same attendance as class teacher") copies today's daily sheet into the period sheet once. Later changes on either sheet do not touch the other |
-| Statuses     | `present` and `absent` only (no Late)                                                                                                                                   |
-| Whole sheet  | A save sends every student with an active enrollment in the section, once. Missing, extra or repeated students are refused                                              |
-| Idempotent   | Saving replaces the sheet, so a retried request changes nothing. `Idempotency-Key` is accepted and needs no server storage                                              |
-| Same day     | Teachers write only today's sheets (India time). No future days for anyone                                                                                              |
-| Corrections  | Members with `attendance.manage` (Admin) save any past day; audited with `correction: true`                                                                             |
-| Audit        | `attendance.daily_saved`, `attendance.period_saved`, `attendance.period_copied` (counts only, no names)                                                                 |
-| Not yet      | Monthly partitions (slice 8 hardening), timetable-driven periods (slice 7), notifications to parents (slice 5 notifications)                                            |
+| Rule         | Detail                                                                                                                                                                                                                                                                 |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tables       | `attendance_registers` (one sheet) and `attendance_marks` (one student on one sheet), both with RLS. Owned by the attendance module                                                                                                                                    |
+| Daily sheet  | One per section and day. Only the section's **class teacher** takes it                                                                                                                                                                                                 |
+| Period sheet | One per section, day and period (1-15), with the subject. The **subject teacher** of that subject in that section, or the class teacher                                                                                                                                |
+| Copy         | `copy-from-daily` ("Mark same attendance as class teacher") copies today's daily sheet into the period sheet once. Later changes on either sheet do not touch the other                                                                                                |
+| Statuses     | `present` and `absent` only (no Late)                                                                                                                                                                                                                                  |
+| Whole sheet  | A save sends every student with an active enrollment in the section, once. Missing, extra or repeated students are refused                                                                                                                                             |
+| Idempotent   | Saving replaces the sheet, so a retried request changes nothing. `Idempotency-Key` is accepted and needs no server storage                                                                                                                                             |
+| Same day     | Teachers write only today's sheets (India time). No future days for anyone                                                                                                                                                                                             |
+| Corrections  | Only members with `attendance.manage` (Admin) change a past day or a sheet they do not teach, with a required `reason` (`400 reason_required`); audited with `correction: true`, the reason, and each changed student's old and new status (`old_value` / `new_value`) |
+| Audit        | `attendance.daily_saved`, `attendance.period_saved`, `attendance.period_copied` (counts only, no names)                                                                                                                                                                |
+| Not yet      | Monthly partitions (slice 8 hardening), timetable-driven periods (slice 7), notifications to parents (slice 5 notifications)                                                                                                                                           |
 
 ## Permissions (seeded by the migration)
 
@@ -41,7 +41,7 @@ Migration: `apps/api/prisma/migrations/20261205100000_attendance`. Tests: `apps/
 | `PUT /v1/schools/:schoolId/attendance/period`                  | `attendance.mark` | `{ sectionId, date, periodNo, subjectId, marks }`                                                                                                                                                                                 |
 | `POST /v1/schools/:schoolId/attendance/period/copy-from-daily` | `attendance.mark` | `{ sectionId, date, periodNo, subjectId }`; `409 daily_not_taken` before the daily sheet                                                                                                                                          |
 
-Who writes: a teacher saves their own sheets on the same day. The class teacher also corrects the daily sheet on any past day of the section's academic year, and the Admin (`attendance.manage`) any day; both are audited with `correction: true`. Otherwise `403 day_closed`.
+Who writes: a teacher saves their own sheets on the same day only (since 2026-12-09 the class teacher no longer corrects past days). The Admin (`attendance.manage`) corrects any day with a `reason` in the body; the audit entry has `correction: true`, the reason, and the old and new status of every student who changed. A teacher on a past day gets `403 day_closed`.
 
 Errors: `400 future_date`, `400 marks_incomplete`, `400 student_not_in_section`, `400 duplicate_student`, `403 not_class_teacher`, `403 not_subject_teacher`, `403 day_closed`, `404 section_not_found`, `409 daily_not_taken`, `409 period_taken` (period already taken for another subject), `409 attendance_busy` (two first saves at the same moment; try again).
 

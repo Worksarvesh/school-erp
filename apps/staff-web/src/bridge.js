@@ -2644,8 +2644,10 @@
             ') 24%,var(--card));'
           : '',
         lab = d + ' ' + MONTH[mo] + (s ? ', ' + s : hol ? ', ' + hol.name : sun ? ', Sunday' : '');
+      /* Teachers change only today's mark; later corrections are the Admin's (2026-12-09). */
       var tap =
           ed &&
+          iso === now &&
           md.days.some(function (x) {
             return x.date === iso;
           }),
@@ -2678,14 +2680,18 @@
       tools = !canEdit
         ? ''
         : ed
-          ? '<p class="note">Tap a day to switch between P and A.' +
+          ? '<p class="note">Tap today to switch between P and A.' +
             (nch ? ' ' + nch + (nch === 1 ? ' day' : ' days') + ' changed.' : '') +
             '</p><div class="btns"><button class="bt ol" data-act="athEx">Cancel</button><button class="bt" data-act="athEs"' +
             (nch ? '' : ' disabled') +
             '>Save changes</button></div>'
           : '';
     var editBtn =
-      canEdit && !ed && md.days.length
+      canEdit &&
+      !ed &&
+      md.days.some(function (x) {
+        return x.date === now;
+      })
         ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="bt ol" style="flex:0 0 auto;width:auto;padding:8px 18px" data-act="athEo:' +
           h.esc(arg) +
           '">Edit</button></div>'

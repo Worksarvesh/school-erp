@@ -270,7 +270,7 @@ System design v1 has daily attendance only. The user asked for period attendance
 - The copy is a one-time snapshot (`source = copied_from_daily`, `copied_from_id`); after it the period sheet is edited on its own ("Copy ek baar, phir alag").
 - Statuses are present and absent only (the staff app no longer has Late).
 - Teachers write only the same day; the Admin (`attendance.manage`) corrects any day, audited (V1.2 "direct Admin attendance correction").
-- Changed 2026-12-07 (user: "teacher whole year ki attendance edit kar sakta hai"): the class teacher also corrects their section's daily sheet on any past day of its academic year, audited as a correction (`correction: true`). Subject teachers' period sheets stay same-day. In staff-web: "Edit attendance" under a student's month calendar.
+- **Superseded 2026-12-09** (see "Backend batch 1": past days are corrected by the Admin only, with a reason). Was: Changed 2026-12-07 (user: "teacher whole year ki attendance edit kar sakta hai"): the class teacher also corrects their section's daily sheet on any past day of its academic year, audited as a correction (`correction: true`). Subject teachers' period sheets stay same-day. In staff-web: "Edit attendance" under a student's month calendar.
 - Who teaches what comes from `teacher_assignments` and the class-teacher section through the staff module's exported service; the roster from the students module's exported service.
 - Saving replaces the whole sheet, so retries are idempotent without an idempotency-key store. Monthly partitions are deferred to slice 8 hardening; the period number is chosen by the teacher until the timetable slice (7).
 
@@ -315,7 +315,7 @@ The user chose who publishes notices ("Principal + VP + Admin") and gave `School
 - The weekly timetable is stored by the API first (`timetable` module); affected periods and free teachers come from it.
 - A new `leave` module owns `leave_requests` and `substitutions`. Substitutes are assigned manually, one per period.
 - Attendance period: Period 1. A substitute reads only the assigned class on the assigned date, and marks only from Period 1.
-- The class teacher can still correct their own class's past daily attendance (the 2026-12-07 rule stays); a substitute only the same day.
+- ~~The class teacher can still correct their own class's past daily attendance (the 2026-12-07 rule stays)~~ **Superseded 2026-12-09:** teachers change only the same day. A substitute only the same day.
 - Assumption, still to confirm: a class teacher who is present but has no first period can mark their own class that day.
 - In-app notifications now; push later.
 
@@ -402,3 +402,4 @@ Re-enabled fees, puzzle, community, assignments in the Student App for V1 testin
 ## Backend batch 1, 2026-12-09 (decided by the user after the backend audit)
 
 - **Staff leave is decided by the Principal or a Vice Principal only.** The Admin no longer holds `leave.decide` (migration `20261214100000_admin_no_leave_decide`; the key is not grantable). The Admin still applies for their own leave and assigns substitutes (`substitutions.manage`).
+- **Attendance corrections: Admin only, with a reason.** Teachers (class teacher included) change attendance only on the same day; afterwards, or on a sheet they do not teach, only `attendance.manage` (the Admin) corrects it. Every correction needs a `reason` (`400 reason_required`), and its audit entry keeps the reason and each changed student's old and new status (`old_value` / `new_value`, keyed by student id). Supersedes the 2026-12-07 rule that let the class teacher correct any past day of the year. In staff-web the class teacher's "Edit" under a student's month changes only today.

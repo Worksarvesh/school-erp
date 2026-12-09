@@ -239,17 +239,13 @@ describe('daily attendance', () => {
     expect(await auditRows('attendance.daily_saved')).toHaveLength(2);
   });
 
-  it('a future day is refused; the class teacher corrects a past day of the year, audited', async () => {
+  it('a future day is refused; no teacher changes a past day, not even the class teacher', async () => {
     const future = await as('t1').put('/attendance/daily', daily(TOMORROW)).expect(400);
     expect(future.body.error.code).toBe('future_date');
-    await as('t1')
+    const past = await as('t1')
       .put('/attendance/daily', daily(shift(-2)))
-      .expect(200);
-    const rows = await auditRows('attendance.daily_saved');
-    expect(rows.at(-1)!.metadata).toMatchObject({ correction: true });
-    // Before the academic year (starts 2026-04-01) the day stays closed.
-    const before = await as('t1').put('/attendance/daily', daily('2026-03-31')).expect(403);
-    expect(before.body.error.code).toBe('day_closed');
+      .expect(403);
+    expect(past.body.error.code).toBe('day_closed');
   });
 
   it("a subject teacher's past period stays closed", async () => {
@@ -259,11 +255,41 @@ describe('daily attendance', () => {
     expect(res.body.error.code).toBe('day_closed');
   });
 
-  it('the Admin corrects a past day, audited as a correction', async () => {
-    const res = await as('admin').put('/attendance/daily', daily(YESTERDAY)).expect(200);
+  it('the Admin corrects only with a reason; the audit keeps each old and new status', async () => {
+    const none = await as('admin')
+      .put('/attendance/daily', daily(shift(-2)))
+      .expect(400);
+    expect(none.body.error.code).toBe('reason_required');
+    const blank = await as('admin')
+      .put('/attendance/daily', { ...daily(TODAY), reason: '  ' })
+      .expect(400);
+    expect(blank.body.error.code).toBe('reason_required');
+    await as('admin')
+      .put('/attendance/daily', { ...daily(shift(-2)), reason: 'Register was not entered' })
+      .expect(200);
+    await as('admin')
+      .put('/attendance/daily', {
+        ...daily(YESTERDAY, sheet('absent', 'absent', 'present')),
+        reason: 'First entry',
+      })
+      .expect(200);
+    const res = await as('admin')
+      .put('/attendance/daily', { ...daily(YESTERDAY), reason: 'Student was in class' })
+      .expect(200);
     expect(res.body.takenBy).toBe(U.admin);
-    const rows = await auditRows('attendance.daily_saved');
-    expect(rows.at(-1)!.metadata).toMatchObject({ correction: true, present: 2, absent: 1 });
+    const { rows } = await owner.query<{
+      metadata: Record<string, unknown>;
+      reason: string;
+      old_value: Record<string, unknown>;
+      new_value: Record<string, unknown>;
+    }>(
+      `SELECT metadata, reason, old_value, new_value FROM audit_logs
+        WHERE action = 'attendance.daily_saved' ORDER BY created_at DESC LIMIT 1`,
+    );
+    expect(rows[0]!.metadata).toMatchObject({ correction: true, present: 2, absent: 1 });
+    expect(rows[0]!.reason).toBe('Student was in class');
+    expect(rows[0]!.old_value).toEqual({ [ST[0]!]: 'absent' });
+    expect(rows[0]!.new_value).toEqual({ [ST[0]!]: 'present' });
   });
 
   it('an unknown section is 404', async () => {
@@ -404,7 +430,10 @@ describe('history: months and one student', () => {
   const OCT = '2026-10-15';
   beforeAll(async () => {
     await as('admin')
-      .put('/attendance/daily', daily(OCT, sheet('present', 'absent', 'absent')))
+      .put('/attendance/daily', {
+        ...daily(OCT, sheet('present', 'absent', 'absent')),
+        reason: 'Back-filled register',
+      })
       .expect(200);
   });
 

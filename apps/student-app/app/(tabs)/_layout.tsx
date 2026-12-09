@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { WebColumn } from '@/components';
 import { FEATURES } from '@/config/features';
 
-/** Every tab, in order (approved design: floating bar; V1 shows Home, Academic, Profile). */
+/** Every tab, in order (approved design: floating bar, sizes as in commit 6e5e646). */
 const ALL_TABS = [
   {
     name: 'index',
@@ -40,7 +40,7 @@ export const TABS = ALL_TABS.filter(
 const INACTIVE = '#5F6B8A';
 const INDICATOR = '#7B5CF0';
 /** Space the floating bar covers; non-Home tabs add it as bottom padding so nothing is hidden. */
-const BAR_SPACE = scaled(76);
+const BAR_SPACE = scaled(100);
 
 type TabBarProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -55,18 +55,18 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
       pointerEvents="box-none"
       style={{
         position: 'absolute',
-        left: scaled(28),
-        right: scaled(28),
+        left: scaled(20),
+        right: scaled(20),
         bottom: insets.bottom + 6,
       }}
     >
       <View
         style={{
-          height: scaled(62),
-          paddingHorizontal: 4,
+          height: scaled(90),
+          paddingBottom: scaled(12),
           flexDirection: 'row',
           alignItems: 'center',
-          borderRadius: 28,
+          borderRadius: 36,
           backgroundColor: '#FFFFFF',
           shadowColor: '#3B2A7A',
           shadowOpacity: 0.16,
@@ -95,14 +95,14 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
               <Image
                 source={tab.icon}
                 resizeMode="contain"
-                style={{ width: scaled(26), height: scaled(26) }}
+                style={{ width: scaled(34), height: scaled(34) }}
               />
               <Text
                 numberOfLines={1}
                 maxFontSizeMultiplier={1}
                 style={{
                   marginTop: 2,
-                  fontSize: scaled(10.5),
+                  fontSize: scaled(12),
                   fontWeight: focused ? '700' : '500',
                   color: focused ? INDICATOR : INACTIVE,
                 }}
@@ -111,7 +111,7 @@ function FloatingTabBar({ state, navigateToTab, insets }: TabBarProps) {
               </Text>
               <View
                 style={{
-                  marginTop: 2,
+                  marginTop: 3,
                   width: 28,
                   height: 4,
                   borderRadius: 2,

@@ -8,7 +8,6 @@ import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { classParts, firstName, useAccount } from '@/api/account';
 import { mockStudent } from '@/mock/student';
-import { FeatureCarousel } from '../components/FeatureCarousel';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
 import { FEATURES } from '@/config/features';
@@ -19,6 +18,7 @@ const HOME = {
   text: '#111827',
   muted: '#6B7280',
   tileBg: '#F7F3FF',
+  hero: '#F1EBFF',
   red: '#DC2626',
 } as const;
 
@@ -31,9 +31,10 @@ const SOFT_SHADOW = {
 } as const;
 
 /**
- * Student App Home: school header, greeting with bell, feature carousel, 8 quick tiles, School Notices
- * and the Career Guidance / Events cards. School, name and class come from the API (useAccount);
- * the bell's unread count and the cards are still mock.
+ * Student App Home: school header, greeting with bell, the "Ready to Learn" hero card, quick tiles,
+ * School Notices and the Career Guidance / Events cards (layout of commit 6e5e646). School, name and
+ * class come from the API (useAccount; the sample student without an API URL); the bell's unread
+ * count and the cards are still mock.
  * The floating tab bar (app/(tabs)/_layout.tsx) overlays the bottom, so the scroll area leaves
  * room for it.
  */
@@ -53,8 +54,8 @@ export function HomeScreen() {
           state={account.isLoading ? 'loading' : 'error'}
           title={account.isLoading ? undefined : t('error.title')}
           description={account.isLoading ? undefined : t('error.body')}
-          actionLabel={account.isError ? tc('actions.retry') : undefined}
-          onAction={account.isError ? account.refetch : undefined}
+          actionLabel={account.isLoading ? undefined : tc('actions.retry')}
+          onAction={account.isLoading ? undefined : account.refetch}
         />
       </SafeAreaView>
     );
@@ -113,7 +114,20 @@ export function HomeScreen() {
           </Pressable>
         </View>
 
-        <FeatureCarousel />
+        <View testID="home-hero" style={[styles.hero, SOFT_SHADOW]}>
+          <View style={styles.flex}>
+            <Text style={styles.heroTitle}>{t('hero.title')}</Text>
+            <Text style={styles.heroSubtitle}>
+              {t(FEATURES.assignments ? 'hero.subtitle' : 'hero.subtitleNoAssignments')}
+            </Text>
+          </View>
+          <Image
+            source={require('../../../../assets/images/home/hero.png')}
+            accessibilityElementsHidden
+            resizeMode="cover"
+            style={styles.heroArt}
+          />
+        </View>
 
         <View style={styles.grid}>
           {QUICK_ACTIONS.map((a) => (
@@ -227,7 +241,21 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 18, rowGap: 18 },
+  hero: {
+    marginTop: 14,
+    minHeight: 140,
+    borderRadius: 24,
+    backgroundColor: HOME.hero,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  heroTitle: { color: HOME.text, fontSize: 17, fontWeight: '500' },
+  heroSubtitle: { color: '#4B5563', fontSize: 12, lineHeight: 18, marginTop: 10 },
+  heroArt: { width: 118, height: 98, borderRadius: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 22, rowGap: 18 },
   tile: { width: '25%', alignItems: 'center' },
   iconBox: {
     width: 52,

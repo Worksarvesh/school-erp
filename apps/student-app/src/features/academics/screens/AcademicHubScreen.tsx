@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -9,6 +9,8 @@ import {
   ATTENDANCE_COLORS,
   AttendanceSummary,
 } from '@/features/attendance/components/AttendanceSummary';
+import { isLive } from '@/core/api/live';
+import { StudentData } from '@/core/api/student-data';
 import { mockHomeworkDue, type MockHomeworkDue } from '@/mock/academic';
 import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
@@ -47,7 +49,24 @@ export function AcademicHubScreen() {
   const { t: tc } = useTranslation('common');
   const f = useFormat();
 
-  const homework = useMemo(() => mockHomeworkDue(), []);
+  // Live: the student's pending homework, soonest first; sample mode: the design's two items.
+  const sample = useMemo(() => mockHomeworkDue(), []);
+  const [live, setLive] = useState<MockHomeworkDue[]>([]);
+  useEffect(() => {
+    if (!isLive) return;
+    StudentData.homework().then(
+      (list) =>
+        setLive(
+          list
+            .filter((h) => h.status === 'pending')
+            .map((h) => ({ id: h.id, title: h.title, dueAt: new Date(h.dueDate) }))
+            .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
+            .slice(0, 3),
+        ),
+      () => undefined,
+    );
+  }, []);
+  const homework = isLive ? live : sample;
 
   return (
     <Screen scrollable contentContainerStyle={styles.content}>

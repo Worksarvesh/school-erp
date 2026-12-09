@@ -1,3 +1,5 @@
+import { isLive } from '@/core/api/live';
+
 /**
  * THE switch for screens that are not on the real API yet (S1).
  *
@@ -10,8 +12,10 @@
  *
  * true: those screens show their mock data, as before. false: their routes show "Coming soon"
  * instead, for a build that must not show invented data. The README lists the same screens.
+ * Since 2026-12-09 (pilot): mock data only in sample mode; the real app (EXPO_PUBLIC_API_URL) never
+ * shows it.
  */
-export const USE_MOCK_DATA_FOR_UNWIRED_SCREENS = true;
+export const USE_MOCK_DATA_FOR_UNWIRED_SCREENS = !isLive;
 
 /** Top-level routes of the screens above. */
 const MOCK_ROUTES = ['notifications'];

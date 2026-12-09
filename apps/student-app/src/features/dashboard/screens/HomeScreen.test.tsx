@@ -49,6 +49,7 @@ describe('Home (layout of commit 6e5e646, real student)', () => {
       'quick-exam',
     ]);
     expect(screen.getByTestId('school-notices')).toBeTruthy();
+    expect(screen.getByTestId('events')).toBeTruthy(); // sample mode keeps the design's card
   });
 
   it('shows the error state with Retry when the account cannot be read, and retries', async () => {

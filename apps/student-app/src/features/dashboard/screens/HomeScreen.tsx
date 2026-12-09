@@ -12,6 +12,7 @@ import { mockStudent } from '@/mock/student';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
 import { FEATURES } from '@/config/features';
+import { isLive } from '@/core/api/live';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -62,7 +63,8 @@ export function HomeScreen() {
       </SafeAreaView>
     );
   }
-  const unreadNotices = mockStudent.unreadNotices; // MOCK: notices are not on the API yet
+  // Sample count only without the API; the real app has no unread count yet, so no dot.
+  const unreadNotices = isLive ? 0 : mockStudent.unreadNotices;
   const name = firstName(s.fullName);
   const c = classParts(s);
   const classLabel = c.className
@@ -174,8 +176,9 @@ export function HomeScreen() {
             />
             <FeatureCard testID="events" title={t('cards.events')} />
           </View>
-        ) : (
-          // Career guidance is out of V1: Events takes the whole row.
+        ) : isLive ? null : (
+          // Career guidance is out of V1: Events takes the whole row. Events has no screen or data
+          // yet, so the real app (EXPO_PUBLIC_API_URL) leaves the empty card out; sample mode keeps it.
           <FeatureCard testID="events" title={t('cards.events')} wide />
         )}
       </ScrollView>

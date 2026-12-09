@@ -80,9 +80,18 @@ function loadOtpConfig(
   if (provider !== 'fixed') {
     throw new Error('OTP_PROVIDER must be set to "fixed" or "disabled" (sms is not built yet)');
   }
+  // Pilot staging (Render runs NODE_ENV=production) may opt in; production never can.
+  const stagingOptIn = appEnv === 'staging' && env.ALLOW_FIXED_OTP_ON_STAGING === 'true';
   // Hard guard: a well-known code must never protect real accounts.
-  if (!FIXED_OTP_ENVS.includes(appEnv) || env.NODE_ENV === 'production') {
-    throw new Error('OTP_PROVIDER=fixed is allowed only when APP_ENV is development or test');
+  if (!stagingOptIn && (!FIXED_OTP_ENVS.includes(appEnv) || env.NODE_ENV === 'production')) {
+    throw new Error(
+      'OTP_PROVIDER=fixed is allowed only when APP_ENV is development or test ' +
+        '(or staging with ALLOW_FIXED_OTP_ON_STAGING=true)',
+    );
+  }
+  // A public server must not use the default code everyone knows.
+  if (stagingOptIn && (!env.OTP_FIXED_CODE || env.OTP_FIXED_CODE === DEFAULT_FIXED_OTP)) {
+    throw new Error('Staging with a fixed OTP needs its own OTP_FIXED_CODE (not 999999)');
   }
   const code = env.OTP_FIXED_CODE || DEFAULT_FIXED_OTP;
   if (!/^\d{6}$/.test(code)) {

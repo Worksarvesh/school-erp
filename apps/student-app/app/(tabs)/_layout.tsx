@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { WebColumn } from '@/components';
 import { FEATURES } from '@/config/features';
 
-/** Every tab, in order (approved design: floating bar with 5 tabs). */
+/** Every tab, in order (approved design: floating bar; V1 shows Home, Academic, Profile). */
 const ALL_TABS = [
   {
     name: 'index',
@@ -31,8 +31,11 @@ const ALL_TABS = [
   },
 ] as const;
 
-/** The visible tabs: Fees only when its feature is on (out of V1). */
-export const TABS = ALL_TABS.filter((tab) => tab.name !== 'fees' || FEATURES.fees);
+/** The visible tabs: Fees and Community only when their feature is on (out of V1). */
+export const TABS = ALL_TABS.filter(
+  (tab) =>
+    (tab.name !== 'fees' || FEATURES.fees) && (tab.name !== 'messages' || FEATURES.community),
+);
 
 const INACTIVE = '#5F6B8A';
 const INDICATOR = '#7B5CF0';

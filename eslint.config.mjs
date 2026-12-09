@@ -36,6 +36,28 @@ export default tseslint.config(
     rules: { '@typescript-eslint/consistent-type-imports': 'off' },
   },
   {
+    // The API runs as compiled JS and must never load a workspace package at runtime (they ship
+    // TypeScript, so Node fails with ERR_MODULE_NOT_FOUND). Keep an API copy instead, with a spec
+    // that compares it (src/common/mediums.spec.ts). Type-only imports are erased and are fine.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: ['apps/api/src/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@school-erp/*'],
+              allowTypeImports: true,
+              message:
+                'No runtime import of workspace packages in the API: keep an API copy (see src/common/mediums.ts).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Runs in the browser and reads the design's own globals (S, STU, render, ...), so no-undef
     // can't know them; storage access is wrapped in empty catch blocks on purpose.
     files: ['apps/staff-web/src/*.js'],
@@ -117,4 +139,10 @@ export default tseslint.config(
     rules: { 'no-empty': ['error', { allowEmptyCatch: true }] },
   },
   prettier,
+  {
+    // CommonJS: Expo's app.config.js and the shared release URL check (packages/config).
+    files: ['apps/*/app.config.js', 'packages/config/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );

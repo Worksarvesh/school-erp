@@ -16,10 +16,10 @@ import { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@school-erp/i18n';
-import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuthStore } from '@school-erp/mobile-core';
-import { useSession } from '@/state/session';
+import { useAccount } from '@/api/account';
+import { studentApi } from '@/api/studentApi';
 import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
@@ -37,26 +37,27 @@ const SECTION_ICON: Record<SectionId, typeof User> = {
 
 /**
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
- * sections. Each row opens the section screen. MOCK data only.
+ * sections. Each row opens the section screen. Data from GET /v1/me/student.
  */
 export function ProfileScreen() {
   const router = useRouter();
-  const logout = useAuthStore((s) => s.logout);
-  const saved = useSession((s) => s.optionalProfile);
+  const account = useAccount();
   const { t } = useTranslation('profile');
   const { t: tc } = useTranslation('common');
   const language = useLanguage((s) => s.language);
   const setLanguage = useLanguage((s) => s.setLanguage);
   const [languageOpen, setLanguageOpen] = useState(false);
-  const summary = profileSummary(saved, t);
   const f = useFormat();
-  const sections = profileSections(saved, t, f.monthsShort);
+  const card = account.student;
+  const summary = card ? profileSummary(card, t) : null;
+  const sections = card ? profileSections(card, t, f.monthsShort) : [];
 
   const open = (id: SectionId) =>
     router.push({ pathname: '/profile-section/[section]', params: { section: id } });
 
   const onLogout = async () => {
-    await logout();
+    // Ends the session on the server, then on the device (tokens, API cache, typed fields).
+    await studentApi.signOut();
     router.replace('/(auth)/splash');
   };
 
@@ -65,22 +66,33 @@ export function ProfileScreen() {
       <StatusBar style="dark" />
       <ProfileTopBar title={t('title')} onBack={() => router.replace('/(tabs)')} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.card}>
-          <View style={styles.band} />
-          <View style={styles.photoRing}>
-            <Image
-              source={require('../../../../assets/images/profile/photo.png')}
-              accessibilityLabel={t('photo')}
-              style={styles.photo}
-            />
+        {!summary ? (
+          <StateView
+            testID="profile-state"
+            state={account.isLoading ? 'loading' : 'error'}
+            title={account.isLoading ? undefined : t('error.title')}
+            description={account.isLoading ? undefined : t('error.body')}
+            actionLabel={account.isError ? tc('actions.retry') : undefined}
+            onAction={account.isError ? account.refetch : undefined}
+          />
+        ) : (
+          <View style={styles.card}>
+            <View style={styles.band} />
+            <View style={styles.photoRing}>
+              <Image
+                source={require('../../../../assets/images/profile/photo.png')}
+                accessibilityLabel={t('photo')}
+                style={styles.photo}
+              />
+            </View>
+            <Text style={styles.name}>{summary.fullName}</Text>
+            <Text style={styles.year}>{summary.academicYear}</Text>
+            <View style={styles.chips}>
+              {summary.classLabel ? <Chip label={summary.classLabel} /> : null}
+              {summary.rollLabel ? <Chip label={summary.rollLabel} /> : null}
+            </View>
           </View>
-          <Text style={styles.name}>{summary.fullName}</Text>
-          <Text style={styles.year}>{summary.academicYear}</Text>
-          <View style={styles.chips}>
-            <Chip label={summary.classLabel} />
-            <Chip label={summary.rollLabel} />
-          </View>
-        </View>
+        )}
 
         <View style={styles.menu}>
           {sections.map((section) => (

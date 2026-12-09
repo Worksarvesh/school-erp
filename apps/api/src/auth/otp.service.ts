@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { uuidv7 } from '../common/uuid.js';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { NotEnabledException } from '../common/errors.js';
 import { OtpProvider, type OtpPurpose } from './otp.js';
 
 export const OTP_TTL_SECONDS = 5 * 60;
@@ -25,6 +26,7 @@ export class OtpService {
   ) {}
 
   async issue(phone: string, purpose: OtpPurpose, ip: string | null): Promise<void> {
+    this.requireEnabled();
     const code = this.provider.newCode();
     await this.prisma.$executeRaw`
       SELECT auth_otp_issue(${uuidv7()}::uuid, ${phone}, ${purpose}::otp_purpose,
@@ -33,9 +35,15 @@ export class OtpService {
   }
 
   async verify(phone: string, purposes: OtpPurpose[], code: string): Promise<OtpCheck> {
+    this.requireEnabled();
     const rows = await this.prisma.$queryRaw<{ result: OtpCheck }[]>`
       SELECT auth_otp_verify(${phone}, ${purposes}::otp_purpose[], ${this.hash(code)}) AS result`;
     return rows[0]?.result ?? 'none';
+  }
+
+  /** OTP_PROVIDER=disabled (public staging): no code is ever made or checked. */
+  private requireEnabled(): void {
+    if (this.config.otpProvider === 'disabled') throw new NotEnabledException('OTP sign-in');
   }
 
   private hash(code: string): string {

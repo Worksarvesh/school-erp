@@ -275,8 +275,30 @@ V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework'
     name: 'username examples in the real format',
     find: "var A_DEMO={vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
     replace:
-      "var A_DEMO=BR.live?{vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'}:{vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
+      "var A_DEMO=BR.live?{principal:'name@school.in',vp:'SCH0001VP0001',admin:'SCH0001A0001',teacher:'SCH0001TS0001',staff:'SCH0001NTS0001'}:{vp:'sch0001vp101001',admin:'sch0001a0111',teacher:'sch0001t0201',staff:'sch0001s0301'};",
     count: 2,
+  },
+  // Public staging has no OTP (OTP_PROVIDER=disabled, GET /v1/auth/options): the Principal uses
+  // the existing username/password screen with their email instead of the phone screens.
+  {
+    name: 'principal: password sign-in when OTP is off (role button)',
+    find: "ago(A.role==='principal'?'p-phone':'login')",
+    replace: "ago(A.role==='principal'&&!BR.otpOff?'p-phone':'login')",
+    count: 2,
+  },
+  {
+    name: 'principal: password sign-in when OTP is off (email, not a school username)',
+    find: "else if(!/^sch\\d{4}[a-z]{1,3}\\d{4,6}$/i.test(A.user))E.user='Usernames look like '+A_DEMO[A.role]+'.';",
+    replace:
+      "else if(A.role==='principal'?!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(A.user):!/^sch\\d{4}[a-z]{1,3}\\d{4,6}$/i.test(A.user))E.user=A.role==='principal'?'Enter the email address of your account.':'Usernames look like '+A_DEMO[A.role]+'.';",
+    count: 4,
+  },
+  {
+    name: 'principal: password sign-in when OTP is off (who gave the password)',
+    find: "who=(r==='vp'||r==='admin')?'your Principal':'your school admin'",
+    replace:
+      "who=r==='principal'?'the app team':(r==='vp'||r==='admin')?'your Principal':'your school admin'",
+    count: 4,
   },
   {
     name: 'principal OTP request goes to the API',
@@ -864,5 +886,45 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
     name: 'add teacher: list shows all teachers',
     find: "if(!cn)return card2('All teaching staff',TCH);",
     replace: "if(!cn||BR.live)return card2('All teaching staff',TCH);",
+  },
+  // ---------- school profile, mediums and syllabus (docs/api/school-syllabus.md): the design's
+  // actions are handled by BR.act1; these hand its textbook list, chapter loading and drag order to the API.
+  {
+    name: 'syllabus: suggested textbooks come from the API',
+    find: 'function sylBooks(c,sb,m){var md=medById(m);',
+    replace: 'function sylBooks(c,sb,m){if(BR.live)return BR.sylBooks(c,sb,m);var md=medById(m);',
+  },
+  {
+    name: 'syllabus: a textbook by id from the API',
+    find: 'function bookById(id){return CATB',
+    replace: 'function bookById(id){if(BR.live)return BR.book(id);return CATB',
+  },
+  {
+    name: 'syllabus screen: load its chapters when it opens',
+    find: 'var ms=clsMeds(c);if(ms.indexOf(S.seg.sym)<0)S.seg.sym=ms[0];var m=S.seg.sym,',
+    replace:
+      'var ms=clsMeds(c);if(ms.indexOf(S.seg.sym)<0)S.seg.sym=ms[0];if(BR.live)BR.sylOpen(c,stv,sb,S.seg.sym);var m=S.seg.sym,',
+  },
+  {
+    name: 'syllabus: chapter order after a drag is saved through the API',
+    find: "cur.y.ch=ord.map(function(i){return cur.y.ch[i]});render(true);toast('Chapter order saved')}",
+    replace:
+      "if(BR.live)return BR.sylOrder(cur.y,ord);cur.y.ch=ord.map(function(i){return cur.y.ch[i]});render(true);toast('Chapter order saved')}",
+  },
+  {
+    name: 'principal academic setup: the school profile line from the API',
+    find: "d:'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'",
+    replace:
+      "d:BR.live?BR.profLine():'Maharashtra State Board · <span data-i18n-medium>Semi-English Marathi, English</span>'",
+  },
+  // Security hardening M5 (2026-12-08): bridge.js escapes "&" and "'" in API text as &#38; and &#39;.
+  // esc() leaves exactly those two entities as they are, so "D'Souza" or "Arts & Crafts" never shows
+  // as an entity; every other "&" (and < > ") is escaped as before. The embedded pages esc() puts
+  // into srcdoc contain neither entity, so they reach their frames byte for byte as before.
+  {
+    name: "esc(): API text's &#38; and &#39; stay as they are",
+    find: 'function esc(s){return String(s).replace(/[&<>"]/g,',
+    replace: 'function esc(s){return String(s).replace(/&(?!#3[89];)|[<>"]/g,',
+    count: 2,
   },
 ];

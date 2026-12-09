@@ -45,6 +45,8 @@ export async function launch({ profile, width, height, port, init }) {
   let id = 0;
   const pending = new Map();
   const errors = [];
+  // Content-Security-Policy refusals, from every frame (the srcdoc timetable frames too).
+  const csp = [];
   let loaded = null;
   ws.addEventListener('message', (ev) => {
     const m = JSON.parse(ev.data);
@@ -55,6 +57,11 @@ export async function launch({ profile, width, height, port, init }) {
       errors.push(
         m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text,
       );
+    else if (
+      m.method === 'Log.entryAdded' &&
+      /Content Security Policy/i.test(m.params.entry.text ?? '')
+    )
+      csp.push(m.params.entry.text);
     else if (m.method === 'Page.loadEventFired' && loaded) {
       loaded();
       loaded = null;
@@ -70,6 +77,7 @@ export async function launch({ profile, width, height, port, init }) {
     });
   await send('Page.enable');
   await send('Runtime.enable');
+  await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride', {
     width,
     height,
@@ -80,6 +88,7 @@ export async function launch({ profile, width, height, port, init }) {
 
   const api = {
     errors,
+    csp,
     async go(url) {
       const done = new Promise((r) => {
         loaded = r;

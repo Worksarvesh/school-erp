@@ -12,6 +12,9 @@ import {
 } from 'class-validator';
 import { DATE_PATTERN } from '../common/dates.js';
 
+/** The guardian's relation to the student: a contact field on the student record. */
+export const GUARDIAN_RELATIONS = ['father', 'mother', 'guardian'] as const;
+
 const GENDERS = ['male', 'female', 'other'] as const;
 const STATUSES = ['admitted', 'active', 'inactive', 'transferred'] as const;
 
@@ -43,6 +46,10 @@ export class CreateStudentDto {
   @IsString()
   @Length(6, 20)
   guardianPhone?: string;
+
+  @IsOptional()
+  @IsIn(GUARDIAN_RELATIONS)
+  guardianRelation?: (typeof GUARDIAN_RELATIONS)[number];
 
   @IsOptional()
   @IsString()
@@ -84,6 +91,10 @@ export class UpdateStudentDto {
   @IsString()
   @Length(6, 20)
   guardianPhone?: string;
+
+  @IsOptional()
+  @IsIn(GUARDIAN_RELATIONS)
+  guardianRelation?: (typeof GUARDIAN_RELATIONS)[number];
 
   @IsOptional()
   @IsString()

@@ -8,6 +8,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import { queryClient, useAuthStore } from '@school-erp/mobile-core';
 import { landingRouteAfterSignIn, useSession } from '@/state/session';
 import { isLive } from '@/core/api/live';
+import { isMockRoute, USE_MOCK_DATA_FOR_UNWIRED_SCREENS } from '@/config/mock-data';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { i18n, useLanguage } from '@/i18n';
 import { devanagariTextStyle } from '@/i18n/devanagari';
@@ -23,8 +24,6 @@ function RootNavigationGate() {
 
   const isHydrating = useAuthStore((state) => state.isHydrating);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const sessionHydrated = useSession((state) => state.isHydrated);
-  const role = useSession((state) => state.role);
   const profilePromptSeen = useSession((state) => state.profilePromptSeen);
   const hydrateSession = useAuthStore((state) => state.hydrateSession);
   // A font load error falls back to the system font instead of blocking the app.
@@ -34,12 +33,11 @@ function RootNavigationGate() {
 
   useEffect(() => {
     hydrateSession();
-    void useSession.getState().hydrate();
     void useLanguage.getState().hydrate();
   }, [hydrateSession]);
 
   useEffect(() => {
-    if (isHydrating || !sessionHydrated) return;
+    if (isHydrating) return;
 
     const inAuthGroup = segments[0] === '(auth)';
 
@@ -48,14 +46,16 @@ function RootNavigationGate() {
     } else if (!isAuthenticated && !inAuthGroup) {
       router.replace('/(auth)/splash');
     } else if (isAuthenticated && inAuthGroup) {
-      // Signed in: students see the profile prompt once, everyone else goes Home.
+      // Signed in: the profile prompt once, then Home.
       // (onboarding) and (tabs) are never redirected, so a student can open the profile
       // screen themselves from the Profile tab.
-      router.replace(landingRouteAfterSignIn({ role, profilePromptSeen }));
+      router.replace(landingRouteAfterSignIn({ profilePromptSeen }));
+    } else if (!USE_MOCK_DATA_FOR_UNWIRED_SCREENS && isMockRoute(segments[0])) {
+      router.replace('/coming-soon'); // screens not on the API yet, with sample data turned off
     }
-  }, [isHydrating, sessionHydrated, isAuthenticated, role, profilePromptSeen, segments, router]);
+  }, [isHydrating, isAuthenticated, profilePromptSeen, segments, router]);
 
-  if (isHydrating || !sessionHydrated || !fontsReady || !languageHydrated) {
+  if (isHydrating || !fontsReady || !languageHydrated) {
     return (
       <Screen>
         <StateView state="loading" title={t('app.starting')} />

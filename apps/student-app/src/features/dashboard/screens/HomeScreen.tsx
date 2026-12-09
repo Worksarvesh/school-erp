@@ -2,16 +2,16 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, Bell, School } from 'lucide-react-native';
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image, type ImageSourcePropType, Pressable, ScrollView, View } from 'react-native';
-import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { findChild, mockParent, mockStudent } from '@/mock/student';
-import { useSession } from '@/state/session';
+import { classParts, firstName, useAccount } from '@/api/account';
+import { mockStudent } from '@/mock/student';
 import { FeatureCarousel } from '../components/FeatureCarousel';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
+import { FEATURES } from '@/config/features';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -32,27 +32,39 @@ const SOFT_SHADOW = {
 
 /**
  * Student App Home: school header, greeting with bell, feature carousel, 8 quick tiles, School Notices
- * and the Career Guidance / Events cards. Parent mode adds a child switcher. MOCK data only.
+ * and the Career Guidance / Events cards. School, name and class come from the API (useAccount);
+ * the bell's unread count and the cards are still mock.
  * The floating tab bar (app/(tabs)/_layout.tsx) overlays the bottom, so the scroll area leaves
  * room for it.
  */
 export function HomeScreen() {
   const f = useFormat();
   const { t } = useTranslation('dashboard');
+  const { t: tc } = useTranslation();
   const router = useRouter();
-  const role = useSession((s) => s.role);
-  const selectedChildId = useSession((s) => s.selectedChildId);
-  const selectChild = useSession((s) => s.selectChild);
+  const account = useAccount();
 
-  useEffect(() => {
-    // Restores the role after an app restart (the auth token survives; the UI role must too).
-    void useSession.getState().hydrate();
-  }, []);
-
-  const isParent = role === 'parent';
-  const s = isParent ? findChild(selectedChildId) : mockStudent;
-  const name = isParent ? mockParent.firstName : s.firstName;
-  const classLabel = t('classLabel', { className: s.className, section: s.section });
+  const s = account.student;
+  if (!s) {
+    return (
+      <SafeAreaView edges={['top']} style={styles.root}>
+        <StateView
+          testID="home-state"
+          state={account.isLoading ? 'loading' : 'error'}
+          title={account.isLoading ? undefined : t('error.title')}
+          description={account.isLoading ? undefined : t('error.body')}
+          actionLabel={account.isError ? tc('actions.retry') : undefined}
+          onAction={account.isError ? account.refetch : undefined}
+        />
+      </SafeAreaView>
+    );
+  }
+  const unreadNotices = mockStudent.unreadNotices; // MOCK: notices are not on the API yet
+  const name = firstName(s.fullName);
+  const c = classParts(s);
+  const classLabel = c.className
+    ? t('classLabel', { className: c.className, section: c.section })
+    : '';
   const now = new Date();
 
   return (
@@ -62,47 +74,9 @@ export function HomeScreen() {
         <View style={styles.schoolHeader} accessibilityRole="header">
           <School size={scaled(28)} color="#FFFFFF" />
           <Text style={styles.schoolName} numberOfLines={1}>
-            {s.schoolName}
+            {s.school.name}
           </Text>
         </View>
-
-        {isParent ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            accessibilityRole="tablist"
-            accessibilityLabel={t('chooseChild')}
-            contentContainerStyle={styles.switcher}
-          >
-            {mockParent.children.map((child) => {
-              const active = child.id === s.id;
-              return (
-                <Pressable
-                  key={child.id}
-                  testID={`child-${child.id}`}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={`${child.fullName}, ${child.schoolName}`}
-                  onPress={() => selectChild(child.id)}
-                  style={[styles.childChip, active && styles.childChipActive]}
-                >
-                  <Text
-                    style={[styles.childName, active && styles.childTextActive]}
-                    numberOfLines={1}
-                  >
-                    {child.firstName}
-                  </Text>
-                  <Text
-                    style={[styles.childSchool, active && styles.childTextActive]}
-                    numberOfLines={1}
-                  >
-                    {child.schoolName}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
 
         <View style={styles.greetingRow}>
           <Image
@@ -120,22 +94,22 @@ export function HomeScreen() {
               {t('greetingLine', { greeting: t(greetingFor(now)), name })}
             </Text>
             <Text style={styles.meta} numberOfLines={1}>
-              {f.longDate(now)} • {classLabel}
+              {[f.longDate(now), classLabel].filter(Boolean).join(' • ')}
             </Text>
           </View>
           <Pressable
             testID="notifications"
             accessibilityRole="button"
             accessibilityLabel={
-              s.unreadNotices > 0
-                ? t('notificationsUnread', { count: s.unreadNotices })
+              unreadNotices > 0
+                ? t('notificationsUnread', { count: unreadNotices })
                 : t('notifications')
             }
             onPress={() => router.push('/notifications')}
             style={styles.bell}
           >
             <Bell size={scaled(28)} color={HOME.deep} />
-            {s.unreadNotices > 0 ? <View style={styles.dot} /> : null}
+            {unreadNotices > 0 ? <View style={styles.dot} /> : null}
           </Pressable>
         </View>
 
@@ -168,7 +142,19 @@ export function HomeScreen() {
           onPress={() => router.push('/notices')}
           wide
         />
-        <FeatureCard testID="events" title={t('cards.events')} wide />
+        {FEATURES.career ? (
+          <View style={styles.cardRow}>
+            <FeatureCard
+              testID="career-guidance"
+              title={t('cards.career')}
+              image={require('../../../../assets/images/home/career.png')}
+            />
+            <FeatureCard testID="events" title={t('cards.events')} />
+          </View>
+        ) : (
+          // Career guidance is out of V1: Events takes the whole row.
+          <FeatureCard testID="events" title={t('cards.events')} wide />
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -225,22 +211,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   schoolName: { flexShrink: 1, color: '#FFFFFF', fontSize: 20, fontWeight: '600' },
-  switcher: { gap: 8, paddingTop: 12 },
-  childChip: {
-    minHeight: 44,
-    maxWidth: 220,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-  },
-  childChipActive: { borderColor: HOME.deep, backgroundColor: HOME.deep },
-  childName: { color: HOME.text, fontSize: 14, fontWeight: '600' },
-  childSchool: { color: HOME.muted, fontSize: 11 },
-  childTextActive: { color: '#FFFFFF' },
   greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 18 },
   avatar: { width: 46, height: 46, borderRadius: 23 },
   greeting: { color: HOME.text, fontSize: 17, fontWeight: '700' },

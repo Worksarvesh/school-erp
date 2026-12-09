@@ -1,18 +1,15 @@
 import { create } from 'zustand';
-import { SecureStorage } from '@school-erp/mobile-core';
+import { SecureStorage, useAuthStore } from '@school-erp/mobile-core';
 import type { BloodGroup, Gender } from '@/mock/student';
-import { mockStudent } from '@/mock/student';
 
 /**
- * Student-app UI session: which role is using the app, whether the student has already seen the
- * profile-completion prompt, and (parent mode) which child is selected.
+ * Student-app UI session: whether the student has already seen the profile-completion prompt, and
+ * the optional profile fields kept on this device.
  *
  * Sign-in itself (isAuthenticated, tokens) stays in @school-erp/mobile-core's useAuthStore, which
- * the root layout guard reads. Role and "prompt seen" are kept on the device so the profile prompt
- * is shown only once after a student's first login. MOCK: no network.
+ * the root layout guard reads. "Prompt seen" is kept on the device per student, so the profile
+ * prompt is shown once after each student's first login on it. V1 has only the Student role.
  */
-export type AppRole = 'student' | 'parent';
-
 export interface OptionalProfile {
   /** Required fields the student confirmed or corrected on the profile-completion screen. */
   parentName?: string;
@@ -38,77 +35,52 @@ export interface OptionalProfile {
   pendingParentMobile?: string;
 }
 
-const ROLE_KEY = 'student_app_role';
-const PROFILE_PROMPT_KEY = 'student_app_profile_prompt_seen';
+// Secure-store keys allow only letters, digits, '.', '-' and '_'; user ids are UUIDs.
+const promptKey = (userId: string) => `student_app_profile_prompt_seen.${userId}`;
 
 interface SessionState {
-  role: AppRole | null;
   profilePromptSeen: boolean;
-  isHydrated: boolean;
+  /** The student the flag above belongs to (null after a restart until the next sign-in). */
+  promptUserId: string | null;
   optionalProfile: OptionalProfile;
-  selectedChildId: string;
-  hydrate: () => Promise<void>;
-  selectRole: (role: AppRole) => Promise<void>;
+  /** Reads this student's flag; call before storing the session so the landing route is right. */
+  loadProfilePromptSeen: (userId: string) => Promise<void>;
   markProfilePromptSeen: () => Promise<void>;
   saveProfile: (profile: OptionalProfile) => void;
-  selectChild: (childId: string) => void;
 }
 
-let hydration: Promise<void> | null = null;
-
 export const useSession = create<SessionState>((set, get) => ({
-  role: null,
   profilePromptSeen: false,
-  isHydrated: false,
+  promptUserId: null,
   optionalProfile: {},
-  selectedChildId: mockStudent.id,
 
-  hydrate: () => {
-    if (!hydration) {
-      hydration = (async () => {
-        try {
-          const [storedRole, storedSeen] = await Promise.all([
-            SecureStorage.getItem(ROLE_KEY),
-            SecureStorage.getItem(PROFILE_PROMPT_KEY),
-          ]);
-          const role: AppRole | null =
-            storedRole === 'student' || storedRole === 'parent' ? storedRole : null;
-          // A value chosen in this run (before hydration finished) wins over the stored one.
-          set({
-            role: get().role ?? role,
-            profilePromptSeen: get().profilePromptSeen || storedSeen === 'true',
-            isHydrated: true,
-          });
-        } catch {
-          set({ isHydrated: true });
-        }
-      })();
-    }
-    return hydration;
-  },
-
-  selectRole: async (role) => {
-    set({ role });
-    await SecureStorage.setItem(ROLE_KEY, role);
+  loadProfilePromptSeen: async (userId) => {
+    const stored = await SecureStorage.getItem(promptKey(userId)).catch(() => null);
+    set({ profilePromptSeen: stored === 'true', promptUserId: userId });
   },
 
   markProfilePromptSeen: async () => {
     set({ profilePromptSeen: true });
-    await SecureStorage.setItem(PROFILE_PROMPT_KEY, 'true');
+    const userId = get().promptUserId;
+    if (userId) await SecureStorage.setItem(promptKey(userId), 'true');
   },
 
   saveProfile: (optionalProfile) => set({ optionalProfile }),
-
-  selectChild: (selectedChildId) => set({ selectedChildId }),
 }));
+
+// The fields a student types live only in memory, for the signed-in student. Every way a session
+// ends (sign-out, failed refresh) drops them, so the next student on this device never sees them.
+useAuthStore.subscribe((now, before) => {
+  if (before.isAuthenticated && !now.isAuthenticated) {
+    useSession.setState({ optionalProfile: {}, profilePromptSeen: false, promptUserId: null });
+  }
+});
 
 export type LandingRoute = '/(onboarding)/complete-profile' | '/(tabs)';
 
-/** Where a signed-in user lands: students see the profile prompt once; parents go straight Home. */
+/** Where a signed-in student lands: the profile prompt once, then Home. */
 export function landingRouteAfterSignIn(
-  state: Pick<SessionState, 'role' | 'profilePromptSeen'>,
+  state: Pick<SessionState, 'profilePromptSeen'>,
 ): LandingRoute {
-  return state.role === 'student' && !state.profilePromptSeen
-    ? '/(onboarding)/complete-profile'
-    : '/(tabs)';
+  return state.profilePromptSeen ? '/(tabs)' : '/(onboarding)/complete-profile';
 }

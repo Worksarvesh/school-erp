@@ -1,20 +1,14 @@
 import { useRouter } from 'expo-router';
 import LottieView from 'lottie-react-native';
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Screen, useTheme, Text, Button } from '@school-erp/ui';
-import { useSession } from '@/state/session';
 
 /** Opening animation. Stays until the user presses Go, then opens the student login. */
 export function SplashScreen() {
   const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const { colors, spacing, typography } = useTheme();
-
-  useEffect(() => {
-    void useSession.getState().hydrate();
-  }, []);
 
   return (
     <Screen

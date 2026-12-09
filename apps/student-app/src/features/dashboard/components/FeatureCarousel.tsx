@@ -25,6 +25,7 @@ import {
   View,
 } from 'react-native';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { isRouteEnabled } from '@/config/features';
 
 const C = {
   deep: '#4B18AA',
@@ -45,7 +46,7 @@ interface Slide {
 }
 
 /** App features highlighted on Home, one per slide. */
-const SLIDES: readonly Slide[] = [
+const ALL_SLIDES: readonly Slide[] = [
   {
     key: 'attendance',
     icon: ClipboardCheck,
@@ -82,6 +83,9 @@ const SLIDES: readonly Slide[] = [
     href: '/puzzle',
   },
 ];
+
+/** Slides of modules switched off in FEATURES (e.g. puzzle) are left out. */
+const SLIDES = ALL_SLIDES.filter((s) => isRouteEnabled(String(s.href)));
 
 const SHADOW = {
   shadowColor: '#4B18AA',

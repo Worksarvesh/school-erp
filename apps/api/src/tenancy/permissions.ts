@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   'leave.decide',
   'substitutions.manage',
   'notifications.read',
+  'syllabus.view_own',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

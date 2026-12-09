@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { UserSummaryDto, LoginResponseDto } from '@school-erp/api-client';
+import { queryClient } from '../api/query-client.js';
 import { SecureStorage } from '../storage/secure-store.js';
 
 const ACCESS_TOKEN_KEY = 'school_erp_access_token';
@@ -46,6 +47,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: async () => {
+    // Every way a session ends comes here (sign-out, failed refresh): the next account on this
+    // device must never see this one's cached API answers.
+    queryClient.clear();
     await SecureStorage.removeItem(ACCESS_TOKEN_KEY);
     await SecureStorage.removeItem(REFRESH_TOKEN_KEY);
     await SecureStorage.removeItem(SESSION_ID_KEY);

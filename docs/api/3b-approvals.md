@@ -44,7 +44,7 @@ Requests that need the Vice Principal or the Principal (branch `feat/approvals`)
 
 Every request also has `title`, `scope` and `detail`: the text the Approval Center shows. Extra payload fields of the "records the decision" types are kept as sent (at most 16 KB), so the app can apply the change after approval. Sending a staff or student type also needs `staff.manage` / `students.manage`; setup, year and timetable types need `academics.manage`.
 
-**Sign-in details.** An approved staff or student request creates the account, but the approval never shows a password to the approver and none is stored. The person who sent the request calls `POST /approvals/:id/credentials` to get the username and a new 6-character temporary password (a reset under the hood, audited as `staff.password_reset` / `students.password_reset`). The staff app does this by itself on the Request pending screen once the request is approved.
+**Sign-in details.** An approved staff or student request creates the account, but the approval never shows a password to the approver and none is stored. The person who sent the request calls `POST /approvals/:id/credentials` to get the username and a new 6-character temporary password (a reset under the hood, audited as `staff.password_reset` / `students.password_reset`). The staff app does this by itself on the Request pending screen once the request is approved. It works **once** per request (`409 already_issued` after that; reset the password through the staff or student screens instead), and only for a requester who still holds `credentials.reset` (otherwise `403`, and the one issue is not used up).
 
 ## Data
 
@@ -72,7 +72,7 @@ All under `/v1/schools/:schoolId`.
 | `POST /approvals/:requestId/approve`     | `approvals.decide`  | `{ note? }` → `200` the request. `403` not allowed / own request, `409` already decided or apply failed                                                                                     |
 | `POST /approvals/:requestId/reject`      | `approvals.decide`  | `{ reason }` (required) → `200` the request                                                                                                                                                 |
 | `POST /approvals/:requestId/cancel`      | `approvals.request` | Requester only, while pending → `200` the request (`status: cancelled`)                                                                                                                     |
-| `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request → `{ credentials: { username, temporaryPassword } }`                                                                                      |
+| `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request, once (`409` after) → `{ credentials: { username, temporaryPassword } }`                                                                  |
 
 A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, `status`, `requestedBy { membershipId, name, role }`, `requesterRole`, `approvers` (roles that may decide it), `decidedBy`, `decidedRole`, `decidedAt`, `decisionNote`, `rejectReason`, `appliedRef`, `createdAt`, `updatedAt`.
 

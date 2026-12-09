@@ -22,4 +22,13 @@ describe('testDbUrl', () => {
     const dev = 'postgresql://u:pw@localhost:5434/school_erp';
     expect(() => testDbUrl('DATABASE_URL', { TEST_DATABASE_URL: dev })).toThrow(/school_erp_test/);
   });
+
+  it('accepts a per-worktree suffix but nothing else', () => {
+    const wt = 'postgresql://u:pw@localhost:5434/school_erp_test_a';
+    expect(testDbUrl('DATABASE_URL', { TEST_DATABASE_URL: wt })).toBe(wt);
+    for (const bad of ['school_erp_testx', 'school_erp_test_', 'school_erp_test_a/b']) {
+      const url = `postgresql://u:pw@localhost:5434/${bad}`;
+      expect(() => testDbUrl('DATABASE_URL', { TEST_DATABASE_URL: url })).toThrow();
+    }
+  });
 });

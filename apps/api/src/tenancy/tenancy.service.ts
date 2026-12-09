@@ -13,7 +13,9 @@ import {
   PROFILE_SELECT,
   type SaveSchoolProfileDto,
 } from './school-profile.dto.js';
+import { checkLogo } from './school-logo.js';
 import type { TenantContext } from './tenant-request.js';
+import { FileStorage } from '../files/file-storage.js';
 
 export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 
@@ -22,7 +24,50 @@ export class TenancyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly files: FileStorage,
   ) {}
+
+  /** Replaces the school logo (Principal and Admin, no approval). The old object is removed after. */
+  async saveLogo(tenant: TenantContext, body: unknown, declaredType: string | undefined) {
+    const { contentType, ext } = checkLogo(body, declaredType);
+    const bytes = body as Buffer;
+    const key = `${tenant.schoolId}/logo/${uuidv7()}.${ext}`;
+    await this.files.put(key, bytes, contentType);
+    const old = await dbCall(() =>
+      withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+        const before = await tx.school.findUniqueOrThrow({
+          where: { id: tenant.schoolId },
+          select: { logoKey: true },
+        });
+        await tx.school.update({
+          where: { id: tenant.schoolId },
+          data: { logoKey: key, updatedBy: tenant.userId },
+        });
+        await this.audit.recordIn(tx, {
+          action: 'school.logo_updated',
+          schoolId: tenant.schoolId,
+          actorUserId: tenant.userId,
+          targetType: 'school',
+          targetId: tenant.schoolId,
+          newValue: { contentType, bytes: bytes.length },
+        });
+        return before.logoKey;
+      }),
+    ).catch(async (e: unknown) => {
+      await this.files.delete(key).catch(() => undefined);
+      throw e;
+    });
+    if (old) await this.files.delete(old).catch(() => undefined);
+    return { logoUrl: logoUrl(tenant.schoolId, key) };
+  }
+
+  /** The logo bytes, or null when the school has none. Read with the caller's checked school. */
+  async readLogo(schoolId: string) {
+    const school = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { logoKey: true } }),
+    );
+    return school.logoKey ? this.files.get(school.logoKey) : null;
+  }
 
   /** Board and minority status. With `outer`, inside that transaction (an approved setup change). */
   async saveProfile(
@@ -278,41 +323,24 @@ export class TenancyService {
   }
 
   /**
-   * Admin workspace: creates the school that a new Admin gets to themselves, under the current
-   * (main) school, through the school_open_admin_workspace() SECURITY DEFINER function. Every
-   * active principal of the main school becomes a principal of the new school. Must run inside the
-   * main school's context; the caller then switches the transaction to the returned school.
+   * Admins are added in a main school only: an existing Admin workspace (decisions.md 2026-12-03,
+   * superseded 2026-12-09) gets no further Admins. Runs inside that school's context.
    */
-  async openAdminWorkspace(
-    tx: Prisma.TransactionClient,
-    input: { mainSchoolId: string; adminName: string; actorUserId: string },
-  ): Promise<{ schoolId: string; code: string }> {
-    const main = await tx.school.findUnique({
-      where: { id: input.mainSchoolId },
-      select: { name: true, parentSchoolId: true },
+  async requireMainSchool(tx: Prisma.TransactionClient, schoolId: string): Promise<void> {
+    const school = await tx.school.findUnique({
+      where: { id: schoolId },
+      select: { parentSchoolId: true },
     });
-    if (!main) {
+    if (!school) {
       throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'School not found');
     }
-    if (main.parentSchoolId) {
+    if (school.parentSchoolId) {
       throw new ApiException(
         HttpStatus.CONFLICT,
         'main_school_only',
         'Add Admins from your main school',
       );
     }
-    const principals = await tx.schoolMembership.findMany({
-      where: { schoolId: input.mainSchoolId, role: 'principal', status: 'active' },
-      orderBy: { userId: 'asc' },
-      select: { userId: true },
-    });
-    const principalIds = principals.map((p) => p.userId);
-    const schoolId = uuidv7();
-    const rows = await tx.$queryRaw<{ code: string }[]>`
-      SELECT school_open_admin_workspace(${schoolId}::uuid,
-        ${`${main.name} · ${input.adminName.trim()}`}, ${input.actorUserId}::uuid,
-        ${principalIds}::uuid[], ${principalIds.map(() => uuidv7())}::uuid[]) AS code`;
-    return { schoolId, code: rows[0]!.code };
   }
 
   /**
@@ -399,4 +427,11 @@ export interface MySchool {
   parentSchoolId: string | null;
   roles: Role[];
   permissions: PermissionKey[];
+}
+
+/** The authenticated API path of a school's logo (null without one); the key part busts caches. */
+export function logoUrl(schoolId: string, logoKey: string | null) {
+  return logoKey
+    ? `/v1/schools/${schoolId}/logo?v=${logoKey.split('/').pop()!.split('.')[0]}`
+    : null;
 }

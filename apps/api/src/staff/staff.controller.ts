@@ -106,9 +106,9 @@ export class StaffController {
   }
 
   /**
-   * Admin and Vice Principal also need `staff.leadership.manage` (Principal). An Admin is created
-   * in a new school of their own (Admin workspace) under this main school; `schoolId` in the
-   * response is the school the new record belongs to.
+   * Admin and Vice Principal also need `staff.leadership.manage` (Principal). An Admin joins this
+   * (main) school; `409 main_school_only` inside an older Admin workspace. `schoolId` in the
+   * response is this school.
    */
   @Post()
   @RequirePermission('staff.manage')

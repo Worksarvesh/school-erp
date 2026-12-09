@@ -5,7 +5,14 @@ import { useTheme, type ThemeContextValue, StyleSheet, Text } from '@school-erp/
 import type { DayStatus } from '@/mock/attendance';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
-import { chartBars, countStatuses, datesFor, percentPresent, type Period } from '../stats';
+import {
+  chartBars,
+  countStatuses,
+  datesFor,
+  percentPresent,
+  type DayStatusOf,
+  type Period,
+} from '../stats';
 import { ATTENDANCE_COLORS, AttendanceRing } from './AttendanceSummary';
 
 const PERIODS: readonly Period[] = ['weekly', 'monthly', 'yearly'];
@@ -17,6 +24,8 @@ interface Props {
   /** Month shown in the calendar: the "Monthly" range. */
   month: Date;
   today: Date;
+  /** Status of a day; the sample calendar when not given. */
+  dayStatus?: DayStatusOf;
 }
 
 /**
@@ -24,7 +33,7 @@ interface Props {
  * a count opens a bar chart of how many days had that status; Monthly and Yearly also list every
  * month of the academic year (in order) with its Present / Absent / Holiday days. MOCK data only.
  */
-export function AttendanceInsights({ selected, month, today }: Props) {
+export function AttendanceInsights({ selected, month, today, dayStatus }: Props) {
   const { t } = useTranslation('attendance');
   const f = useFormat();
   const theme = useTheme();
@@ -32,9 +41,9 @@ export function AttendanceInsights({ selected, month, today }: Props) {
   const [period, setPeriod] = useState<Period>('monthly');
   const [status, setStatus] = useState<DayStatus | null>(null);
 
-  const counts = countStatuses(datesFor(period, selected, month), today);
+  const counts = countStatuses(datesFor(period, selected, month), today, dayStatus);
   const percentage = percentPresent(counts);
-  const bars = status ? chartBars(period, status, selected, month, today) : [];
+  const bars = status ? chartBars(period, status, selected, month, today, dayStatus) : [];
   const max = Math.max(1, ...bars.map((b) => b.value));
   const rangeLabel =
     period === 'weekly'

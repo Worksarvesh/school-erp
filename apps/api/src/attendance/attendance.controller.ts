@@ -35,6 +35,13 @@ export class AttendanceController {
     return this.attendance.mine(tenant);
   }
 
+  /** The signed-in student's own attendance (Student App). */
+  @Get('my')
+  @RequirePermission('attendance.view_own')
+  own(@CurrentTenant() tenant: TenantContext) {
+    return this.attendance.own(tenant);
+  }
+
   @Get('registers')
   @RequirePermission('attendance.read')
   registers(@CurrentTenant() tenant: TenantContext, @Query() query: RegistersQuery) {

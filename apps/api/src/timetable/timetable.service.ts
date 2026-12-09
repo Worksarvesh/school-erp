@@ -6,6 +6,7 @@ import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
 import { StaffService } from '../staff/staff.service.js';
+import { StudentsService } from '../students/students.service.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
 import type { SaveTimetableDto } from './timetable.dto.js';
 
@@ -63,6 +64,7 @@ export class TimetableService {
     private readonly audit: AuditService,
     private readonly staff: StaffService,
     private readonly academics: AcademicsService,
+    private readonly students: StudentsService,
   ) {}
 
   async get(tenant: TenantContext) {
@@ -76,6 +78,36 @@ export class TimetableService {
       ]),
     );
     return { config: config ?? DEFAULT_CONFIG, saved: !!config, slots };
+  }
+
+  /**
+   * The signed-in student's own section: the period settings and that section's periods with
+   * times, subject and teacher names. No slots when the caller is not an enrolled student.
+   */
+  async own(tenant: TenantContext) {
+    const { sectionId } = await this.students.studentSectionOf(tenant.schoolId, tenant.userId);
+    const config = await this.config(tenant.schoolId);
+    if (!sectionId) return { config, sectionId: null, slots: [] };
+    const slots = await this.slots(tenant.schoolId, { sectionId });
+    const [teachers, subjects] = await Promise.all([
+      this.staff.brief(tenant.schoolId, { ids: [...new Set(slots.map((s) => s.staffId))] }),
+      this.academics.subjectLabels(
+        tenant.schoolId,
+        slots.flatMap((s) => (s.subjectId ? [s.subjectId] : [])),
+      ),
+    ]);
+    const names = new Map(teachers.map((t) => [t.id, t.fullName]));
+    return {
+      config,
+      sectionId,
+      slots: slots.map((s) => ({
+        day: s.day,
+        periodNo: s.periodNo,
+        ...periodTimes(config, s.periodNo),
+        subjectName: s.subjectId ? (subjects.get(s.subjectId) ?? '') : '',
+        teacherName: names.get(s.staffId) ?? '',
+      })),
+    };
   }
 
   async save(tenant: TenantContext, dto: SaveTimetableDto) {

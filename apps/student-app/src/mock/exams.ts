@@ -142,7 +142,7 @@ export function mockUnitTests(today: Date = new Date()): MockUnitTest[] {
 }
 
 /** Grade for a percentage: 90+ A+, 75+ A, 60+ B+, 45+ B, else C. */
-function gradeFor(obtained: number, max: number): string {
+export function gradeFor(obtained: number, max: number): string {
   const p = (obtained / max) * 100;
   if (p >= 90) return 'A+';
   if (p >= 75) return 'A';

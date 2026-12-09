@@ -1,5 +1,8 @@
 import { ACADEMIC_YEAR_START, mockDayStatus, type DayStatus } from '@/mock/attendance';
 
+/** A day's status (the sample calendar, or the student's own from the API). */
+export type DayStatusOf = (date: Date, today?: Date) => DayStatus | null;
+
 export type Period = 'weekly' | 'monthly' | 'yearly';
 export type Counts = Record<DayStatus, number>;
 /** One chart bar; the screen names it (weekday, week number or month) in the UI language. */
@@ -42,10 +45,14 @@ export function datesFor(period: Period, selected: Date, month: Date): Date[] {
   return yearMonths().flatMap(monthDates);
 }
 
-export function countStatuses(dates: readonly Date[], today: Date): Counts {
+export function countStatuses(
+  dates: readonly Date[],
+  today: Date,
+  dayStatus: DayStatusOf = mockDayStatus,
+): Counts {
   const counts: Counts = { present: 0, absent: 0, holiday: 0 };
   for (const d of dates) {
-    const s = mockDayStatus(d, today);
+    const s = dayStatus(d, today);
     if (s) counts[s] += 1;
   }
   return counts;
@@ -67,8 +74,9 @@ export function chartBars(
   selected: Date,
   month: Date,
   today: Date,
+  dayStatus: DayStatusOf = mockDayStatus,
 ): Bar[] {
-  const has = (d: Date) => (mockDayStatus(d, today) === status ? 1 : 0);
+  const has = (d: Date) => (dayStatus(d, today) === status ? 1 : 0);
   if (period === 'weekly') {
     return weekOf(selected).map((d) => ({ kind: 'weekday', index: d.getDay(), value: has(d) }));
   }

@@ -1,4 +1,5 @@
 import { CalendarService } from '../calendar/calendar.service.js';
+import { ExamsService } from '../exams/exams.service.js';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AcademicsService } from '../academics/academics.service.js';
 import type {
@@ -96,6 +97,7 @@ export class ApprovalsService {
     private readonly academics: AcademicsService,
     private readonly syllabi: SyllabusService,
     private readonly calendar: CalendarService,
+    private readonly exams: ExamsService,
   ) {}
 
   /** Sends a request. A Principal's request applies at once and is stored as approved. */
@@ -423,7 +425,7 @@ export class ApprovalsService {
           }
           if (valid) {
             const requester = { schoolId: tenant.schoolId, userId: found.requestedBy.userId };
-            const applied = await this.apply(tx, requester, valid, id, prepared);
+            const applied = await this.apply(tx, requester, valid, id, prepared, tenant.userId);
             if (applied.ref) {
               await tx.approvalRequest.update({
                 where: { id },
@@ -482,7 +484,11 @@ export class ApprovalsService {
     valid: ValidPayload,
     requestId: string,
     prepared?: PreparedPassword,
+    deciderId: string = tenant.userId,
   ): Promise<{ ref?: string; credentials?: IssuedCredentials }> {
+    if (valid.kind === 'results') {
+      return { ref: await this.exams.publishResultsIn(tx, tenant, valid.examId, deciderId) };
+    }
     if (valid.kind === 'assignment') {
       const ref = await this.assignments.applyChange(tx, tenant, valid.dto, requestId);
       await this.audit.recordIn(tx, {
@@ -672,6 +678,7 @@ function withoutDisplay<T extends { cls?: unknown; docs?: unknown }>(
 }
 
 function payloadOf(valid: ValidPayload): Record<string, unknown> {
+  if (valid.kind === 'results') return { examId: valid.examId };
   return valid.kind === 'record' || valid.kind === 'holiday' ? { ...valid.data } : { ...valid.dto };
 }
 

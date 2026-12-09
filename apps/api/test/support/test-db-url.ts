@@ -1,9 +1,11 @@
 /**
  * Where integration tests connect. They truncate tables, so they read only the TEST_* variables
  * (never DATABASE_URL / MIGRATION_DATABASE_URL, which may point at the Supabase dev database) and
- * refuse anything but the local `school_erp_test` database. No imports: vitest.config.int.ts uses it.
+ * refuse anything but the local `school_erp_test` database (or `school_erp_test_<suffix>`, one per
+ * parallel worktree). No imports: vitest.config.int.ts uses it.
  */
 const TEST_DB = 'school_erp_test';
+const TEST_DB_PATH = /^\/school_erp_test(_[a-z0-9]+)?$/;
 
 /** `DATABASE_URL` -> TEST_DATABASE_URL (app role), `MIGRATION_DATABASE_URL` -> TEST_MIGRATION_DATABASE_URL (owner). */
 export function testDbUrl(
@@ -22,7 +24,7 @@ export function testDbUrl(
       `${name} points at Supabase. Integration tests run only on the local Docker database.`,
     );
   }
-  if (url.pathname !== `/${TEST_DB}`) {
+  if (!TEST_DB_PATH.test(url.pathname)) {
     throw new Error(`${name} must name the ${TEST_DB} database.`);
   }
   return value;

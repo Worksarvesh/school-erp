@@ -41,18 +41,23 @@ The API refuses to start unless these are set explicitly; nothing defaults to de
 
 ### API (`school-erp-api`, root `apps/api`)
 
-| Variable            | Value                                                                      | Where           |
-| ------------------- | -------------------------------------------------------------------------- | --------------- |
-| `APP_ENV`           | `staging` (Swagger off; HSTS on)                                           | `render.yaml`   |
-| `NODE_ENV`          | `production`, set only in the start command (the build needs dev deps)     | `render.yaml`   |
-| `OTP_PROVIDER`      | `disabled`: no OTP; everyone signs in with a password                      | `render.yaml`   |
-| `TRUST_PROXY`       | `1`: Render's proxy is the one hop in front of the API                     | `render.yaml`   |
-| `API_PORT`          | `10000` (Render's port)                                                    | `render.yaml`   |
-| `NODE_VERSION`      | `24`                                                                       | `render.yaml`   |
-| `DATABASE_URL`      | Supabase **transaction** pooler, app role, TLS verified (below)            | Render (secret) |
-| `CORS_ORIGINS`      | the staff-web URL, e.g. `https://school-erp-staff-web.onrender.com`        | Render          |
-| `JWT_ACCESS_SECRET` | new for staging, 48 random bytes                                           | Render (secret) |
-| `OTP_HASH_SECRET`   | new for staging, 48 random bytes (unused while OTP is off, still required) | Render (secret) |
+| Variable                     | Value                                                                                                                              | Where           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `APP_ENV`                    | `staging` (Swagger off; HSTS on)                                                                                                   | `render.yaml`   |
+| `NODE_ENV`                   | `production`, set only in the start command (the build needs dev deps)                                                             | `render.yaml`   |
+| `OTP_PROVIDER`               | `disabled`: no OTP; everyone signs in with a password                                                                              | `render.yaml`   |
+| `TRUST_PROXY`                | `1`: Render's proxy is the one hop in front of the API                                                                             | `render.yaml`   |
+| `API_PORT`                   | `10000` (Render's port)                                                                                                            | `render.yaml`   |
+| `NODE_VERSION`               | `24`                                                                                                                               | `render.yaml`   |
+| `DATABASE_URL`               | Supabase **transaction** pooler, app role, TLS verified (below)                                                                    | Render (secret) |
+| `CORS_ORIGINS`               | the staff-web URL, e.g. `https://school-erp-staff-web.onrender.com`                                                                | Render          |
+| `JWT_ACCESS_SECRET`          | new for staging, 48 random bytes                                                                                                   | Render (secret) |
+| `OTP_HASH_SECRET`            | new for staging, 48 random bytes (unused while OTP is off, still required)                                                         | Render (secret) |
+| `ALLOW_FIXED_OTP_ON_STAGING` | pilot only: `true` together with `OTP_PROVIDER=fixed` lets Principals sign in by OTP on staging; refused when `APP_ENV=production` | Render          |
+| `OTP_FIXED_CODE`             | required with the flag above: a 6-digit code of your own, never `999999`; share it only with pilot Principals                      | Render (secret) |
+| `SUPABASE_URL`               | `https://<project-ref>.supabase.co` (school logos in Supabase Storage)                                                             | Render          |
+| `SUPABASE_SERVICE_ROLE_KEY`  | Supabase service_role key; API server only, never in a client app                                                                  | Render (secret) |
+| `SUPABASE_STORAGE_BUCKET`    | `school-files`, a **private** bucket. Set all three, or logos go to Render's disk and vanish on redeploy                           | Render          |
 
 - `MIGRATION_DATABASE_URL` is **not** set on Render: migrations and the seed run from your PC (`prisma migrate deploy`, `pnpm --filter api run seed`), so the owner role's password never leaves it.
 - The startup line in the Render log must read `[Startup] APP_ENV=staging OTP_PROVIDER=disabled swagger=off trustProxy=1`.

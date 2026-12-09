@@ -49,6 +49,7 @@ describe('Home (layout of commit 6e5e646, real student)', () => {
       'quick-exam',
     ]);
     expect(screen.getByTestId('school-notices')).toBeTruthy();
+    expect(screen.getByTestId('events')).toBeTruthy(); // sample mode keeps the design's card
   });
 
   it('shows the error state with Retry when the account cannot be read, and retries', async () => {
@@ -94,5 +95,20 @@ describe('studentApi: sample-data mode and live mode', () => {
     const { api, get } = load('http://localhost:3000');
     await expect(api.studentProfile()).resolves.toMatchObject({ fullName: 'Live Student' });
     expect(get).toHaveBeenCalledWith('/v1/me/student');
+  });
+
+  it('reads the school logo with the session and returns it as a data URI (images only)', async () => {
+    const { api, get } = load('http://localhost:3000');
+    get.mockResolvedValueOnce({
+      status: 200,
+      headers: { 'content-type': 'image/png' },
+      data: new Uint8Array([137, 80, 78, 71]).buffer,
+    } as never);
+    await expect(api.schoolLogo('/v1/schools/s1/logo?v=1')).resolves.toBe(
+      'data:image/png;base64,iVBORw==',
+    );
+    expect(get).toHaveBeenCalledWith('/v1/schools/s1/logo?v=1', { responseType: 'arraybuffer' });
+    get.mockResolvedValueOnce({ status: 204, headers: {}, data: new ArrayBuffer(0) } as never);
+    await expect(api.schoolLogo('/v1/schools/s1/logo')).resolves.toBeNull();
   });
 });

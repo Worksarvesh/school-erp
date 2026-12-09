@@ -21,6 +21,7 @@ import { SchoolDirectoryModule } from './school-directory/school-directory.modul
 import { StaffModule } from './staff/staff.module.js';
 import { StudentsModule } from './students/students.module.js';
 import { SyllabusModule } from './syllabus/syllabus.module.js';
+import { FilesModule } from './files/files.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
@@ -28,6 +29,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     ConfigModule,
     DatabaseModule,
     AuditModule,
+    FilesModule,
     TenancyModule,
     AuthModule,
     PlatformModule,

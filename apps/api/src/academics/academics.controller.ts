@@ -33,6 +33,21 @@ import { AcademicsService } from './academics.service.js';
 
 const id = new ParseUUIDPipe();
 
+/** /v1/schools/:schoolId/setup-status */
+@ApiTags('academics')
+@ApiBearerAuth()
+@SchoolController('setup-status')
+export class SetupStatusController {
+  constructor(private readonly academics: AcademicsService) {}
+
+  /** `pending: true` while the school has no academic year or no class (the setup wizard). */
+  @Get()
+  @RequirePermission('academics.read')
+  get(@CurrentTenant() tenant: TenantContext) {
+    return this.academics.setupStatus(tenant);
+  }
+}
+
 /** /v1/schools/:schoolId/academic-years */
 @ApiTags('academics')
 @ApiBearerAuth()

@@ -510,6 +510,33 @@ V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework'
 
   // Staff leave (Principal, Vice Principal): the real staff_leave requests, each with Reject and
   // Approve instead of Call and Message (user's request 2026-12-05). Part 1's copy has no sheets.
+  // ---------- Principal and Vice Principal home: today's real figures (pilot, user's request
+  // 2026-12-09: no design sample numbers in live mode). The API-off build keeps the design's values.
+  {
+    name: 'principal home: sections without attendance and staff away from the API',
+    find: "['Sections without attendance',2,'unmarked'],['Staff away today',4,'leaves']",
+    replace:
+      "['Sections without attendance',BR.live?BR.today().unmarked.length:2,'unmarked'],['Staff away today',BR.live?BR.today().away.length:4,'leaves']",
+  },
+  {
+    name: 'principal home: attendance today from the daily sheets',
+    find: `+'<div class="card pad">'+bgo(bar('Students',95),'data-go="dir:stu"')+bgo(bar('Teaching staff',94),'data-go="dir:tch"')+bgo(bar('Non-teaching staff',92),'data-go="dir:non"')+'</div>'`,
+    replace: `+(BR.live?BR.homeAtt({bar:bar,bgo:bgo}):'<div class="card pad">'+bgo(bar('Students',95),'data-go="dir:stu"')+bgo(bar('Teaching staff',94),'data-go="dir:tch"')+bgo(bar('Non-teaching staff',92),'data-go="dir:non"')+'</div>')`,
+  },
+  {
+    name: 'vice principal home: today from the API',
+    find: "V['vp.home']=function(){return {greet:true,",
+    replace:
+      "V['vp.home']=function(){var o=vpHomeDesign();if(BR.live)o.body=BR.vpHome({tiles:tiles,sec:sec,card:card,row:row,sk:sk,ic:ic,pending:pending,TCH:TCH});return o};function vpHomeDesign(){return {greet:true,",
+    count: 2,
+  },
+  {
+    name: 'sections without attendance: today from the API',
+    find: "V['unmarked']=function(){return {title:'Sections without attendance',",
+    replace:
+      "V['unmarked']=function(){if(BR.live)return BR.unmarked({card:card,row:row,st:st});return {title:'Sections without attendance',",
+    count: 2,
+  },
   {
     name: 'staff leave: real leave requests with Approve and Reject',
     find: "V['leaves']=function(){return {title:'Staff leave',sub:'Today and next 7 days',body:",

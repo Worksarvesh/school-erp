@@ -227,7 +227,10 @@ export class HomeworkService {
         take: 200,
         select: {
           ...ROW,
-          records: { where: { studentId }, select: { done: true, marks: true, updatedAt: true } },
+          records: {
+            where: { studentId },
+            select: { done: true, marks: true, updatedAt: true, studentDoneAt: true },
+          },
         },
       }),
     );
@@ -244,8 +247,40 @@ export class HomeworkService {
         done: r.records[0]?.done ?? false,
         doneOn: r.records[0]?.done ? todayInIndia(r.records[0].updatedAt) : null,
         marks: r.records[0]?.marks ?? null,
+        /** The student's own "done" from the Student App (the teacher's tick is `done`). */
+        markedDoneOn: r.records[0]?.studentDoneAt ? todayInIndia(r.records[0].studentDoneAt) : null,
       })),
     };
+  }
+
+  /**
+   * The signed-in student marks one of their section's assignments done. Kept apart from the
+   * teacher's tick and marks; marking it again keeps the first time.
+   */
+  async markOwnDone(tenant: TenantContext, homeworkId: string) {
+    const { sectionId } = await this.students.studentSectionOf(tenant.schoolId, tenant.userId);
+    const studentId = await this.students.studentIdOf(tenant.schoolId, tenant.userId);
+    await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+      const hw = await tx.homework.findUnique({
+        where: { id: homeworkId },
+        select: { sectionId: true },
+      });
+      // Someone else's class reads as not found, like an assignment that does not exist.
+      if (!hw || !sectionId || !studentId || hw.sectionId !== sectionId) {
+        throw fail(HttpStatus.NOT_FOUND, 'not_found', 'Assignment not found');
+      }
+      const key = { schoolId: tenant.schoolId, homeworkId, studentId };
+      await tx.homeworkRecord.upsert({
+        where: { schoolId_homeworkId_studentId: key },
+        create: { ...key, studentDoneAt: new Date(), createdBy: tenant.userId },
+        update: {},
+      });
+      await tx.homeworkRecord.updateMany({
+        where: { ...key, studentDoneAt: null },
+        data: { studentDoneAt: new Date() },
+      });
+    });
+    return { homeworkId, done: true };
   }
 
   /** Holds homework.manage: sees only their own work. Others with homework.read see all. */

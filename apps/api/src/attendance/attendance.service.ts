@@ -166,7 +166,12 @@ export class AttendanceService {
     const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
       tx.attendanceRegister.findMany({
         where: { date: toDbDate(date), kind: 'daily' },
-        select: { sectionId: true, takenBy: true, substitutionId: true },
+        select: {
+          sectionId: true,
+          takenBy: true,
+          substitutionId: true,
+          marks: { select: { status: true } },
+        },
       }),
     );
     const names = await this.takerNames(
@@ -179,6 +184,9 @@ export class AttendanceService {
         sectionId: r.sectionId,
         takenByName: names.get(r.takenBy) ?? null,
         bySubstitute: !!r.substitutionId,
+        // Counts for the dashboards' "Attendance today".
+        present: r.marks.filter((m) => m.status === 'present').length,
+        total: r.marks.length,
       })),
     };
   }
@@ -351,6 +359,46 @@ export class AttendanceService {
       })),
       overall: { ...all, percent: percentOf(all.present, all.absent) },
       month: detail,
+    };
+  }
+
+  /**
+   * The signed-in student's own daily attendance for their academic year so far: every marked day,
+   * the student holidays, and present percentage per month and overall. Empty when the caller is
+   * not an enrolled student of this school.
+   */
+  async own(tenant: TenantContext) {
+    const { sectionId } = await this.students.studentSectionOf(tenant.schoolId, tenant.userId);
+    const studentId = await this.students.studentIdOf(tenant.schoolId, tenant.userId);
+    if (!sectionId || !studentId) {
+      return {
+        enrolled: false,
+        today: todayInIndia(),
+        days: [],
+        holidays: [],
+        months: [],
+        overall: null,
+      };
+    }
+    const { from, to } = await this.yearScope(tenant, sectionId);
+    const history = await this.studentHistory(tenant, sectionId, studentId);
+    const [rows, events] = await Promise.all([
+      this.dailyMarks(tenant, sectionId, from, to, studentId),
+      this.calendar.list(tenant, from, to),
+    ]);
+    return {
+      enrolled: true,
+      today: history.today,
+      from,
+      to,
+      days: rows.flatMap((r) =>
+        r.marks[0] ? [{ date: fromDbDate(r.date), status: r.marks[0].status }] : [],
+      ),
+      holidays: events.items
+        .filter((e) => e.holiday && (e.audience === 'whole_school' || e.audience === 'students'))
+        .map((e) => ({ name: e.name, startsOn: e.startsOn, endsOn: e.endsOn })),
+      months: history.months,
+      overall: history.overall,
     };
   }
 

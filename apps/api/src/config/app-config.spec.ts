@@ -83,6 +83,26 @@ describe('loadAppConfig: OTP (startup validation)', () => {
     }
   });
 
+  it('allows the fixed provider on staging only with ALLOW_FIXED_OTP_ON_STAGING and its own code', () => {
+    const staging = { ...BASE, APP_ENV: 'staging', NODE_ENV: 'production' };
+    const on = { ...staging, ALLOW_FIXED_OTP_ON_STAGING: 'true' };
+    expect(loadAppConfig({ ...on, OTP_FIXED_CODE: '482913' }).otpFixedCode).toBe('482913');
+    expect(() => loadAppConfig(on)).toThrow(/own OTP_FIXED_CODE/);
+    expect(() => loadAppConfig({ ...on, OTP_FIXED_CODE: '999999' })).toThrow(/own OTP_FIXED_CODE/);
+    expect(() => loadAppConfig({ ...staging, OTP_FIXED_CODE: '482913' })).toThrow(
+      /allowed only when/,
+    );
+    for (const flag of ['1', 'yes', 'TRUE']) {
+      expect(() =>
+        loadAppConfig({ ...staging, ALLOW_FIXED_OTP_ON_STAGING: flag, OTP_FIXED_CODE: '482913' }),
+      ).toThrow(/allowed only when/);
+    }
+    // Never in production, flag or not.
+    expect(() => loadAppConfig({ ...on, APP_ENV: 'production', OTP_FIXED_CODE: '482913' })).toThrow(
+      /allowed only when/,
+    );
+  });
+
   it('refuses the fixed provider when NODE_ENV=production, whatever APP_ENV says', () => {
     expect(() => loadAppConfig({ ...BASE, NODE_ENV: 'production' })).toThrow(
       /allowed only when APP_ENV is development or test/,

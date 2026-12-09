@@ -8,12 +8,15 @@ import {
   ChevronRight,
   CircleCheck,
 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { AttendanceInsights } from '@/features/attendance/components/AttendanceInsights';
+import { isLive } from '@/core/api/live';
+import { StudentData } from '@/core/api/student-data';
+import type { DayStatusOf } from '@/features/attendance/stats';
 import { ACADEMIC_YEAR_START, mockDayStatus, type DayStatus } from '@/mock/attendance';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
@@ -74,13 +77,25 @@ export function AttendanceDetailScreen() {
   const [month, setMonth] = useState(() => firstOfMonth(today));
   const [selected, setSelected] = useState(today);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Live: nothing shown until the student's own days arrive.
+  const [dayStatus, setDayStatus] = useState<DayStatusOf>(() =>
+    isLive ? () => null : mockDayStatus,
+  );
+
+  useEffect(() => {
+    if (!isLive) return;
+    void StudentData.dayStatus().then(
+      (fn) => setDayStatus(() => fn),
+      () => undefined,
+    );
+  }, []);
 
   const months = useMemo(() => pickerMonths(), []);
   const grid = useMemo(() => monthGrid(month), [month]);
   const canPrev = firstOfMonth(month) > (months[0] ?? ACADEMIC_YEAR_START);
   const lastMonth = months[months.length - 1] ?? firstOfMonth(today);
   const canNext = firstOfMonth(month) < lastMonth;
-  const selectedStatus = mockDayStatus(selected, today);
+  const selectedStatus = dayStatus(selected, today);
 
   const showMonth = (m: Date) => {
     setMonth(firstOfMonth(m));
@@ -158,7 +173,7 @@ export function AttendanceDetailScreen() {
         <View style={styles.grid}>
           {grid.map((d) => {
             const inMonth = d.getMonth() === month.getMonth();
-            const status = inMonth ? mockDayStatus(d, today) : null;
+            const status = inMonth ? dayStatus(d, today) : null;
             const isSelected = inMonth && d.getTime() === selected.getTime();
             const isToday = inMonth && d.getTime() === today.getTime();
             const isHoliday = status === 'holiday' || (inMonth && d.getDay() === 0);
@@ -251,7 +266,7 @@ export function AttendanceDetailScreen() {
       </View>
 
       <View style={styles.summary}>
-        <AttendanceInsights selected={selected} month={month} today={today} />
+        <AttendanceInsights selected={selected} month={month} today={today} dayStatus={dayStatus} />
       </View>
 
       <Modal

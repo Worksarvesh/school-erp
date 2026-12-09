@@ -134,6 +134,8 @@ model School {
   contactPhone   String?         @map("contact_phone")
   contactEmail   String?         @map("contact_email")
   logoFileId     String?         @map("logo_file_id") @db.Uuid
+  /// Object key of the school logo in file storage (`<schoolId>/logo/<id>`); null = no logo.
+  logoKey        String?         @map("logo_key")
   timezone       String          @default("Asia/Kolkata")
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz
@@ -1138,6 +1140,7 @@ enum NoticeAudience {
   staff
   teaching_staff
   non_teaching_staff
+  admins
   sections
 
   @@map("notice_audience")
@@ -1404,15 +1407,18 @@ model Notification {
 
 /// An exam the school set up for one academic year. Never deleted.
 model Exam {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  schoolId       String   @map("school_id") @db.Uuid
-  academicYearId String   @map("academic_year_id") @db.Uuid
-  name           String
-  maxMarks       Int      @map("max_marks")
-  passMarks      Int      @map("pass_marks")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  createdBy      String?  @map("created_by") @db.Uuid
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  schoolId           String    @map("school_id") @db.Uuid
+  academicYearId     String    @map("academic_year_id") @db.Uuid
+  name               String
+  maxMarks           Int       @map("max_marks")
+  passMarks          Int       @map("pass_marks")
+  /// Set when the Principal, VP or Admin publishes the results; students see only published exams.
+  resultsPublishedAt DateTime? @map("results_published_at") @db.Timestamptz
+  resultsPublishedBy String?   @map("results_published_by") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy          String?   @map("created_by") @db.Uuid
 
   school School      @relation(fields: [schoolId], references: [id])
   sheets MarkSheet[]
@@ -1498,15 +1504,17 @@ model Homework {
 
 /// What the teacher recorded for one student: done or not, and marks if the work has them.
 model HomeworkRecord {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  schoolId   String   @map("school_id") @db.Uuid
-  homeworkId String   @map("homework_id") @db.Uuid
-  studentId  String   @map("student_id") @db.Uuid
-  done       Boolean  @default(false)
-  marks      Int?
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  createdBy  String?  @map("created_by") @db.Uuid
+  id            String    @id @default(uuid(7)) @db.Uuid
+  schoolId      String    @map("school_id") @db.Uuid
+  homeworkId    String    @map("homework_id") @db.Uuid
+  studentId     String    @map("student_id") @db.Uuid
+  done          Boolean   @default(false)
+  marks         Int?
+  /// The student's own "I have done it" (Student App); the teacher's tick stays in `done`.
+  studentDoneAt DateTime? @map("student_done_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy     String?   @map("created_by") @db.Uuid
 
   school   School   @relation(fields: [schoolId], references: [id])
   homework Homework @relation(fields: [schoolId, homeworkId], references: [schoolId, id])

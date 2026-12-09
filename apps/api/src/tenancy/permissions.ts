@@ -5,6 +5,7 @@
  */
 export const PERMISSIONS = [
   'school.read',
+  'school.logo.manage',
   'members.read',
   'academics.read',
   'academics.manage',
@@ -22,6 +23,7 @@ export const PERMISSIONS = [
   'attendance.read',
   'attendance.mark',
   'attendance.manage',
+  'attendance.view_own',
   'notices.read',
   'notices.publish',
   'calendar.read',
@@ -33,8 +35,11 @@ export const PERMISSIONS = [
   'marks.read',
   'marks.enter',
   'marks.correct',
+  'results.publish',
+  'results.view_own',
   'timetable.read',
   'timetable.manage',
+  'timetable.view_own',
   'leave.apply',
   'leave.decide',
   'substitutions.manage',

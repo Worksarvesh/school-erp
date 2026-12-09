@@ -6,7 +6,7 @@ import { Screen, Card, Button, StateView, useTheme, StyleSheet, Text } from '@sc
 import type { HomeworkDto } from '@school-erp/api-client';
 import { ProfileTopBar } from '../../profile/components/ProfileTopBar';
 import { PagesCarousel } from '../components/PagesCarousel';
-import { MockStudentServices } from '../../../core/mocks/mock-services';
+import { StudentData } from '@/core/api/student-data';
 
 /** Larger status chip than the shared Badge (its biggest size is still small for this screen). */
 function Pill({ label, bg, color }: { label: string; bg: string; color: string }) {
@@ -33,15 +33,16 @@ export function HomeworkDetailScreen() {
 
   useEffect(() => {
     if (params.id) {
-      MockStudentServices.getHomeworkDetail(params.id)
-        .then(setDetail)
+      StudentData.homeworkDetail(params.id)
+        .then(setDetail, () => undefined)
         .finally(() => setLoading(false));
     }
   }, [params.id]);
 
   const markDone = () => {
     if (!detail) return;
-    MockStudentServices.markHomeworkDone(detail.id);
+    // Shown at once; a failed save shows Incomplete again on the next visit.
+    void StudentData.markHomeworkDone(detail.id).catch(() => undefined);
     setDetail({ ...detail, status: 'completed' });
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace('/homework'));

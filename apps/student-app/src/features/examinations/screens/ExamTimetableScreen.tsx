@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, TextInput, View } from 'react-native';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { isLive } from '@/core/api/live';
 import {
   MOCK_EXAM_GROUPS,
   mockExamTimetable,
@@ -38,7 +39,9 @@ export function ExamTimetableScreen() {
   const { t } = useTranslation('exams');
   const today = useMemo(() => new Date(), []);
   const all = useMemo(
-    () => mockExamTimetable(today).sort((a, b) => a.date.getTime() - b.date.getTime()),
+    // Live: exam dates are not on the API yet, so nothing invented is shown.
+    () =>
+      (isLive ? [] : mockExamTimetable(today)).sort((a, b) => a.date.getTime() - b.date.getTime()),
     [today],
   );
   const [tab, setTab] = useState<ExamResultKind>('unit_test');

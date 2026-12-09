@@ -8,7 +8,8 @@ import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COMMUNITY_CHATS } from '@/mock/community';
 import { fonts } from '@/theme/fonts';
-import { communityImages, homeImages } from '@/theme/images';
+import { communityImages } from '@/theme/images';
+import { MyAvatar } from '@/components/DefaultAvatar';
 
 /** Removes the black focus ring the browser draws around inputs (web only). */
 const NO_OUTLINE = { outlineStyle: 'none', outlineWidth: 0 } as object;
@@ -51,7 +52,9 @@ export function MessagesScreen() {
           {t('title')}
         </Text>
         <View style={[styles.side, styles.sideRight]}>
-          <Image source={homeImages.avatar} style={styles.photo} resizeMode="cover" />
+          <View style={styles.photo}>
+            <MyAvatar size={34} />
+          </View>
         </View>
       </View>
 
@@ -128,7 +131,7 @@ const styles = StyleSheet.create({
   side: { width: 40, alignItems: 'flex-start' },
   sideRight: { alignItems: 'flex-end' },
   title: { flex: 1, textAlign: 'center', color: DEEP, fontSize: 24, fontFamily: fonts.bold },
-  photo: { width: 34, height: 34, borderRadius: 17 },
+  photo: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden' },
   content: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 120 },
   search: {
     height: 46,

@@ -78,20 +78,26 @@ Route files are one-line re-exports; screens live in `src/features/<feature>/scr
 
 **On the API** (`src/api/studentApi.ts`, hooks in `src/api/account.ts`):
 
-| Screen                       | API                                                                  |
-| ---------------------------- | -------------------------------------------------------------------- |
-| Sign-in, new password        | `/v1/auth/login`, `/v1/me/password`                                  |
-| Language pick                | `GET /v1/me`, `PATCH /v1/me/preferences`                             |
-| Home header                  | `GET /v1/me/student`                                                 |
-| Profile (school record)      | the same                                                             |
-| Syllabus (all three screens) | `GET /v1/schools/:schoolId/my-syllabi`                               |
-| Sign out                     | `POST /v1/auth/logout`, then the device forgets the tokens and cache |
+| Screen                       | API                                                                   |
+| ---------------------------- | --------------------------------------------------------------------- |
+| Sign-in, new password        | `/v1/auth/login`, `/v1/me/password`                                   |
+| Language pick                | `GET /v1/me`, `PATCH /v1/me/preferences`                              |
+| Home header                  | `GET /v1/me/student`                                                  |
+| Profile (school record)      | the same                                                              |
+| Syllabus (all three screens) | `GET /v1/schools/:schoolId/my-syllabi`                                |
+| School Notices (+ detail)    | `GET /v1/schools/:schoolId/notices` (everyone, students, own section) |
+| Home Work (+ mark done)      | `GET .../homework/mine`, `POST .../homework/:id/done`                 |
+| Attendance                   | `GET .../attendance/my`                                               |
+| Time Table                   | `GET .../timetable/mine`                                              |
+| Exam Results                 | `GET .../exams/my-results` (published exams only)                     |
+| Sign out                     | `POST /v1/auth/logout`, then the device forgets the tokens and cache  |
 
 **Still mock**, behind the one flag `USE_MOCK_DATA_FOR_UNWIRED_SCREENS` in
 `src/config/mock-data.ts` (`true`: sample data as before; `false`: these routes show "Coming
-soon"): Time Table, Homework, Attendance, Exams and Results, School Notices, Notifications, the
-Academic tab's cards, and Home's unread badge. The fields a student edits in Profile (height,
-contact, safety) are kept on the device only; there is no API for them yet.
+soon"): Notifications, the Academic tab's cards, and Home's unread badge. With the API, the exam
+timetable and unit tests are empty (exams have no dates yet). The data layer for the API screens is
+`src/core/api/student-data.ts` (sample data without `EXPO_PUBLIC_API_URL`). The fields a student
+edits in Profile (height, contact, safety) are kept on the device only; there is no API for them yet.
 
 Sample data: `src/mock/*` and `src/core/mocks/*` (the screens above); `src/mock/account.ts` and
 `src/mock/syllabus.ts` are the API-shaped answers the tests use.

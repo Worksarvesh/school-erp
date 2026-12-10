@@ -15,7 +15,9 @@
   },
   "language": {
     "title": "Language",
-    "choose": "Choose language"
+    "choose": "Choose language",
+    "other": "Other",
+    "apply": "Apply"
   },
   "app": {
     "starting": "Starting School Portal...",

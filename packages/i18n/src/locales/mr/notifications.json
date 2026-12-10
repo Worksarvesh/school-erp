@@ -11,5 +11,7 @@
   "tabRead": "वाचलेल्या ({{count}})",
   "noNew": "नवीन अधिसूचना नाहीत.",
   "noRead": "अजून काही वाचलेले नाही.",
-  "markAll": "सर्व वाचले म्हणून नोंदवा"
+  "markAll": "सर्व वाचले म्हणून नोंदवा",
+  "examIn_one": "{{subject}} · {{exam}} उद्या आहे",
+  "examIn_other": "{{subject}} · {{exam}} {{count}} दिवसांत"
 }

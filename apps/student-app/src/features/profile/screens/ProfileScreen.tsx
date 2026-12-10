@@ -1,20 +1,26 @@
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
+  Camera,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   GraduationCap,
   IdCard,
+  ImageIcon,
   Languages,
   MapPin,
   ShieldCheck,
+  Trash2,
   User,
   Users,
+  X,
 } from 'lucide-react-native';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from '@school-erp/i18n';
+import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type Language } from '@school-erp/i18n';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from '@/api/account';
@@ -23,8 +29,17 @@ import { studentApi } from '@/api/studentApi';
 import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
+import { useProfilePhoto } from '../profilePhoto';
 
 const BLUE = '#1D4ED8';
+
+/** Shown straight in the language sheet; every other language is under "Other". */
+const MAIN_LANGUAGES: readonly Language[] = ['en', 'hi'];
+/** The languages under "Other", Marathi first (it is the default choice there). */
+const OTHER_LANGUAGES: readonly Language[] = [
+  'mr',
+  ...SUPPORTED_LANGUAGES.filter((l) => l !== 'mr' && !MAIN_LANGUAGES.includes(l)),
+];
 
 /** One icon per Profile section. */
 const SECTION_ICON: Record<SectionId, typeof User> = {
@@ -47,6 +62,31 @@ export function ProfileScreen() {
   const language = useLanguage((s) => s.language);
   const setLanguage = useLanguage((s) => s.setLanguage);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const photoUri = useProfilePhoto((p) => p.uri);
+  const loadPhoto = useProfilePhoto((p) => p.load);
+  const pickPhoto = useProfilePhoto((p) => p.pick);
+  const removePhoto = useProfilePhoto((p) => p.remove);
+  const { width: screenWidth } = useWindowDimensions();
+  const viewerSize = Math.min(screenWidth * 0.84, 360);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [photoView, setPhotoView] = useState(false);
+  const [photoError, setPhotoError] = useState<'denied' | 'failed' | null>(null);
+  useEffect(() => {
+    void loadPhoto();
+  }, [loadPhoto]);
+  const choosePhoto = async (source: 'gallery' | 'camera') => {
+    setPhotoMenu(false);
+    const result = await pickPhoto(source);
+    setPhotoError(result === 'denied' || result === 'failed' ? result : null);
+  };
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherPick, setOtherPick] = useState<Language>('mr');
+  const otherActive = OTHER_LANGUAGES.includes(language);
+  const openLanguageSheet = () => {
+    setOtherOpen(false);
+    setOtherPick(otherActive ? language : 'mr');
+    setLanguageOpen(true);
+  };
   const f = useFormat();
   const card = account.student;
   const summary = card ? profileSummary(card, t) : null;
@@ -79,10 +119,43 @@ export function ProfileScreen() {
           <View style={styles.card}>
             <View style={styles.band} />
             <View style={styles.photoRing}>
-              <View style={styles.photo} accessible accessibilityLabel={t('photo')}>
-                <DefaultAvatar gender={card?.gender} size={112} />
-              </View>
+              <Pressable
+                testID="profile-photo"
+                accessibilityRole="button"
+                accessibilityLabel={t('photoMenu.view')}
+                onPress={() => setPhotoView(true)}
+              >
+                {photoUri ? (
+                  <Image
+                    source={{ uri: photoUri }}
+                    accessibilityLabel={t('photo')}
+                    style={styles.photo}
+                  />
+                ) : (
+                  <View style={styles.photo} accessible accessibilityLabel={t('photo')}>
+                    <DefaultAvatar gender={card?.gender} size={112} />
+                  </View>
+                )}
+              </Pressable>
+              <Pressable
+                testID="profile-photo-edit"
+                accessibilityRole="button"
+                accessibilityLabel={t('photoMenu.open')}
+                hitSlop={8}
+                onPress={() => {
+                  setPhotoError(null);
+                  setPhotoMenu(true);
+                }}
+                style={styles.photoEdit}
+              >
+                <Camera size={scaled(16)} color="#FFFFFF" />
+              </Pressable>
             </View>
+            {photoError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.photoError}>
+                {t(photoError === 'denied' ? 'photoMenu.denied' : 'photoMenu.failed')}
+              </Text>
+            ) : null}
             <Text style={styles.name}>{summary.fullName}</Text>
             <Text style={styles.year}>{summary.academicYear}</Text>
             <View style={styles.chips}>
@@ -116,7 +189,7 @@ export function ProfileScreen() {
             testID="profile-language"
             accessibilityRole="button"
             accessibilityLabel={`${tc('language.title')}, ${LANGUAGE_NAMES[language]}`}
-            onPress={() => setLanguageOpen(true)}
+            onPress={openLanguageSheet}
             style={styles.row}
           >
             <View style={styles.iconCircle}>
@@ -140,6 +213,84 @@ export function ProfileScreen() {
       </ScrollView>
 
       <Modal
+        visible={photoMenu}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPhotoMenu(false)}
+      >
+        <Pressable
+          style={styles.backdrop}
+          accessibilityRole="button"
+          accessibilityLabel={tc('actions.close')}
+          onPress={() => setPhotoMenu(false)}
+        />
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <Text style={styles.sheetTitle}>{t('photoMenu.title')}</Text>
+          <Pressable
+            testID="photo-gallery"
+            accessibilityRole="button"
+            onPress={() => void choosePhoto('gallery')}
+            style={styles.sheetOption}
+          >
+            <Text style={styles.sheetOptionText}>{t('photoMenu.gallery')}</Text>
+            <ImageIcon size={scaled(20)} color={BLUE} />
+          </Pressable>
+          <Pressable
+            testID="photo-camera"
+            accessibilityRole="button"
+            onPress={() => void choosePhoto('camera')}
+            style={styles.sheetOption}
+          >
+            <Text style={styles.sheetOptionText}>{t('photoMenu.camera')}</Text>
+            <Camera size={scaled(20)} color={BLUE} />
+          </Pressable>
+          {photoUri ? (
+            <Pressable
+              testID="photo-remove"
+              accessibilityRole="button"
+              onPress={() => {
+                setPhotoMenu(false);
+                void removePhoto();
+              }}
+              style={styles.sheetOption}
+            >
+              <Text style={[styles.sheetOptionText, styles.removeText]}>
+                {t('photoMenu.remove')}
+              </Text>
+              <Trash2 size={scaled(20)} color="#DC2626" />
+            </Pressable>
+          ) : null}
+          <Text style={styles.photoNote}>{t('photoMenu.note')}</Text>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal
+        visible={photoView}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPhotoView(false)}
+      >
+        <Pressable
+          testID="photo-viewer"
+          accessibilityRole="button"
+          accessibilityLabel={tc('actions.close')}
+          onPress={() => setPhotoView(false)}
+          style={styles.viewer}
+        >
+          <View style={[styles.viewerFrame, { width: viewerSize, height: viewerSize }]}>
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} resizeMode="cover" style={styles.viewerImage} />
+            ) : (
+              <DefaultAvatar gender={card?.gender} size={viewerSize} />
+            )}
+          </View>
+          <View style={styles.viewerClose}>
+            <X size={scaled(22)} color="#FFFFFF" />
+          </View>
+        </Pressable>
+      </Modal>
+
+      <Modal
         visible={languageOpen}
         transparent
         animationType="slide"
@@ -154,7 +305,7 @@ export function ProfileScreen() {
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <Text style={styles.sheetTitle}>{tc('language.choose')}</Text>
           <View accessibilityRole="radiogroup">
-            {SUPPORTED_LANGUAGES.map((lang) => {
+            {MAIN_LANGUAGES.map((lang) => {
               const active = lang === language;
               return (
                 <Pressable
@@ -175,6 +326,57 @@ export function ProfileScreen() {
                 </Pressable>
               );
             })}
+            <Pressable
+              testID="language-option-other"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: otherOpen }}
+              onPress={() => setOtherOpen((o) => !o)}
+              style={styles.sheetOption}
+            >
+              <Text style={[styles.sheetOptionText, otherActive && styles.sheetOptionActive]}>
+                {otherActive
+                  ? `${tc('language.other')} (${LANGUAGE_NAMES[language]})`
+                  : tc('language.other')}
+              </Text>
+              {otherOpen ? (
+                <ChevronUp size={scaled(20)} color="#6B7280" />
+              ) : (
+                <ChevronDown size={scaled(20)} color="#6B7280" />
+              )}
+            </Pressable>
+            {otherOpen ? (
+              <View style={styles.otherBox}>
+                {OTHER_LANGUAGES.map((lang) => {
+                  const picked = lang === otherPick;
+                  return (
+                    <Pressable
+                      key={lang}
+                      testID={`language-other-${lang}`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: picked }}
+                      onPress={() => setOtherPick(lang)}
+                      style={styles.otherOption}
+                    >
+                      <Text style={[styles.sheetOptionText, picked && styles.sheetOptionActive]}>
+                        {LANGUAGE_NAMES[lang]}
+                      </Text>
+                      {picked ? <Check size={scaled(20)} color={BLUE} /> : null}
+                    </Pressable>
+                  );
+                })}
+                <Pressable
+                  testID="language-other-apply"
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setLanguageOpen(false);
+                    void setLanguage(otherPick);
+                  }}
+                  style={styles.apply}
+                >
+                  <Text style={styles.applyText}>{tc('language.apply')}</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </SafeAreaView>
       </Modal>
@@ -222,6 +424,41 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   photo: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
+  photoEdit: {
+    position: 'absolute',
+    right: 4,
+    bottom: 6,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: BLUE,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoError: { color: '#DC2626', fontSize: 13, marginTop: 10, textAlign: 'center' },
+  photoNote: { color: '#6B7280', fontSize: 12, lineHeight: 17, marginTop: 10, marginBottom: 6 },
+  removeText: { color: '#DC2626' },
+  viewer: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerFrame: { borderRadius: 999, overflow: 'hidden', backgroundColor: '#FFFFFF' },
+  viewerImage: { width: '100%', height: '100%' },
+  viewerClose: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   name: { color: '#111827', fontSize: 24, fontWeight: '600', marginTop: 14 },
   year: { color: '#4B5563', fontSize: 17, marginTop: 4 },
   chips: { flexDirection: 'row', gap: 14, marginTop: 18 },
@@ -283,6 +520,22 @@ const styles = StyleSheet.create({
   },
   sheetOptionText: { color: '#111827', fontSize: 17 },
   sheetOptionActive: { color: BLUE, fontWeight: '700' },
+  otherBox: { paddingLeft: 14, paddingBottom: 10 },
+  otherOption: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  apply: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: BLUE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  applyText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   logout: { alignSelf: 'center', marginTop: 22, paddingVertical: 12, paddingHorizontal: 20 },
   logoutText: { color: '#DC2626', fontSize: 15, fontWeight: '600' },
 });

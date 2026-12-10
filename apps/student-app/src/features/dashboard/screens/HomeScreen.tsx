@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, Bell, School } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +14,8 @@ import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
 import { FEATURES } from '@/config/features';
 import { isLive } from '@/core/api/live';
+import { HeroCarousel } from '../components/HeroCarousel';
+import { useProfilePhoto } from '../../profile/profilePhoto';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -41,6 +44,15 @@ const SOFT_SHADOW = {
  * room for it.
  */
 export function HomeScreen() {
+  const eventsCard = {
+    image: require('../../../../assets/home/events.png'),
+    onPress: () => router.push('/events'),
+  };
+  const photoUri = useProfilePhoto((p) => p.uri);
+  const loadPhoto = useProfilePhoto((p) => p.load);
+  useEffect(() => {
+    void loadPhoto();
+  }, [loadPhoto]);
   const f = useFormat();
   const { t } = useTranslation('dashboard');
   const { t: tc } = useTranslation();
@@ -93,9 +105,13 @@ export function HomeScreen() {
         </View>
 
         <View style={styles.greetingRow}>
-          <View style={styles.avatar}>
-            <DefaultAvatar gender={s.gender} size={46} />
-          </View>
+          {photoUri ? (
+            <Image source={{ uri: photoUri }} accessibilityElementsHidden style={styles.avatar} />
+          ) : (
+            <View style={styles.avatar}>
+              <DefaultAvatar gender={s.gender} size={46} />
+            </View>
+          )}
           <View style={styles.flex}>
             <Text
               style={styles.greeting}
@@ -125,20 +141,7 @@ export function HomeScreen() {
           </Pressable>
         </View>
 
-        <View testID="home-hero" style={[styles.hero, SOFT_SHADOW]}>
-          <View style={styles.flex}>
-            <Text style={styles.heroTitle}>{t('hero.title')}</Text>
-            <Text style={styles.heroSubtitle}>
-              {t(FEATURES.assignments ? 'hero.subtitle' : 'hero.subtitleNoAssignments')}
-            </Text>
-          </View>
-          <Image
-            source={require('../../../../assets/images/home/hero.png')}
-            accessibilityElementsHidden
-            resizeMode="cover"
-            style={styles.heroArt}
-          />
-        </View>
+        <HeroCarousel />
 
         <View style={styles.grid}>
           {QUICK_ACTIONS.map((a) => (
@@ -174,12 +177,12 @@ export function HomeScreen() {
               title={t('cards.career')}
               image={require('../../../../assets/images/home/career.png')}
             />
-            <FeatureCard testID="events" title={t('cards.events')} />
+            <FeatureCard testID="events" title={t('cards.events')} {...eventsCard} />
           </View>
         ) : isLive ? null : (
-          // Career guidance is out of V1: Events takes the whole row. Events has no screen or data
-          // yet, so the real app (EXPO_PUBLIC_API_URL) leaves the empty card out; sample mode keeps it.
-          <FeatureCard testID="events" title={t('cards.events')} wide />
+          // Career guidance is out of V1: Events takes the whole row. The Events screen shows sample
+          // events only, so the real app (EXPO_PUBLIC_API_URL) leaves the empty card out; sample mode keeps it.
+          <FeatureCard testID="events" title={t('cards.events')} {...eventsCard} wide />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -260,20 +263,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  hero: {
-    marginTop: 14,
-    minHeight: 140,
-    borderRadius: 24,
-    backgroundColor: HOME.hero,
-    paddingHorizontal: 22,
-    paddingVertical: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  heroTitle: { color: HOME.text, fontSize: 17, fontWeight: '500' },
-  heroSubtitle: { color: '#4B5563', fontSize: 12, lineHeight: 18, marginTop: 10 },
-  heroArt: { width: 118, height: 98, borderRadius: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 22, rowGap: 18 },
   tile: { width: '25%', alignItems: 'center' },
   iconBox: {
@@ -292,7 +281,7 @@ const styles = StyleSheet.create({
     padding: 16,
     justifyContent: 'space-between',
   },
-  cardWide: { marginTop: 26, minHeight: 92 },
+  cardWide: { marginTop: 14, minHeight: 92 },
   cardHalf: { flex: 1, minHeight: 130 },
   cardRow: { flexDirection: 'row', gap: 14, marginTop: 14 },
   cardImage: { width: 40, height: 40 },

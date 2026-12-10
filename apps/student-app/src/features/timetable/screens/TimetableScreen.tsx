@@ -10,7 +10,6 @@ import { StudentData } from '@/core/api/student-data';
 import { mockTimetable, TERM_START, type TimetableSlot } from '@/mock/timetable';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
-import { MyAvatar } from '@/components/DefaultAvatar';
 
 const DAY_MS = 86_400_000;
 /** Test ids only; the strip shows the names in the UI language. */
@@ -69,7 +68,7 @@ export function formatDuration(minutes: number, t: TFunction<'timetable'>): stri
 }
 
 /**
- * Time Table, built to the approved design: back arrow, centred title and photo, date with week
+ * Time Table, built to the approved design: back arrow, centred title, date with week
  * number and "Today" or the selected day's name, Monday-Saturday strip, and a Time / Subject / Teacher table with breaks
  * and a NOW marker on the running period. MOCK data only.
  */
@@ -117,16 +116,7 @@ export function TimetableScreen() {
         <Text style={styles.title} accessibilityRole="header">
           {t('title')}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common:tabs.profile')}
-          onPress={() => router.push('/profile')}
-          style={styles.headerButton}
-        >
-          <View style={styles.photo}>
-            <MyAvatar size={38} />
-          </View>
-        </Pressable>
+        <View style={styles.headerButton} />
       </View>
 
       <View style={styles.dateRow}>
@@ -286,15 +276,6 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     title: { color: colors.primary, fontSize: 22, fontFamily: fonts.semibold },
-    photo: {
-      width: 38,
-      height: 38,
-      borderRadius: radii.full,
-      backgroundColor: '#E3EEF9',
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-    },
     dateRow: {
       marginTop: spacing.xs,
       flexDirection: 'row',

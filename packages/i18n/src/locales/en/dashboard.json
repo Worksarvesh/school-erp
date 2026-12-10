@@ -12,7 +12,45 @@
   "hero": {
     "title": "Ready to Learn? ⭐",
     "subtitle": "Assignments, and upcoming events with your personalized dashboard.",
-    "subtitleNoAssignments": "Homework, results and upcoming events with your personalized dashboard."
+    "subtitleNoAssignments": "Homework, results and upcoming events with your personalized dashboard.",
+    "slides": {
+      "homework": {
+        "title": "Today's Homework",
+        "subtitle": "See what is due and keep your work on track."
+      },
+      "assignments": {
+        "title": "Assignments",
+        "subtitle": "Check upcoming work and submit before the due date."
+      },
+      "attendance": {
+        "title": "Attendance",
+        "subtitle": "See how many days you were present this month."
+      },
+      "timetable": {
+        "title": "Class Time Table",
+        "subtitle": "Know your next period and teacher at a glance."
+      },
+      "exams": {
+        "title": "Exam Time Table",
+        "subtitle": "Plan ahead for unit tests and term exams."
+      },
+      "syllabus": {
+        "title": "Syllabus",
+        "subtitle": "Browse subjects, chapters and topics to revise."
+      },
+      "notices": {
+        "title": "School Notices",
+        "subtitle": "Never miss an update from your school."
+      },
+      "events": {
+        "title": "School Events",
+        "subtitle": "Annual day, sports day and more, all in one place."
+      },
+      "results": {
+        "title": "Results",
+        "subtitle": "See your marks and download your report card."
+      }
+    }
   },
   "quick": {
     "timetable": "Time Table",
@@ -32,5 +70,14 @@
   "error": {
     "title": "Could not load your details",
     "body": "Check your internet and try again."
+  },
+  "chooseChild": "Choose child",
+  "eventsPage": {
+    "title": "Events",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "noUpcoming": "No upcoming events.",
+    "noPast": "No past events.",
+    "at": "{{time}} · {{venue}}"
   }
 }

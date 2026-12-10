@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ArrowLeft, CalendarDays, ChevronRight, Menu, Search, X } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -29,7 +29,7 @@ import { useAssignments } from '../useAssignments';
 const TABS: readonly AssignmentTab[] = ['upcoming', 'past', 'submitted'];
 const LINK_BLUE = '#2563EB';
 
-/** One active filter at a time, chosen from the ☰ menu or the calendar button. */
+/** One active filter at a time, chosen from the filter button (calendar, subject or chapter). */
 export type AssignmentFilter =
   | { kind: 'calendar'; date: Date }
   | { kind: 'subject'; value: string }
@@ -60,9 +60,9 @@ function filterLabel(
 }
 
 /**
- * Assignment list, built to the approved design: back and ☰ filter menu (subject, then its
- * chapters), search with a calendar button, Upcoming / Past / Submitted tabs, and one card per
- * assignment. A card opens the submission page. MOCK data only.
+ * Assignment list: back, search with a filter button (calendar, subject, then its chapters),
+ * Upcoming / Past / Submitted tabs, and one card per assignment. A card opens the submission
+ * page. MOCK data only.
  */
 export function AssignmentListScreen() {
   const { t } = useTranslation(['assignments', 'common']);
@@ -154,15 +154,7 @@ export function AssignmentListScreen() {
         <Text style={styles.title} accessibilityRole="header">
           {t('title')}
         </Text>
-        <Pressable
-          testID="assignment-menu-button"
-          accessibilityRole="button"
-          accessibilityLabel={t('filterMenuA11y')}
-          onPress={() => setSheet('menu')}
-          style={styles.headerButton}
-        >
-          <Menu size={scaled(22)} color={filter ? colors.primary : colors.text} />
-        </Pressable>
+        <View style={styles.headerButton} />
       </View>
 
       <View style={styles.searchRow}>
@@ -181,19 +173,13 @@ export function AssignmentListScreen() {
           />
         </View>
         <Pressable
-          testID="assignment-calendar"
+          testID="assignment-menu-button"
           accessibilityRole="button"
-          accessibilityLabel={t('openCalendar')}
-          onPress={() => setSheet('calendar')}
-          style={[
-            styles.calendarButton,
-            filter?.kind === 'calendar' && styles.calendarButtonActive,
-          ]}
+          accessibilityLabel={t('filterMenuA11y')}
+          onPress={() => setSheet('menu')}
+          style={[styles.calendarButton, filter && styles.calendarButtonActive]}
         >
-          <CalendarDays
-            size={scaled(20)}
-            color={filter?.kind === 'calendar' ? colors.primary : colors.text}
-          />
+          <SlidersHorizontal size={scaled(20)} color={filter ? colors.primary : colors.text} />
         </Pressable>
       </View>
 

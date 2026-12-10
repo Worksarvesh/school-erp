@@ -19,7 +19,13 @@ export function ProfileTopBar({ title, onBack }: { title: string; onBack: () => 
       >
         <ArrowLeft size={scaled(26)} color="#111827" />
       </Pressable>
-      <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>
+      <Text
+        accessibilityRole="header"
+        style={styles.title}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+      >
         {title}
       </Text>
       <View style={styles.back} />
@@ -29,7 +35,7 @@ export function ProfileTopBar({ title, onBack }: { title: string; onBack: () => 
 
 const styles = StyleSheet.create({
   bar: {
-    minHeight: 64,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -46,8 +52,8 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     color: '#4B18AA',
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 19,
+    lineHeight: 24,
     fontFamily: fonts.bold,
   },
 });

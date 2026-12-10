@@ -100,7 +100,11 @@
       "grade": "Grade",
       "subject": "Subject",
       "maxMarks": "Max Marks",
-      "obtained": "Obtained"
+      "obtained": "Obtained",
+      "reportCard": "Report Card",
+      "srNo": "S.No.",
+      "percentage": "Percentage",
+      "remarks": "Remarks"
     },
     "other": "Other",
     "examName": "Exam name",

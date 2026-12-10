@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   BookOpen,
   Calculator,
-  ChevronLeft,
   ChevronRight,
   FlaskConical,
   Globe,
@@ -166,6 +165,9 @@ export function HomeworkListScreen() {
       >
         <View style={[styles.bar, { backgroundColor: ACCENT }]} />
         <View style={styles.rowText}>
+          <Text style={styles.rowSubject} numberOfLines={1}>
+            {hw.subjectName}
+          </Text>
           <Text
             style={styles.rowTitle}
             numberOfLines={1}
@@ -174,11 +176,9 @@ export function HomeworkListScreen() {
           >
             {hw.title}
           </Text>
-          <Text style={styles.rowSubject} numberOfLines={1}>
-            {hw.subjectName}
-          </Text>
         </View>
         <Text style={[styles.status, { color: status.color }]}>{status.label}</Text>
+        <ChevronRight size={scaled(18)} color={colors.textSecondary} />
       </Pressable>
     );
   };
@@ -239,7 +239,6 @@ export function HomeworkListScreen() {
             onPress={() => setSubject(null)}
             style={styles.subjectHead}
           >
-            <ChevronLeft size={scaled(20)} color={subject.color} />
             <Text style={[styles.subjectHeadText, { color: subject.color }]}>
               {subject.matches[0]}
             </Text>
@@ -345,9 +344,9 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     bar: { width: 4, alignSelf: 'stretch', borderRadius: 2, marginVertical: 2 },
     rowText: { flex: 1, paddingLeft: spacing.md, paddingVertical: spacing.sm, gap: 3 },
-    rowTitle: { color: '#1F2937', fontSize: 13, fontFamily: fonts.regular },
-    rowSubject: { color: colors.textSecondary, fontSize: 11, fontFamily: fonts.regular },
-    status: { fontSize: 11, fontFamily: fonts.semibold, marginLeft: spacing.sm },
+    rowTitle: { color: colors.textSecondary, fontSize: 13, fontFamily: fonts.regular },
+    rowSubject: { color: '#1F2937', fontSize: 14, fontFamily: fonts.semibold },
+    status: { fontSize: 11, fontFamily: fonts.semibold, marginLeft: spacing.sm, marginRight: 2 },
     cards: { marginTop: spacing.lg, paddingHorizontal: spacing.base, gap: 12 },
     card: {
       flexDirection: 'row',

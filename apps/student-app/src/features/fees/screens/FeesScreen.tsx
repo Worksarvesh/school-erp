@@ -16,7 +16,6 @@ import { Screen, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockFeeItems, mockFeePayments, type FeeIcon, type MockFeeItem } from '@/mock/fees';
 import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
-import { MyAvatar } from '@/components/DefaultAvatar';
 
 const PURPLE = '#5016A8';
 const RED = '#D92D20';
@@ -65,7 +64,6 @@ export function FeesScreen() {
   );
   const [showAll, setShowAll] = useState(false);
   const { t } = useTranslation('fees');
-  const { t: tc } = useTranslation('common');
   const f = useFormat();
   /** "Oct 15". */
   const shortDate = (d: Date) =>
@@ -95,17 +93,7 @@ export function FeesScreen() {
         <Text style={styles.headerTitle} accessibilityRole="header">
           {t('title')}
         </Text>
-        <Pressable
-          testID="fees-profile"
-          accessibilityRole="button"
-          accessibilityLabel={tc('tabs.profile')}
-          onPress={() => router.push('/profile')}
-          style={styles.headerButton}
-        >
-          <View style={styles.photo}>
-            <MyAvatar size={36} />
-          </View>
-        </Pressable>
+        <View style={styles.headerButton} />
       </View>
 
       <Text style={styles.pageTitle}>{t('pageTitle')}</Text>
@@ -219,15 +207,6 @@ const styles = StyleSheet.create({
   },
   headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { color: PURPLE, fontSize: 20, fontFamily: fonts.semibold },
-  photo: {
-    width: 36,
-    height: 36,
-    borderRadius: 999,
-    backgroundColor: '#E3EEF9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
   pageTitle: { marginTop: 8, color: '#111827', fontSize: 24, fontFamily: fonts.bold },
   balanceCard: {
     marginTop: 14,

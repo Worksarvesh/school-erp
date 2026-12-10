@@ -23,6 +23,16 @@
     "web": {
       "bundler": "metro"
     },
-    "plugins": ["expo-router", "expo-secure-store"]
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile photo. It is saved only on this phone.",
+          "cameraPermission": "Take a profile photo. It is saved only on this phone."
+        }
+      ]
+    ]
   }
 }

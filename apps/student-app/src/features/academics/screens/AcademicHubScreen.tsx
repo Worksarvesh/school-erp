@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, CalendarDays } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -12,7 +12,6 @@ import {
 import { mockHomeworkDue, type MockHomeworkDue } from '@/mock/academic';
 import { useFormat } from '@/i18n';
 import { fonts } from '@/theme/fonts';
-import { homeImages } from '@/theme/images';
 
 const DUE_RED = '#C81E1E';
 
@@ -44,7 +43,6 @@ export function AcademicHubScreen() {
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
   const { t } = useTranslation('academic');
-  const { t: tc } = useTranslation('common');
   const f = useFormat();
 
   const homework = useMemo(() => mockHomeworkDue(), []);
@@ -64,17 +62,7 @@ export function AcademicHubScreen() {
         <Text style={styles.title} accessibilityRole="header">
           {t('title')}
         </Text>
-        <Pressable
-          testID="academic-profile"
-          accessibilityRole="button"
-          accessibilityLabel={tc('tabs.profile')}
-          onPress={() => router.push('/profile')}
-          style={styles.headerButton}
-        >
-          <View style={styles.photo}>
-            <Image source={homeImages.avatar} style={styles.photoImage} resizeMode="contain" />
-          </View>
-        </Pressable>
+        <View style={styles.headerButton} />
       </View>
 
       <Pressable
@@ -129,16 +117,6 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     title: { color: colors.primary, fontSize: 24, fontFamily: fonts.semibold },
-    photo: {
-      width: 38,
-      height: 38,
-      borderRadius: radii.full,
-      backgroundColor: '#E3EEF9',
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-    },
-    photoImage: { width: 30, height: 30 },
     pressed: { opacity: 0.75 },
     card: {
       backgroundColor: colors.surface,

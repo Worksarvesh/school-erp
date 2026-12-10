@@ -103,5 +103,16 @@
     "heightPlaceholder": "Optional (e.g. 145 cm)",
     "save": "Save and continue"
   },
-  "studentMobilePlaceholder": "Can be same as parent's number"
+  "studentMobilePlaceholder": "Can be same as parent's number",
+  "photoMenu": {
+    "open": "Change profile photo",
+    "title": "Profile photo",
+    "view": "View photo",
+    "gallery": "Choose from gallery",
+    "camera": "Take a photo",
+    "remove": "Remove photo",
+    "note": "Your photo stays on this phone only. It is not uploaded to the school or any server.",
+    "denied": "Allow access in your phone settings to add a photo.",
+    "failed": "Could not save the photo. Please try again."
+  }
 }

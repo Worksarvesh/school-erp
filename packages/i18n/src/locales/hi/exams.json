@@ -100,7 +100,11 @@
       "grade": "ग्रेड",
       "subject": "विषय",
       "maxMarks": "पूर्णांक",
-      "obtained": "प्राप्तांक"
+      "obtained": "प्राप्तांक",
+      "reportCard": "प्रगति पत्रक",
+      "srNo": "क्र.",
+      "percentage": "प्रतिशत",
+      "remarks": "टिप्पणी"
     },
     "other": "अन्य",
     "examName": "परीक्षा का नाम",

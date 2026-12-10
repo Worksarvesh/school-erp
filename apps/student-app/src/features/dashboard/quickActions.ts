@@ -54,7 +54,7 @@ const ALL_QUICK_ACTIONS: readonly QuickAction[] = [
   },
   {
     key: 'puzzle',
-    image: require('../../../assets/images/home/puzzle.png'),
+    image: require('../../../assets/images/home/puzzle.webp'),
     href: '/puzzle',
   },
   {

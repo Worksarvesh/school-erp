@@ -11,5 +11,7 @@
   "tabRead": "पढ़ी हुई ({{count}})",
   "noNew": "कोई नई अधिसूचना नहीं।",
   "noRead": "अभी कुछ नहीं पढ़ा।",
-  "markAll": "सभी को पढ़ा हुआ करें"
+  "markAll": "सभी को पढ़ा हुआ करें",
+  "examIn_one": "{{subject}} · {{exam}} कल है",
+  "examIn_other": "{{subject}} · {{exam}} {{count}} दिन में"
 }

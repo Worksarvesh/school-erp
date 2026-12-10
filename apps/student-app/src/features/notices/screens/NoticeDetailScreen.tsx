@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, Card, Badge, StateView, useTheme, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { fonts } from '@/theme/fonts';
@@ -144,7 +144,7 @@ function NoticeBar({ title, onBack }: { title: string; onBack: () => void }) {
         onPress={onBack}
         style={bar.button}
       >
-        <ChevronLeft size={scaled(22)} color="#111827" />
+        <ArrowLeft size={scaled(24)} color="#111827" />
       </Pressable>
       <Text accessibilityRole="header" style={bar.title}>
         {title}
@@ -160,17 +160,8 @@ const bar = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#F6F4FC',
-  },
-  button: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E8E4F3',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
+  button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: { color: '#111827', fontSize: 17, fontFamily: fonts.bold },
 });

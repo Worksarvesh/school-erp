@@ -9,8 +9,10 @@ import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { findChild, mockParent, mockStudent } from '@/mock/student';
 import { useSession } from '@/state/session';
+import { HeroCarousel } from '../components/HeroCarousel';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
 import { useFormat } from '@/i18n';
+import { useProfilePhoto } from '../../profile/profilePhoto';
 
 /** Fixed light palette for Home (approved design: white page, deep-violet cards). */
 const HOME = {
@@ -37,6 +39,11 @@ const SOFT_SHADOW = {
  * room for it.
  */
 export function HomeScreen() {
+  const photoUri = useProfilePhoto((p) => p.uri);
+  const loadPhoto = useProfilePhoto((p) => p.load);
+  useEffect(() => {
+    void loadPhoto();
+  }, [loadPhoto]);
   const f = useFormat();
   const { t } = useTranslation('dashboard');
   const router = useRouter();
@@ -106,7 +113,9 @@ export function HomeScreen() {
 
         <View style={styles.greetingRow}>
           <Image
-            source={require('../../../../assets/images/home/avatar.png')}
+            source={
+              photoUri ? { uri: photoUri } : require('../../../../assets/images/home/avatar.png')
+            }
             accessibilityElementsHidden
             style={styles.avatar}
           />
@@ -139,18 +148,7 @@ export function HomeScreen() {
           </Pressable>
         </View>
 
-        <View style={[styles.hero, SOFT_SHADOW]}>
-          <View style={styles.flex}>
-            <Text style={styles.heroTitle}>{t('hero.title')}</Text>
-            <Text style={styles.heroSubtitle}>{t('hero.subtitle')}</Text>
-          </View>
-          <Image
-            source={require('../../../../assets/images/home/hero.png')}
-            accessibilityElementsHidden
-            resizeMode="cover"
-            style={styles.heroArt}
-          />
-        </View>
+        <HeroCarousel />
 
         <View style={styles.grid}>
           {QUICK_ACTIONS.map((a) => (
@@ -179,7 +177,13 @@ export function HomeScreen() {
           onPress={() => router.push('/notices')}
           wide
         />
-        <FeatureCard testID="events" title={t('cards.events')} wide />
+        <FeatureCard
+          testID="events"
+          title={t('cards.events')}
+          image={require('../../../../assets/home/events.png')}
+          onPress={() => router.push('/events')}
+          wide
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -268,20 +272,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
   },
-  hero: {
-    marginTop: 14,
-    minHeight: 140,
-    borderRadius: 24,
-    backgroundColor: HOME.hero,
-    paddingHorizontal: 22,
-    paddingVertical: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  heroTitle: { color: HOME.text, fontSize: 17, fontWeight: '500' },
-  heroSubtitle: { color: '#4B5563', fontSize: 12, lineHeight: 18, marginTop: 10 },
-  heroArt: { width: 118, height: 98, borderRadius: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 22, rowGap: 18 },
   tile: { width: '25%', alignItems: 'center' },
   iconBox: {
@@ -300,7 +290,7 @@ const styles = StyleSheet.create({
     padding: 16,
     justifyContent: 'space-between',
   },
-  cardWide: { marginTop: 26, minHeight: 92 },
+  cardWide: { marginTop: 14, minHeight: 92 },
   cardHalf: { flex: 1, minHeight: 130 },
   cardRow: { flexDirection: 'row', gap: 14, marginTop: 14 },
   cardImage: { width: 40, height: 40 },

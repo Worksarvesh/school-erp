@@ -63,13 +63,7 @@ export function SportsScreen() {
         <Text accessibilityRole="header" style={styles.topTitle}>
           {t('title')}
         </Text>
-        <View style={[styles.topSide, styles.topRight]}>
-          <Image
-            source={sportsImages.avatar}
-            accessibilityLabel={tc('tabs.profile')}
-            style={styles.avatar}
-          />
-        </View>
+        <View style={styles.topSide} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -184,9 +178,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   topSide: { width: 36 },
-  topRight: { alignItems: 'flex-end' },
   topTitle: { flex: 1, textAlign: 'center', color: DEEP, fontSize: 21, fontFamily: fonts.bold },
-  avatar: { width: 32, height: 32, borderRadius: 16 },
   content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 32 },
   banner: {
     minHeight: 160,

@@ -336,7 +336,9 @@ export function ExamResultScreen() {
               resultHtml(result, totals, t),
               t('result.pdf.title', { title: result.title }),
             );
-          } catch {
+          } catch (e) {
+            // The screen shows a general message; the real reason goes to the developer log.
+            if (__DEV__) console.warn('Result PDF failed:', e);
             setDownloadError(true);
           } finally {
             setDownloading(false);

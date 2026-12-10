@@ -109,6 +109,7 @@ function RootNavigationGate() {
         />
         <Stack.Screen name="notices/index" options={{ headerShown: false, presentation: 'card' }} />
         <Stack.Screen name="notices/[id]" options={{ headerShown: false, presentation: 'card' }} />
+        <Stack.Screen name="events" options={{ headerShown: false, presentation: 'card' }} />
         <Stack.Screen name="coming-soon" options={{ headerShown: false, presentation: 'card' }} />
         <Stack.Screen
           name="assignments/index"

@@ -8,7 +8,7 @@ import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COMMUNITY_CHATS } from '@/mock/community';
 import { fonts } from '@/theme/fonts';
-import { communityImages, homeImages } from '@/theme/images';
+import { communityImages } from '@/theme/images';
 
 /** Removes the black focus ring the browser draws around inputs (web only). */
 const NO_OUTLINE = { outlineStyle: 'none', outlineWidth: 0 } as object;
@@ -50,9 +50,7 @@ export function MessagesScreen() {
         <Text accessibilityRole="header" style={styles.title}>
           {t('title')}
         </Text>
-        <View style={[styles.side, styles.sideRight]}>
-          <Image source={homeImages.avatar} style={styles.photo} resizeMode="cover" />
-        </View>
+        <View style={styles.side} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -126,9 +124,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   side: { width: 40, alignItems: 'flex-start' },
-  sideRight: { alignItems: 'flex-end' },
   title: { flex: 1, textAlign: 'center', color: DEEP, fontSize: 24, fontFamily: fonts.bold },
-  photo: { width: 34, height: 34, borderRadius: 17 },
   content: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 120 },
   search: {
     height: 46,

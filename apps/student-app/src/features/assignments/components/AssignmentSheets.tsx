@@ -1,6 +1,7 @@
 import {
   BookMarked,
   BookOpen,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -58,11 +59,12 @@ export function BottomSheet({
 export type FilterKind = 'calendar' | 'subject' | 'chapter';
 
 const MENU: readonly { key: FilterKind; icon: LucideIcon }[] = [
+  { key: 'calendar', icon: CalendarDays },
   { key: 'subject', icon: BookOpen },
   { key: 'chapter', icon: BookMarked },
 ];
 
-/** The ☰ menu: choose to filter by subject or chapter. */
+/** The filter button's menu: choose to filter by date (calendar), subject or chapter. */
 export function FilterMenuSheet({
   visible,
   onClose,

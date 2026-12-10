@@ -3,11 +3,10 @@ import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { mockTimetable, TERM_START, type TimetableSlot } from '@/mock/timetable';
 import { fonts } from '@/theme/fonts';
-import { homeImages } from '@/theme/images';
 import { useFormat } from '@/i18n';
 
 const DAY_MS = 86_400_000;
@@ -67,7 +66,7 @@ export function formatDuration(minutes: number, t: TFunction<'timetable'>): stri
 }
 
 /**
- * Time Table, built to the approved design: back arrow, centred title and photo, date with week
+ * Time Table, built to the approved design: back arrow, centred title, date with week
  * number and "Today" or the selected day's name, Monday-Saturday strip, and a Time / Subject / Teacher table with breaks
  * and a NOW marker on the running period. MOCK data only.
  */
@@ -110,16 +109,7 @@ export function TimetableScreen() {
         <Text style={styles.title} accessibilityRole="header">
           {t('title')}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common:tabs.profile')}
-          onPress={() => router.push('/profile')}
-          style={styles.headerButton}
-        >
-          <View style={styles.photo}>
-            <Image source={homeImages.avatar} style={styles.photoImage} resizeMode="contain" />
-          </View>
-        </Pressable>
+        <View style={styles.headerButton} />
       </View>
 
       <View style={styles.dateRow}>
@@ -279,16 +269,6 @@ function makeStyles({ colors, spacing, radii }: ThemeContextValue) {
     },
     headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     title: { color: colors.primary, fontSize: 22, fontFamily: fonts.semibold },
-    photo: {
-      width: 38,
-      height: 38,
-      borderRadius: radii.full,
-      backgroundColor: '#E3EEF9',
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-    },
-    photoImage: { width: 30, height: 30 },
     dateRow: {
       marginTop: spacing.xs,
       flexDirection: 'row',

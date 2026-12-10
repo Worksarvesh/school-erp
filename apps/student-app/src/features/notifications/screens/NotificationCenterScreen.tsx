@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import {
   Bell,
   CheckSquare,
-  ChevronLeft,
+  ArrowLeft,
   ClipboardCheck,
   FileText,
   IndianRupee,
@@ -21,10 +21,16 @@ import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
 import { isRouteEnabled } from '@/config/features';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { examReminders } from '../examReminders';
 
 const ACCENT = '#4B18AA';
 const RED = '#E11D2E';
 const WHEN = { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } as const;
+
+const EXAM_TIMETABLE_ROUTE = '/examinations/timetable';
+/** Exam reminders are made on the device, so their "read" state is kept here, not in the mock service. */
+const readReminders = new Set<string>();
+const isReminder = (id: string) => id.startsWith('exam-reminder-');
 
 const TAB_KEYS = ['new', 'read'] as const;
 type Tab = (typeof TAB_KEYS)[number];
@@ -51,23 +57,40 @@ export function NotificationCenterScreen() {
 
   useEffect(() => {
     // Notifications of a switched-off module (e.g. fee reminders) are not shown.
-    void MockStudentServices.getNotifications().then((list) =>
-      setNotifications(list.filter((n) => !n.targetRoute || isRouteEnabled(n.targetRoute))),
-    );
-  }, []);
+    void MockStudentServices.getNotifications().then((list) => {
+      const reminders: NotificationDto[] = examReminders().map((r) => ({
+        id: r.id,
+        title: t('examIn', { count: r.daysLeft, subject: r.subject, exam: r.exam }),
+        body: '',
+        type: 'exam',
+        createdAt: r.createdAt,
+        readAt: readReminders.has(r.id) ? r.createdAt : null,
+        targetRoute: EXAM_TIMETABLE_ROUTE,
+      }));
+      setNotifications(
+        [...reminders, ...list].filter((n) => !n.targetRoute || isRouteEnabled(n.targetRoute)),
+      );
+    });
+  }, [t]);
 
   const unread = notifications.filter((n) => !n.readAt);
   const read = notifications.filter((n) => n.readAt);
   const shown = tab === 'new' ? unread : read;
 
-  const markRead = async (id: string) => {
-    await MockStudentServices.markNotificationAsRead(id);
+  const markOneRead = async (id: string) => {
+    if (isReminder(id)) readReminders.add(id);
+    else await MockStudentServices.markNotificationAsRead(id);
+  };
+
+  const markRead = async (n: NotificationDto) => {
+    await markOneRead(n.id);
     const now = new Date().toISOString();
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, readAt: now } : n)));
+    setNotifications((prev) => prev.map((p) => (p.id === n.id ? { ...p, readAt: now } : p)));
+    if (isReminder(n.id) && n.targetRoute) router.push(n.targetRoute as never);
   };
 
   const markAllRead = async () => {
-    await Promise.all(unread.map((n) => MockStudentServices.markNotificationAsRead(n.id)));
+    await Promise.all(unread.map((n) => markOneRead(n.id)));
     const now = new Date().toISOString();
     setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
   };
@@ -86,7 +109,7 @@ export function NotificationCenterScreen() {
           onPress={back}
           style={styles.headerButton}
         >
-          <ChevronLeft size={scaled(22)} color="#111827" />
+          <ArrowLeft size={scaled(24)} color="#111827" />
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
@@ -140,8 +163,8 @@ export function NotificationCenterScreen() {
                   testID={`notification-${n.id}`}
                   accessibilityRole={isNew ? 'button' : 'text'}
                   accessibilityLabel={isNew ? `${n.title}, ${t('new')}` : n.title}
-                  disabled={!isNew}
-                  onPress={() => void markRead(n.id)}
+                  disabled={!isNew && !isReminder(n.id)}
+                  onPress={() => void markRead(n)}
                   style={[styles.row, i < shown.length - 1 && styles.rowDivider]}
                 >
                   <View style={styles.iconBox}>
@@ -182,18 +205,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#F6F4FC',
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E8E4F3',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
+  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1 },
   title: { color: '#111827', fontSize: 17, fontFamily: fonts.bold },
   sub: { color: '#6B7280', fontSize: 12.5, fontFamily: fonts.medium, marginTop: 1 },

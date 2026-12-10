@@ -3,7 +3,15 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Bell, BellRing, CheckSquare, ChevronLeft, Megaphone } from 'lucide-react-native';
+import {
+  Bell,
+  BellRing,
+  CheckSquare,
+  ChevronDown,
+  ArrowLeft,
+  ChevronUp,
+  Megaphone,
+} from 'lucide-react-native';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NoticeDto } from '@school-erp/api-client';
@@ -14,6 +22,7 @@ import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 const ACCENT = '#4B18AA';
 const RED = '#E11D2E';
 const DAY_MONTH = { day: 'numeric', month: 'short' } as const;
+const DATE_TIME = { dateStyle: 'medium', timeStyle: 'short' } as const;
 
 const TAB_KEYS = ['new', 'read'] as const;
 type Tab = (typeof TAB_KEYS)[number];
@@ -33,6 +42,8 @@ export function SchoolNoticesScreen() {
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('new');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [seen, setSeen] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     void MockStudentServices.getNotices()
@@ -42,13 +53,21 @@ export function SchoolNoticesScreen() {
 
   const unread = notices.filter((n) => !readIds.has(n.id));
   const read = notices.filter((n) => readIds.has(n.id));
-  const shown = tab === 'new' ? unread : read;
+  // A notice opened in the New tab stays there until the tab is left, so the list does not jump.
+  const shown = tab === 'new' ? notices.filter((n) => !readIds.has(n.id) || seen.has(n.id)) : read;
 
   const markRead = (id: string) => setReadIds((prev) => new Set(prev).add(id));
   const markAllRead = () => setReadIds(new Set(notices.map((n) => n.id)));
-  const open = (id: string) => {
+  const switchTab = (key: Tab) => {
+    setTab(key);
+    setSeen(new Set());
+    setOpenId(null);
+  };
+  /** Tap a notice: it opens right here (a drop-down) and is marked read; tap again to close. */
+  const toggle = (id: string) => {
     markRead(id);
-    router.push({ pathname: '/notices/[id]', params: { id } });
+    setSeen((prev) => new Set(prev).add(id));
+    setOpenId((cur) => (cur === id ? null : id));
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
@@ -64,7 +83,7 @@ export function SchoolNoticesScreen() {
           onPress={back}
           style={styles.headerButton}
         >
-          <ChevronLeft size={scaled(22)} color="#111827" />
+          <ArrowLeft size={scaled(24)} color="#111827" />
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
@@ -100,7 +119,7 @@ export function SchoolNoticesScreen() {
                     testID={`notice-tab-${key}`}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
-                    onPress={() => setTab(key)}
+                    onPress={() => switchTab(key)}
                     style={[styles.tab, active && styles.tabActive]}
                   >
                     <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
@@ -118,36 +137,55 @@ export function SchoolNoticesScreen() {
                 {shown.map((n, i) => {
                   const isNew = !readIds.has(n.id);
                   const Icon = n.isImportant ? BellRing : Megaphone;
+                  const isOpen = openId === n.id;
                   return (
-                    <Pressable
-                      key={n.id}
-                      testID={`notice-${n.id}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={[
-                        n.title,
-                        n.isImportant ? t('important') : '',
-                        isNew ? t('newLabel') : '',
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}
-                      onPress={() => open(n.id)}
-                      style={[styles.row, i < shown.length - 1 && styles.rowDivider]}
-                    >
-                      <View style={[styles.iconBox, n.isImportant && styles.iconBoxImportant]}>
-                        <Icon size={scaled(18)} color={n.isImportant ? RED : ACCENT} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={2}>
-                          {n.title}
-                        </Text>
-                        <Text style={styles.rowMeta}>
-                          {titleCase(n.category)} · {f.date(n.publishedAt, DAY_MONTH)}
-                        </Text>
-                      </View>
-                      {isNew ? (
-                        <View style={styles.dot} accessibilityLabel={t('newLabel')} />
+                    <View key={n.id} style={i < shown.length - 1 && styles.rowDivider}>
+                      <Pressable
+                        testID={`notice-${n.id}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: isOpen }}
+                        accessibilityLabel={[
+                          n.title,
+                          n.isImportant ? t('important') : '',
+                          isNew ? t('newLabel') : '',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                        onPress={() => toggle(n.id)}
+                        style={styles.row}
+                      >
+                        <View style={[styles.iconBox, n.isImportant && styles.iconBoxImportant]}>
+                          <Icon size={scaled(18)} color={n.isImportant ? RED : ACCENT} />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text style={styles.rowTitle} numberOfLines={isOpen ? undefined : 2}>
+                            {n.title}
+                          </Text>
+                          <Text style={styles.rowMeta}>
+                            {titleCase(n.category)} · {f.date(n.publishedAt, DAY_MONTH)}
+                          </Text>
+                        </View>
+                        {isNew ? (
+                          <View style={styles.dot} accessibilityLabel={t('newLabel')} />
+                        ) : null}
+                        {isOpen ? (
+                          <ChevronUp size={scaled(18)} color="#6B7280" />
+                        ) : (
+                          <ChevronDown size={scaled(18)} color="#6B7280" />
+                        )}
+                      </Pressable>
+                      {isOpen ? (
+                        <View style={styles.body} testID={`notice-body-${n.id}`}>
+                          <Text style={styles.bodyText}>{n.content}</Text>
+                          <Text style={styles.bodyMeta}>
+                            {t('detail.publishedBy')}{' '}
+                            <Text style={styles.bodyMetaStrong}>{n.authorName}</Text>
+                            {' · '}
+                            {f.date(n.publishedAt, DATE_TIME)}
+                          </Text>
+                        </View>
                       ) : null}
-                    </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -179,18 +217,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#F6F4FC',
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E8E4F3',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
+  headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerText: { flex: 1 },
   title: { color: '#111827', fontSize: 17, fontFamily: fonts.bold },
   sub: { color: '#6B7280', fontSize: 12.5, fontFamily: fonts.medium, marginTop: 1 },
@@ -241,6 +270,14 @@ const styles = StyleSheet.create({
   rowTitle: { color: '#111827', fontSize: 15, fontFamily: fonts.bold },
   rowMeta: { color: '#6B7280', fontSize: 13, fontFamily: fonts.medium, marginTop: 3 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: ACCENT },
+  body: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    paddingLeft: 74,
+  },
+  bodyText: { color: '#374151', fontSize: 14, lineHeight: 21, fontFamily: fonts.regular },
+  bodyMeta: { color: '#6B7280', fontSize: 12.5, fontFamily: fonts.medium, marginTop: 10 },
+  bodyMetaStrong: { color: '#111827', fontFamily: fonts.semibold },
   empty: {
     color: '#6B7280',
     fontSize: 14,

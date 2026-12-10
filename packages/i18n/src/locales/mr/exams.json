@@ -100,7 +100,11 @@
       "grade": "श्रेणी",
       "subject": "विषय",
       "maxMarks": "एकूण गुण",
-      "obtained": "मिळालेले गुण"
+      "obtained": "मिळालेले गुण",
+      "reportCard": "प्रगती पत्रक",
+      "srNo": "अ.क्र.",
+      "percentage": "टक्केवारी",
+      "remarks": "शेरा"
     },
     "other": "इतर",
     "examName": "परीक्षेचे नाव",

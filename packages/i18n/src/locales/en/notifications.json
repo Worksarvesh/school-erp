@@ -11,5 +11,7 @@
   "tabRead": "Read ({{count}})",
   "noNew": "No new notifications.",
   "noRead": "Nothing read yet.",
-  "markAll": "Mark all as read"
+  "markAll": "Mark all as read",
+  "examIn_one": "{{subject}} · {{exam}} is tomorrow",
+  "examIn_other": "{{subject}} · {{exam}} in {{count}} days"
 }

@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
@@ -11,56 +12,88 @@ const esc = (s: string | number) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c,
   );
 
-/** Printable report card for one exam result. */
+type PdfKey =
+  | 'name'
+  | 'rollNo'
+  | 'class'
+  | 'totalScore'
+  | 'status'
+  | 'grade'
+  | 'subject'
+  | 'maxMarks'
+  | 'obtained'
+  | 'reportCard'
+  | 'srNo'
+  | 'percentage'
+  | 'remarks';
+
+/**
+ * Printable report card for one exam result: the school's name in the header, the student's
+ * details, the marks in a bordered table (subject, maximum, obtained, grade, with a total row),
+ * the overall result and the school's remark.
+ */
 export function resultHtml(
   result: MockExamResult,
   totals: { max: number; obtained: number; percent: number },
   t: TFunction<'exams'>,
 ): string {
-  const p = (
-    key:
-      | 'name'
-      | 'rollNo'
-      | 'class'
-      | 'totalScore'
-      | 'status'
-      | 'grade'
-      | 'subject'
-      | 'maxMarks'
-      | 'obtained',
-  ) => esc(t(`result.pdf.${key}`));
+  const p = (key: PdfKey) => esc(t(`result.pdf.${key}`));
   const rows = result.subjects
     .map(
-      (s) =>
-        `<tr><td>${esc(s.subject)}</td><td>${esc(s.maxMarks)}</td><td><b>${esc(s.obtained)}</b></td><td>${esc(s.grade)}</td></tr>`,
+      (s, i) =>
+        `<tr><td class="c">${i + 1}</td><td>${esc(s.subject)}</td><td class="c">${esc(s.maxMarks)}</td><td class="c"><b>${esc(s.obtained)}</b></td><td class="c">${esc(s.grade)}</td></tr>`,
     )
     .join('');
+  const passed = result.passed;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('result.pdf.title', { title: result.title }))}</title>
 <style>
-body{font-family:Helvetica,Arial,sans-serif;color:#111827;margin:32px}
-h1{color:#5016A8;margin:0 0 4px;font-size:24px}
-.muted{color:#6B7280;font-size:13px}
-.info{display:flex;gap:24px;margin:16px 0;font-size:13px}
-.box{border:1px solid #E4DAFB;border-radius:10px;padding:14px;margin:16px 0;display:flex;gap:32px}
-.box b{display:block;font-size:22px;color:#3B0F8C}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th{background:#7C3AED;color:#fff;text-align:left;padding:8px}
-td{padding:8px;border-bottom:1px solid #F3F4F6}
-tfoot td{background:#F5F3FF;font-weight:bold}
-</style></head><body>
-<h1>${esc(result.title)}</h1>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Helvetica,Arial,sans-serif;color:#111827;margin:0;font-size:13px}
+.page{border:2px solid #4B18AA;padding:22px 26px}
+.head{text-align:center;border-bottom:3px double #4B18AA;padding-bottom:14px}
+.school{margin:0;color:#3B0F8C;font-size:26px;letter-spacing:.5px;text-transform:uppercase}
+.doc{display:inline-block;margin-top:10px;padding:5px 22px;background:#4B18AA;color:#fff;font-size:14px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;border-radius:4px}
+.exam{margin:10px 0 2px;font-size:17px;font-weight:bold}
+.muted{color:#6B7280;font-size:12px}
+table{width:100%;border-collapse:collapse}
+.info{margin:18px 0}
+.info td{border:1px solid #9CA3AF;padding:8px 10px;width:25%}
+.info .k{background:#F3EEFD;color:#3B0F8C;font-weight:bold}
+.marks th{background:#4B18AA;color:#fff;border:1px solid #4B18AA;padding:9px 10px;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.marks td{border:1px solid #9CA3AF;padding:9px 10px}
+.marks tbody tr:nth-child(even) td{background:#FAF8FF}
+.marks tfoot td{background:#F3EEFD;font-weight:bold;border-top:2px solid #4B18AA}
+.c{text-align:center}
+.sum{margin:18px 0 12px}
+.sum td{border:1px solid #9CA3AF;padding:10px;text-align:center;width:33.33%}
+.sum .lbl{display:block;color:#6B7280;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.sum .val{font-size:20px;font-weight:bold;color:#3B0F8C}
+.pass{color:#15803D!important}
+.fail{color:#DC2626!important}
+.remark{border:1px solid #9CA3AF;padding:9px 10px}
+</style></head><body><div class="page">
+<div class="head">
+<h1 class="school">${esc(mockStudent.schoolName)}</h1>
+<div class="doc">${p('reportCard')}</div>
+<div class="exam">${esc(result.title)}</div>
 <div class="muted">${esc(t('result.pdf.academicYear', { year: result.academicYear }))}</div>
-<div class="info"><span>${p('name')} <b>${esc(mockStudent.fullName)}</b></span><span>${p('rollNo')} <b>${esc(mockStudent.rollNumber)}</b></span></div>
-<div class="info"><span>${p('class')} <b>${esc(mockStudent.className)} - ${esc(mockStudent.section)}</b></span></div>
-<div class="box">
-<div><span class="muted">${p('totalScore')}</span><b>${esc(totals.percent)}%</b></div>
-<div><span class="muted">${p('status')}</span><b>${esc(result.passed ? t('result.pass') : t('result.fail'))}</b></div>
-<div><span class="muted">${p('grade')}</span><b>${esc(result.overallGrade)}</b></div>
 </div>
-<table><thead><tr><th>${p('subject')}</th><th>${p('maxMarks')}</th><th>${p('obtained')}</th><th>${p('grade')}</th></tr></thead>
+<table class="info">
+<tr><td class="k">${p('name')}</td><td>${esc(mockStudent.fullName)}</td><td class="k">${p('rollNo')}</td><td>${esc(mockStudent.rollNumber)}</td></tr>
+<tr><td class="k">${p('class')}</td><td colspan="3">${esc(mockStudent.className)} - ${esc(mockStudent.section)}</td></tr>
+</table>
+<table class="marks">
+<thead><tr><th style="width:9%">${p('srNo')}</th><th style="text-align:left">${p('subject')}</th><th style="width:20%">${p('maxMarks')}</th><th style="width:20%">${p('obtained')}</th><th style="width:14%">${p('grade')}</th></tr></thead>
 <tbody>${rows}</tbody>
-<tfoot><tr><td>${esc(t('result.total'))}</td><td>${esc(totals.max)}</td><td>${esc(totals.obtained)}</td><td>${esc(totals.percent)}%</td></tr></tfoot>
-</table></body></html>`;
+<tfoot><tr><td></td><td>${esc(t('result.total'))}</td><td class="c">${esc(totals.max)}</td><td class="c">${esc(totals.obtained)}</td><td class="c">${esc(result.overallGrade)}</td></tr></tfoot>
+</table>
+<table class="sum"><tr>
+<td><span class="lbl">${p('percentage')}</span><span class="val">${esc(totals.percent)}%</span></td>
+<td><span class="lbl">${p('grade')}</span><span class="val">${esc(result.overallGrade)}</span></td>
+<td><span class="lbl">${p('status')}</span><span class="val ${passed ? 'pass' : 'fail'}">${esc(passed ? t('result.pass') : t('result.fail'))}</span></td>
+</tr></table>
+<div class="remark"><b>${p('remarks')}:</b> ${esc(result.remark)}</div></div></body></html>`;
 }
 
 /**
@@ -84,9 +117,18 @@ export async function downloadResultPdf(html: string, title: string): Promise<vo
     return;
   }
   const { uri } = await Print.printToFileAsync({ html });
-  await Sharing.shareAsync(uri, {
-    mimeType: 'application/pdf',
-    UTI: 'com.adobe.pdf',
-    dialogTitle: title,
-  });
+  try {
+    // The share sheet on some phones cannot read the print folder, so share a copy made in the
+    // app's own cache folder.
+    const copy = new File(Paths.cache, `report-card-${Date.now()}.pdf`);
+    new File(uri).copy(copy);
+    await Sharing.shareAsync(copy.uri, {
+      mimeType: 'application/pdf',
+      UTI: 'com.adobe.pdf',
+      dialogTitle: title,
+    });
+  } catch {
+    // Sharing is not possible here: open the phone's print screen, which can also save a PDF.
+    await Print.printAsync({ html });
+  }
 }

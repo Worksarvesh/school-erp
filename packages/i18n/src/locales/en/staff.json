@@ -1125,7 +1125,6 @@
     "andNMore": "And {{n}} more.",
     "subjectsApplyEverySection": "Subjects apply to every section of Class {{class}}."
   },
-<<<<<<< HEAD
   "classSetup": {
     "heading": "Class & Section Setup",
     "intro": "Select the classes, tick the sections and enter the number of students in each. For Class 11 and 12, choose the stream first.",
@@ -1185,7 +1184,7 @@
     "fixN": "Please fix {{n}} issues:",
     "clsTotal": "{{cls}} total",
     "classTeacherNotTaken": "The class teacher has not taken attendance yet"
-=======
+  },
   "accountsApprovals": {
     "slowServer": "The server is taking too long to respond. Check your connection and try again.",
     "loginDetails": "Login details",
@@ -1203,6 +1202,5 @@
     "approvedTitle": "Approved: {{title}}",
     "approvedTitleLogin": "Approved: {{title}}. Open it in My approval requests to get the login details.",
     "rejectedTitle": "Rejected: {{title}}"
->>>>>>> round1/b-accounts
   }
 }

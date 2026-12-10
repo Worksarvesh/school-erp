@@ -118,7 +118,26 @@ return {title:'Exam timetable',sub:'2026–27',body:seg+dd+sc+'<p class="note" s
     name: 'teacher: messages page is Community',
     find: "V['teacher.msgs']=function(){return {title:'Messages',sub:'Class and staff groups',",
     replace:
-      "V['teacher.msgs']=function(){return {title:BR.live?'Community':'Messages',sub:'Class and staff groups',",
+      "V['teacher.msgs']=function(){if(BR.live)return {title:'Community',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};return {title:'Messages',sub:'Class and staff groups',",
+  },
+  // Messaging and groups are not in V1 (no backend): in live mode every role shows a design-styled
+  // "Coming soon" instead of the prototype's sample groups and chats; API-off build unchanged.
+  {
+    name: 'principal and vice principal: Messages page is Coming soon',
+    find: "V['comm']=function(){var D2=GROUPS.filter(function(g){return g.def})",
+    replace:
+      "V['comm']=function(){if(BR.live)return {title:'Messages',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};var D2=GROUPS.filter(function(g){return g.def})",
+  },
+  {
+    name: 'non-teaching staff: Messages page is Coming soon',
+    find: "V['smsgs']=function(){return {title:'Messages',sub:'Internal only',body:'<button",
+    replace:
+      "V['smsgs']=function(){if(BR.live)return {title:'Messages',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};return {title:'Messages',sub:'Internal only',body:'<button",
+  },
+  {
+    name: 'admin: no sample Messages groups row on the Communication page',
+    find: "  row({ico:'msg',t:'Messages',d:'Text-only groups with staff'",
+    replace: "  BR.live?'':row({ico:'msg',t:'Messages',d:'Text-only groups with staff'",
   },
   // Teacher home: nothing repeats. Attendance is only on the top card; Marks, Homework and Community
   // are only in the nav bar (user's request 2026-12-08).

@@ -100,7 +100,7 @@ All under `/v1/schools/:schoolId`.
 | `POST /approvals/:requestId/cancel`      | `approvals.request` | Requester only, while pending → `200` the request (`status: cancelled`)                                                                                                                                                                                                                                                              |
 | `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request, once (`409` after) → `{ credentials: { username, temporaryPassword } }`                                                                                                                                                                                                           |
 
-A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, `status`, `requestedBy { membershipId, name, role }`, `requesterRole`, `approvers` (roles that may decide it), `decidedBy`, `decidedRole`, `decidedAt`, `decisionNote`, `rejectReason`, `appliedRef`, `createdAt`, `updatedAt`.
+A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, `status`, `requestedBy { membershipId, name, role }`, `requesterRole`, `approvers` (roles that may decide it), `decidedBy`, `decidedRole`, `decidedAt`, `decisionNote`, `rejectReason`, `appliedRef`, `credentialsPending` (true until the requester collects the sign-in details of an approved addition; the staff app polls `GET /approvals/mine` every 15 s and on focus, and shows a "Get login details" button on the request's page while it is true), `createdAt`, `updatedAt`.
 
 ## Staff app
 

@@ -1125,6 +1125,7 @@
     "andNMore": "And {{n}} more.",
     "subjectsApplyEverySection": "Subjects apply to every section of Class {{class}}."
   },
+<<<<<<< HEAD
   "classSetup": {
     "heading": "Class & Section Setup",
     "intro": "Select the classes, tick the sections and enter the number of students in each. For Class 11 and 12, choose the stream first.",
@@ -1184,5 +1185,24 @@
     "fixN": "Please fix {{n}} issues:",
     "clsTotal": "{{cls}} total",
     "classTeacherNotTaken": "The class teacher has not taken attendance yet"
+=======
+  "accountsApprovals": {
+    "slowServer": "The server is taking too long to respond. Check your connection and try again.",
+    "loginDetails": "Login details",
+    "copyLoginDetails": "Copy login details",
+    "downloadCredentials": "Download credentials",
+    "usernameCopied": "Username copied",
+    "passwordCopied": "Password copied",
+    "loginDetailsCopied": "Login details copied",
+    "getLoginDetails": "Get login details",
+    "approvedShownOnce": "Approved. The username and temporary password are shown once.",
+    "shownOnceCopy": "Shown once. Copy or download them now; they cannot be shown again.",
+    "alreadyGivenOut": "Login details were already given out. If they are lost, ask the Principal to reset the password.",
+    "waitingForPrincipalApproval": "Waiting for Principal approval.",
+    "setupSentWaiting": "Your academic setup was sent. It will appear here once it is approved. Tap to see your requests.",
+    "approvedTitle": "Approved: {{title}}",
+    "approvedTitleLogin": "Approved: {{title}}. Open it in My approval requests to get the login details.",
+    "rejectedTitle": "Rejected: {{title}}"
+>>>>>>> round1/b-accounts
   }
 }

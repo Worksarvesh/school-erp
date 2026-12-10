@@ -51,6 +51,22 @@ const TT_APP_CSS = [
 const HOL_RED = 'color-mix(in srgb,var(--bad) 40%,#ff2b2b)';
 
 export const JS_PATCHES = [
+  {
+    // Admin home: the setup was sent and waits for the Principal; it is not asked for again after
+    // signing in again (live app only).
+    name: 'admin home: academic setup waiting for Principal approval',
+    find: '\'\'+(FS.pending?\'<button class="flag" style="width:100%;text-align:left;border-left-color:var(--c4);margin-bottom:14px" data-go="setup">\'',
+    replace:
+      '\'\'+(BR.live&&FS.waiting?\'<button class="flag info" style="width:100%;text-align:left;margin-bottom:14px" data-go="myreq">\'+ic(\'clock\',\'s\')+\'<div><b>Waiting for Principal approval.</b><br>Your academic setup was sent. It will appear here once it is approved. Tap to see your requests.</div></button>\':FS.pending?\'<button class="flag" style="width:100%;text-align:left;border-left-color:var(--c4);margin-bottom:14px" data-go="setup">\'',
+  },
+  {
+    // The Admin's request page: once an addition is approved, the login details of the new account
+    // (shown once), the button that gets them, or where to ask when they are gone (live app only).
+    name: 'approval detail: login details of an approved addition (the requester)',
+    find: "  +sec('Approval history')+'<div class=\"card\"><ol class=\"tl\">'+steps+'</ol></div>'\n  +(a.status==='pending'&&dec?field('Comment'",
+    replace:
+      "  +(BR.live&&BR.credCard?BR.credCard(a):'')+sec('Approval history')+'<div class=\"card\"><ol class=\"tl\">'+steps+'</ol></div>'\n  +(a.status==='pending'&&dec?field('Comment'",
+  },
   // Teacher homework: open one to see who submitted it, sample data (user's request 2026-12-08).
   {
     name: 'teacher homework: submitted students inside each homework',
@@ -231,7 +247,7 @@ V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework'
     name: 'part 2: hand its own data to the bridge, then boot',
     find: '__unpatchEL();\nrender();\n\n})();',
     replace:
-      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,NOTICES:NOTICES,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
+      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,NOTICES:NOTICES,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,aPrincipalLogin:aPrincipalLogin,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
   },
 
   // ---------- actions: the bridge gets the first look at every button action

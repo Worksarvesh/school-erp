@@ -4027,7 +4027,11 @@
     if (!IDS.year) return { err: 'Save the academic year first' };
     if (x.op === 'addClass') {
       var g = +(d.cn || (/^class\s+(\d{1,2})$/i.exec(d.nm || '') || [])[1] || 0);
-      if (!(g >= 1 && g <= 12)) return { err: 'Only Classes 1 to 12 can be added for now' };
+      /* pre-primary grades: Nursery -2, LKG / KG1 -1, UKG / KG2 0 (before Class 1) */
+      var pp = /^(nursery|(lkg|kg\s*1)|(ukg|kg\s*2))$/i.exec(String(d.nm || '').trim());
+      if (pp) g = pp[1].toLowerCase() === 'nursery' ? -2 : pp[2] ? -1 : 0;
+      if (!pp && !(g >= 1 && g <= 12))
+        return { err: 'Only Nursery, LKG, UKG and Classes 1 to 12 can be added for now' };
       return {
         change: 'classes.bulk',
         academicYearId: IDS.year,
@@ -4056,6 +4060,7 @@
     if (x.op === 'delSec') return { change: 'section.delete', sectionId: sec(d.s) };
     return { err: 'Unknown change' };
   }
+  BR.chgPayload = chgPayload; /* for tests */
   /* Every request the prototype adds goes to the API. Staff and student additions were sent before
      the prototype adds them (BR._nextSid); the rest are sent here. */
   function apSend(it) {

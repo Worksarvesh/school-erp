@@ -983,6 +983,32 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
   // esc() leaves exactly those two entities as they are, so "D'Souza" or "Arts & Crafts" never shows
   // as an entity; every other "&" (and < > ") is escaped as before. The embedded pages esc() puts
   // into srcdoc contain neither entity, so they reach their frames byte for byte as before.
+  // Round 1 (bugs 6, 8): once the Principal decides, the Admin's "Request pending" screen (redrawn by
+  // the approvals poll) says so: heading, steps, the real requester, no "until approved" notes.
+  {
+    name: 'request pending screen: approved / rejected heading',
+    find: "'<div class=\"hero warn\">'+ic('clock')+'</div><h1 class=\"gt\">Request pending</h1>",
+    replace:
+      "(BR.live&&a.status!=='pending'?'<div class=\"hero'+(a.status==='approved'?' ok\">'+ic('tick')+'</div><h1 class=\"gt\">Request approved':'\">'+ic('clock')+'</div><h1 class=\"gt\">Request rejected')+'</h1>':'<div class=\"hero warn\">'+ic('clock')+'</div><h1 class=\"gt\">Request pending</h1>')+'",
+  },
+  {
+    name: 'request pending screen: real requester and decided steps',
+    find: "<h3>Submitted by Kavita Joshi</h3><p>'+(a.date||'')+'</p></li>'\n +'<li class=\"now\"><h3>Waiting for Principal or Vice Principal</h3><p>Either can approve</p></li>'\n +'<li><h3>'+(r.fin||",
+    replace:
+      "<h3>'+(BR.live?(a.by?'Submitted by '+esc(a.by):'Submitted'):'Submitted by Kavita Joshi')+'</h3><p>'+(a.date||'')+'</p></li>'\n +(BR.live&&a.status!=='pending'?'<li class=\"done\"><h3>'+(a.status==='approved'?'Approved':'Rejected')+'</h3><p>'+esc(a.decidedBy||'')+'</p></li>':'<li class=\"now\"><h3>Waiting for Principal or Vice Principal</h3><p>Either can approve</p></li>')\n +'<li'+(BR.live&&a.status==='approved'?' class=\"done\"':'')+'><h3>'+(r.fin||",
+  },
+  {
+    name: 'request pending screen: no "until approved" notes once decided',
+    find: "+'<p class=\"note\">'+esc(r.n)+' is listed with a Pending tag until the request is approved.</p>'",
+    replace:
+      "+(BR.live&&a.status!=='pending'?'':'<p class=\"note\">'+esc(r.n)+' is listed with a Pending tag until the request is approved.</p>')",
+  },
+  {
+    name: 'request pending screen: login details note once approved',
+    find: "'. They can sign in once the request is approved.</p>'",
+    replace:
+      "(BR.live&&a.status==='approved'?'. They can sign in now.':'. They can sign in once the request is approved.')+'</p>'",
+  },
   {
     name: "esc(): API text's &#38; and &#39; stay as they are",
     find: 'function esc(s){return String(s).replace(/[&<>"]/g,',

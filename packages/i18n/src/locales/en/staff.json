@@ -1201,6 +1201,10 @@
     "setupSentWaiting": "Your academic setup was sent. It will appear here once it is approved. Tap to see your requests.",
     "approvedTitle": "Approved: {{title}}",
     "approvedTitleLogin": "Approved: {{title}}. Open it in My approval requests to get the login details.",
-    "rejectedTitle": "Rejected: {{title}}"
+    "rejectedTitle": "Rejected: {{title}}",
+    "requestApproved": "Request approved",
+    "requestRejected": "Request rejected",
+    "shareLoginPending": "Share these with {{name}}. They can sign in once the request is approved.",
+    "shareLoginNow": "Share these with {{name}}. They can sign in now."
   }
 }

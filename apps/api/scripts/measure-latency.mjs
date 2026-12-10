@@ -169,8 +169,9 @@ async function main() {
   const get = (path, who) => async (tag) => call('GET', path, { token: t[who], tag });
   const s = `/schools/${SUNRISE}`;
   const results = [];
+  const only = process.env.PERF_ONLY; // 'login': just the password sign-in rows
   // OTP: at most one request per 40 s and five per 15 min per phone, so 3 warm + 2 cold here.
-  results.push(
+  if (only !== 'login') results.push(
     await measure(
       'POST /auth/otp/verify',
       async (tag) => {
@@ -212,7 +213,7 @@ async function main() {
     ['GET students', get(`${s}/students`, 'principal')],
     ['GET my-syllabi (Student)', get(`${s}/my-syllabi`, 'student')],
   ];
-  for (const [name, run] of requests) {
+  for (const [name, run] of only === 'login' ? [] : requests) {
     await t.refresh();
     results.push(await measure(name, run));
   }

@@ -1439,7 +1439,8 @@
         return a.displayOrder - b.displayOrder;
       })
       .forEach(function (c) {
-        var id = c.grade >= 1 && c.grade <= 12 && !used[c.grade] ? c.grade : next++;        used[id] = 1;
+        var id = c.grade >= 1 && c.grade <= 12 && !used[c.grade] ? c.grade : next++;
+        used[id] = 1;
         if (c.name !== 'Class ' + id) CNAME[id] = c.name;
         if (id > 12) CPOS[id] = c.grade < 1 ? 'start' : 'end';
         CLS12.push(id);

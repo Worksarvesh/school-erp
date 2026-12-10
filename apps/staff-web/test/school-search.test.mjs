@@ -176,7 +176,8 @@ test('Continue with a UDISE school submits its UDISE code; 409s get clear toast 
     [409, { error: { code: 'already_registered', message: 'raw' } }],
     [409, { error: { code: 'request_pending', message: 'raw' } }],
   ];
-  const t = load(() => replies.shift());
+  // The bridge asks /auth/options once at load (OTP on or off); the queue is for the submissions.
+  const t = load((url) => (url === '/v1/auth/options' ? [200, { otp: true }] : replies.shift()));
   const A = { name: 'Asha', school: { u: '27250100101' }, newSchool: null };
   const date = await t.BR.submitRegistration(A);
   assert.equal(t.calls.at(-1), '/v1/me/school-verification-requests');

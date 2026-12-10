@@ -38,6 +38,7 @@ const VERIFIER = '0192f0a4-0000-7000-8000-0000000000c1'; // platform staff, no s
  */
 const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'> = {
   'GET /v1': 'public',
+  'GET /v1/auth/options': 'public',
   'POST /v1/auth/login': 'public',
   'POST /v1/auth/otp/request': 'public',
   'POST /v1/auth/otp/verify': 'public',
@@ -50,6 +51,7 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'DELETE /v1/me/sessions/:sessionId': 'authenticated',
   'POST /v1/me/password': 'authenticated',
   'PATCH /v1/me/preferences': 'authenticated',
+  'GET /v1/me/student': 'authenticated',
   'GET /v1/me/school-verification-requests': 'authenticated',
   'POST /v1/me/school-verification-requests': 'authenticated',
   'GET /v1/directory/schools': 'authenticated',
@@ -84,11 +86,8 @@ const routes = servedRoutes(app);
 const schoolRoutes = routes.filter(isSchoolRoute);
 const authenticatedRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'authenticated');
 const platformRoutes = routes.filter((r) => NON_SCHOOL_ROUTES[label(r)] === 'platform');
-const auth: Record<string, string> = {
-  [ADMIN_A]: await bearer(app, ADMIN_A),
-  [ADMIN_B]: await bearer(app, ADMIN_B),
-  [VERIFIER]: await bearer(app, VERIFIER),
-};
+// Filled in beforeAll, once the users exist: every token is on a real, live session.
+const auth: Record<string, string> = {};
 let owner: pg.Client;
 
 function label(r: ServedRoute) {
@@ -165,12 +164,16 @@ beforeAll(async () => {
       cls: crypto.randomUUID(),
       section: crypto.randomUUID(),
       subject: crypto.randomUUID(),
+      register: crypto.randomUUID(),
+      notice: crypto.randomUUID(),
       designation: crypto.randomUUID(),
       staffUser: crypto.randomUUID(),
       teacherUser: crypto.randomUUID(),
       teacher: crypto.randomUUID(),
       studentUser: crypto.randomUUID(),
       student: crypto.randomUUID(),
+      medium: crypto.randomUUID(),
+      syllabus: crypto.randomUUID(),
     };
     await owner.query(`
       INSERT INTO username_sequences (school_id, kind, next_value) VALUES ('${school}', 's', 2);
@@ -189,12 +192,21 @@ beforeAll(async () => {
         (gen_random_uuid(), '${school}', '${ids.year}', '{1,2,3,4,5,6}', '08:00', '14:00', 45, 7, now());
       INSERT INTO classes (id, school_id, name, grade, updated_at) VALUES
         ('${ids.cls}', '${school}', 'Class 8', 8, now());
-      INSERT INTO sections (id, school_id, academic_year_id, class_id, name, updated_at) VALUES
-        ('${ids.section}', '${school}', '${ids.year}', '${ids.cls}', 'A', now());
+      INSERT INTO school_mediums (id, school_id, language_code, semi_english, updated_at) VALUES
+        ('${ids.medium}', '${school}', 'marathi', true, now());
+      INSERT INTO sections (id, school_id, academic_year_id, class_id, name, school_medium_id,
+          updated_at) VALUES
+        ('${ids.section}', '${school}', '${ids.year}', '${ids.cls}', 'A', '${ids.medium}', now());
       INSERT INTO subjects (id, school_id, name, code, updated_at) VALUES
         ('${ids.subject}', '${school}', 'Mathematics', 'MATH', now());
       INSERT INTO class_subjects (id, school_id, class_id, subject_id) VALUES
         (gen_random_uuid(), '${school}', '${ids.cls}', '${ids.subject}');
+      INSERT INTO syllabi (id, school_id, academic_year_id, class_id, subject_id, school_medium_id,
+          status, published_at, updated_at) VALUES
+        ('${ids.syllabus}', '${school}', '${ids.year}', '${ids.cls}', '${ids.subject}',
+         '${ids.medium}', 'published', now(), now());
+      INSERT INTO syllabus_chapters (id, school_id, syllabus_id, sort_order, title, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.syllabus}', 1, 'Chapter ${n}', now());
       INSERT INTO staff_designations (id, school_id, name, updated_at) VALUES
         ('${ids.designation}', '${school}', 'Lab assistant', now());
       INSERT INTO staff (id, school_id, user_id, full_name, staff_type, designation_id, updated_at) VALUES
@@ -224,7 +236,60 @@ beforeAll(async () => {
       INSERT INTO user_permission_grants (id, school_id, user_id, permission_id, granted_by)
         SELECT gen_random_uuid(), '${school}', '${ids.staffUser}', p.id, '${admin}'
         FROM permissions p WHERE p.key = 'inventory.manage';
+      INSERT INTO attendance_registers (id, school_id, section_id, date, kind, taken_by, updated_at)
+        VALUES ('${ids.register}', '${school}', '${ids.section}', '2026-04-02', 'daily', '${ids.teacherUser}', now());
+      INSERT INTO attendance_marks (id, school_id, register_id, student_id, status, updated_at) VALUES
+        (gen_random_uuid(), '${school}', '${ids.register}', '${ids.student}', 'present', now());
+      INSERT INTO notices (id, school_id, title, audience, publish_on, created_by, updated_at)
+        VALUES ('${ids.notice}', '${school}', 'Sports day', 'sections', '2026-04-02', '${admin}', now());
+      INSERT INTO notice_sections (id, school_id, notice_id, section_id)
+        VALUES (gen_random_uuid(), '${school}', '${ids.notice}', '${ids.section}');
+      INSERT INTO calendar_events (id, school_id, name, kind, starts_on, ends_on, updated_at)
+        VALUES (gen_random_uuid(), '${school}', 'Holi', 'public_holiday', '2027-03-22', '2027-03-22', now());
+      INSERT INTO timetable_config (id, school_id, periods, period_minutes, starts_at, updated_at)
+        VALUES (gen_random_uuid(), '${school}', 7, 45, '08:00', now());
+      INSERT INTO timetable_slots (id, school_id, section_id, day, period_no, staff_id, updated_at)
+        VALUES (gen_random_uuid(), '${school}', '${ids.section}', 0, 1, '${ids.teacher}', now());
+      INSERT INTO leave_requests (id, school_id, staff_id, leave_type, from_date, to_date, reason,
+          created_by, updated_at)
+        VALUES (gen_random_uuid(), '${school}', '${ids.teacher}', 'sick', '2027-03-01', '2027-03-01',
+          'Fever', '${ids.teacherUser}', now());
+      INSERT INTO substitutions (id, school_id, date, section_id, period_no, absent_staff_id,
+          substitute_staff_id, created_by, updated_at)
+        SELECT gen_random_uuid(), '${school}', '2027-03-01', '${ids.section}', 1, '${ids.teacher}',
+          s.id, '${admin}', now()
+        FROM staff s WHERE s.school_id = '${school}' AND s.user_id = '${ids.staffUser}';
+      INSERT INTO notifications (id, school_id, user_id, kind, title)
+        VALUES (gen_random_uuid(), '${school}', '${admin}', 'leave.requested', 'Leave');
+      WITH e AS (
+        INSERT INTO exams (id, school_id, academic_year_id, name, max_marks, pass_marks, updated_at)
+          SELECT gen_random_uuid(), '${school}', academic_year_id, 'Unit Test 1', 50, 17, now()
+          FROM sections WHERE id = '${ids.section}'
+          RETURNING id
+      ), m AS (
+        INSERT INTO mark_sheets (id, school_id, exam_id, section_id, subject_id, updated_at)
+          SELECT gen_random_uuid(), '${school}', e.id, '${ids.section}', s.id, now()
+          FROM e, (SELECT id FROM subjects WHERE school_id = '${school}' LIMIT 1) s
+          RETURNING id
+      )
+      INSERT INTO mark_entries (id, school_id, sheet_id, student_id, marks, updated_at)
+        SELECT gen_random_uuid(), '${school}', m.id, st.id, 10, now()
+        FROM m, (SELECT id FROM students WHERE school_id = '${school}' LIMIT 1) st;
+      WITH h AS (
+        INSERT INTO homework (id, school_id, section_id, subject_id, title, due_date, created_by,
+            updated_at)
+          SELECT gen_random_uuid(), '${school}', '${ids.section}', id, 'Exercise 1', '2027-03-01',
+            '${admin}', now()
+          FROM subjects WHERE school_id = '${school}' LIMIT 1
+          RETURNING id
+      )
+      INSERT INTO homework_records (id, school_id, homework_id, student_id, done, updated_at)
+        SELECT gen_random_uuid(), '${school}', h.id, st.id, true, now()
+        FROM h, (SELECT id FROM students WHERE school_id = '${school}' LIMIT 1) st;
     `);
+  }
+  for (const userId of [ADMIN_A, ADMIN_B, VERIFIER]) {
+    auth[userId] = await bearer(app, userId);
   }
 });
 

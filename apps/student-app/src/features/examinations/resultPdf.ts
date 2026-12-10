@@ -6,6 +6,14 @@ import type { TFunction } from 'i18next';
 import type { MockExamResult } from '@/mock/exams';
 import { mockStudent } from '@/mock/student';
 
+/** Who the report card is for. */
+export interface ResultStudent {
+  fullName: string;
+  rollNumber: number | string;
+  className: string;
+  section: string;
+}
+
 const esc = (s: string | number) =>
   String(s).replace(
     /[&<>"']/g,
@@ -36,6 +44,7 @@ export function resultHtml(
   result: MockExamResult,
   totals: { max: number; obtained: number; percent: number },
   t: TFunction<'exams'>,
+  student: ResultStudent = mockStudent,
 ): string {
   const p = (key: PdfKey) => esc(t(`result.pdf.${key}`));
   const rows = result.subjects
@@ -80,8 +89,8 @@ table{width:100%;border-collapse:collapse}
 <div class="muted">${esc(t('result.pdf.academicYear', { year: result.academicYear }))}</div>
 </div>
 <table class="info">
-<tr><td class="k">${p('name')}</td><td>${esc(mockStudent.fullName)}</td><td class="k">${p('rollNo')}</td><td>${esc(mockStudent.rollNumber)}</td></tr>
-<tr><td class="k">${p('class')}</td><td colspan="3">${esc(mockStudent.className)} - ${esc(mockStudent.section)}</td></tr>
+<tr><td class="k">${p('name')}</td><td>${esc(student.fullName)}</td><td class="k">${p('rollNo')}</td><td>${esc(student.rollNumber)}</td></tr>
+<tr><td class="k">${p('class')}</td><td colspan="3">${esc(student.className)} - ${esc(student.section)}</td></tr>
 </table>
 <table class="marks">
 <thead><tr><th style="width:9%">${p('srNo')}</th><th style="text-align:left">${p('subject')}</th><th style="width:20%">${p('maxMarks')}</th><th style="width:20%">${p('obtained')}</th><th style="width:14%">${p('grade')}</th></tr></thead>

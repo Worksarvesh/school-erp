@@ -23,7 +23,7 @@ import {
   Text,
   scaled,
 } from '@school-erp/ui';
-import { MockStudentServices } from '../../../core/mocks/mock-services';
+import { StudentData } from '@/core/api/student-data';
 import { fonts } from '@/theme/fonts';
 
 type HomeworkView = 'all' | 'subject';
@@ -111,7 +111,6 @@ export function groupBySubject(list: readonly HomeworkDto[]): [string, HomeworkD
  */
 export function HomeworkListScreen() {
   const { t } = useTranslation(['homework', 'common']);
-  const { t: tc } = useTranslation('common');
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -125,8 +124,8 @@ export function HomeworkListScreen() {
   // On focus, not just on mount: homework marked Done on the detail screen must show here.
   useFocusEffect(
     useCallback(() => {
-      MockStudentServices.getHomeworkList()
-        .then(setHomework)
+      StudentData.homework()
+        .then(setHomework, () => undefined)
         .finally(() => setLoading(false));
     }, []),
   );
@@ -241,14 +240,14 @@ export function HomeworkListScreen() {
             style={styles.subjectHead}
           >
             <Text style={[styles.subjectHeadText, { color: subject.color }]}>
-              {tc(`subjects.${subject.name}`)}
+              {subject.matches[0]}
             </Text>
           </Pressable>
           {homework.filter((hw) => subject.matches.includes(hw.subjectName)).length === 0 ? (
             <StateView
               state="empty"
               title={t('empty')}
-              description={t('emptySubject', { subject: tc(`subjects.${subject.name}`) })}
+              description={t('emptySubject', { subject: subject.matches[0] })}
             />
           ) : (
             <View style={styles.list}>
@@ -268,7 +267,7 @@ export function HomeworkListScreen() {
                 key={c.name}
                 testID={`subject-${c.name}`}
                 accessibilityRole="button"
-                accessibilityLabel={tc(`subjects.${c.name}`)}
+                accessibilityLabel={c.matches[0]}
                 onPress={() => setSubject(c)}
                 style={({ pressed }) => [
                   styles.card,
@@ -279,7 +278,7 @@ export function HomeworkListScreen() {
                 <View style={[styles.cardIcon, { backgroundColor: c.color }]}>
                   <Icon size={scaled(24)} color="#FFFFFF" />
                 </View>
-                <Text style={styles.cardTitle}>{tc(`subjects.${c.name}`)}</Text>
+                <Text style={styles.cardTitle}>{c.matches[0]}</Text>
                 {incomplete > 0 ? (
                   <View
                     style={styles.incompleteBadge}

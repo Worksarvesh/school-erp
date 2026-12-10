@@ -18,6 +18,8 @@ coverage/
 
 # Database CA certificates (public, but machine-local)
 *.crt
+# Supabase's public root CA, for the hosted API (sslrootcert in DATABASE_URL on Render)
+!apps/api/certs/supabase-prod-ca-2021.crt
 
 # Logs and OS files
 *.log
@@ -36,3 +38,7 @@ Desktop.ini
 School data/
 
 PONYTAIL.md
+
+# Local screenshots and notes (never committed)
+scratch/
+apps/api/test/journeys/last-run.md

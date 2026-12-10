@@ -135,3 +135,54 @@ test('when the API says it is too soon, the timer starts at the seconds it gives
   assert.ok(p.text().includes('0:12'), p.text());
   assert.deepEqual(p.toasts, []);
 });
+
+// Public staging (OTP_PROVIDER=disabled): the Principal signs in with email and password.
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('the bridge reads GET /auth/options: OTP off only when the API says so', async () => {
+  const off = loadBridge({ status: 200, body: { otp: false } });
+  const on = loadBridge({ status: 200, body: { otp: true } });
+  const down = loadBridge({ status: 503, body: {} });
+  await tick();
+  assert.equal(off.otpOff, true);
+  assert.equal(on.otpOff, false);
+  assert.equal(down.otpOff, false); // unknown: the design's phone flow, as before
+});
+
+test('Principal: the password screen when OTP is off, the phone screen when it is on', () => {
+  const route = new Function(
+    'A',
+    'b',
+    'BR',
+    'ago',
+    piece(/if\(b=t\.closest\('\[data-arole\]'\)\)\{(.*?)return true\}/),
+  );
+  const go = (role, otpOff) => {
+    let to;
+    route({}, { dataset: { arole: role } }, { otpOff }, (s) => (to = s));
+    return to;
+  };
+  assert.equal(go('principal', true), 'login');
+  assert.equal(go('principal', false), 'p-phone');
+  assert.equal(go('admin', true), 'login');
+});
+
+test('Principal password sign-in takes an email; other roles still need a school username', () => {
+  const check = new Function(
+    'A',
+    'A_DEMO',
+    'E',
+    piece(
+      /(if\(!A\.user\)E\.user='Enter your username\.';else if\(A\.role==='principal'.*?;)if\(!pw\)/,
+    ),
+  );
+  const error = (role, user) => {
+    const E = {};
+    check({ role, user }, { admin: 'SCH0001A0001' }, E);
+    return E.user;
+  };
+  assert.equal(error('principal', 'priya@school.in'), undefined);
+  assert.match(error('principal', 'SCH0001A0001'), /email address/);
+  assert.equal(error('admin', 'SCH0001A0001'), undefined);
+  assert.match(error('admin', 'priya@school.in'), /Usernames look like SCH0001A0001/);
+});

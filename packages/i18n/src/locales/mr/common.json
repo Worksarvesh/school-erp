@@ -56,14 +56,6 @@
   "date": {
     "long": "{{weekday}}, {{day}} {{month}}"
   },
-  "subjects": {
-    "mathematics": "गणित",
-    "science": "विज्ञान",
-    "english": "इंग्रजी",
-    "socialScience": "सामाजिक शास्त्र",
-    "computer": "संगणक",
-    "generalKnowledge": "सामान्य ज्ञान"
-  },
   "search": {
     "open": "शोधा",
     "close": "शोध बंद करा"

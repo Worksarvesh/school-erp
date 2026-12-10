@@ -10,7 +10,7 @@ import { dbCall } from '../common/db-errors.js';
 import { fromDbDate, toDbDate } from '../common/dates.js';
 import { ApiException } from '../common/errors.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { switchSchoolContext, withSchoolContext } from '../database/school-context.js';
+import { withSchoolContext } from '../database/school-context.js';
 import type { Role, UsernameKind } from '../generated/prisma/enums.js';
 import type { PermissionKey } from '../tenancy/permissions.js';
 import type { TenantContext } from '../tenancy/tenant-request.js';
@@ -129,8 +129,8 @@ export class StaffService {
   // Staff -------------------------------------------------------------------------------------------
 
   async list(tenant: TenantContext, query: ListStaffQuery) {
-    const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
-      tx.staff.findMany({
+    const { rows, names } = await withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+      const rows = await tx.staff.findMany({
         where: {
           staffType: query.staffType,
           status: query.status,
@@ -140,11 +140,13 @@ export class StaffService {
         orderBy: { id: 'asc' },
         take: query.limit + 1,
         select: STAFF_SELECT,
-      }),
-    );
+      });
+      const usernames = rows.slice(0, query.limit).map((r) => r.userId);
+      return { rows, names: await this.users.findUsernamesIn(tx, usernames) };
+    });
     const page = rows.slice(0, query.limit);
     return {
-      items: await this.withUsernames(tenant, page),
+      items: present(page, names),
       nextCursor: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,
     };
   }
@@ -185,6 +187,37 @@ export class StaffService {
     };
   }
 
+  /**
+   * For other modules (timetable, leave cover): active staff with their user id, name, type and
+   * subjects. `ids` limits the rows; `teachingOnly` keeps teaching staff only.
+   */
+  async brief(
+    schoolId: string,
+    opts: { ids?: string[]; teachingOnly?: boolean; userId?: string; userIds?: string[] } = {},
+  ): Promise<StaffBrief[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.staff.findMany({
+        where: {
+          status: 'active',
+          ...(opts.ids && { id: { in: opts.ids } }),
+          ...(opts.userId && { userId: opts.userId }),
+          ...(opts.userIds && { userId: { in: opts.userIds } }),
+          ...(opts.teachingOnly && { staffType: 'teaching' }),
+        },
+        orderBy: { fullName: 'asc' },
+        select: {
+          id: true,
+          userId: true,
+          fullName: true,
+          staffType: true,
+          classTeacherSectionId: true,
+          subjects: { select: { subject: { select: { id: true, name: true } } } },
+        },
+      }),
+    );
+    return rows.map(({ subjects, ...r }) => ({ ...r, subjects: subjects.map((x) => x.subject) }));
+  }
+
   /** The signed-in member's own staff record (profile screens); null for e.g. a Principal. */
   async getMine(tenant: TenantContext) {
     const row = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
@@ -196,9 +229,9 @@ export class StaffService {
   /**
    * Adds a staff member with a login account. The credentials are returned once, here only.
    *
-   * An Admin gets a school of their own (Admin workspace, decisions.md 2026-12-03): the workspace
-   * school is created under the Principal's main school and the Admin account, membership and staff
-   * record are written there, in the same transaction. `schoolId` is where the record now lives.
+   * An Admin joins the Principal's main school (decisions.md 2026-12-09 "Admins work in the
+   * Principal's school"); no new Admin workspace is opened, and none is added inside an existing one.
+   * `schoolId` (kept for older clients) is always this school.
    */
   async create(
     tenant: TenantContext,
@@ -217,15 +250,9 @@ export class StaffService {
     const result = await dbCall(
       () =>
         withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
-          let schoolId = tenant.schoolId;
+          const schoolId = tenant.schoolId;
           if (dto.staffType === 'admin') {
-            const workspace = await this.tenancy.openAdminWorkspace(tx, {
-              mainSchoolId: tenant.schoolId,
-              adminName: dto.fullName,
-              actorUserId: tenant.userId,
-            });
-            await switchSchoolContext(tx, workspace.schoolId);
-            schoolId = workspace.schoolId;
+            await this.tenancy.requireMainSchool(tx, schoolId);
           }
           const { staffId, credentials } = await this.insertStaff(tx, tenant, schoolId, dto, {
             designationId,
@@ -244,16 +271,6 @@ export class StaffService {
       },
     );
 
-    if (result.schoolId !== tenant.schoolId) {
-      await this.audit.record({
-        action: 'staff.admin_workspace_created',
-        schoolId: tenant.schoolId,
-        actorUserId: tenant.userId,
-        category: 'admin_account',
-        targetType: 'school',
-        targetId: result.schoolId,
-      });
-    }
     await this.audit.record({
       action: 'staff.created',
       schoolId: result.schoolId,
@@ -565,15 +582,7 @@ export class StaffService {
       tenant.schoolId,
       rows.map((r) => r.userId),
     );
-    return rows.map((row) => {
-      const { subjects, ...r } = row;
-      return {
-        ...r,
-        joiningDate: fromDbDate(row.joiningDate),
-        subjects: (subjects ?? []).map((s) => s.subject),
-        username: names.get(row.userId) ?? null,
-      };
-    });
+    return present(rows, names);
   }
 
   private record(
@@ -592,4 +601,25 @@ export class StaffService {
       newValue,
     });
   }
+}
+
+function present<T extends StaffRow>(rows: T[], names: Map<string, string>) {
+  return rows.map((row) => {
+    const { subjects, ...r } = row;
+    return {
+      ...r,
+      joiningDate: fromDbDate(row.joiningDate),
+      subjects: (subjects ?? []).map((s) => s.subject),
+      username: names.get(row.userId) ?? null,
+    };
+  });
+}
+
+export interface StaffBrief {
+  id: string;
+  userId: string;
+  fullName: string;
+  staffType: string;
+  classTeacherSectionId: string | null;
+  subjects: { id: string; name: string }[];
 }

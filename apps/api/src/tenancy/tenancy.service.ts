@@ -5,38 +5,166 @@ import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext, withUserContext } from '../database/school-context.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Role } from '../generated/prisma/enums.js';
+import { AuditService } from '../audit/audit.service.js';
+import { dbCall } from '../common/db-errors.js';
 import type { PermissionKey } from './permissions.js';
+import {
+  normalizeProfile,
+  PROFILE_SELECT,
+  type SaveSchoolProfileDto,
+} from './school-profile.dto.js';
+import { checkLogo } from './school-logo.js';
+import type { TenantContext } from './tenant-request.js';
+import { FileStorage } from '../files/file-storage.js';
 
 export type SchoolAccess = 'allowed' | 'not_member' | 'missing_permission';
 
 @Injectable()
 export class TenancyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly files: FileStorage,
+  ) {}
+
+  /** Replaces the school logo (Principal and Admin, no approval). The old object is removed after. */
+  async saveLogo(tenant: TenantContext, body: unknown, declaredType: string | undefined) {
+    const { contentType, ext } = checkLogo(body, declaredType);
+    const bytes = body as Buffer;
+    const key = `${tenant.schoolId}/logo/${uuidv7()}.${ext}`;
+    await this.files.put(key, bytes, contentType);
+    const old = await dbCall(() =>
+      withSchoolContext(this.prisma, tenant.schoolId, async (tx) => {
+        const before = await tx.school.findUniqueOrThrow({
+          where: { id: tenant.schoolId },
+          select: { logoKey: true },
+        });
+        await tx.school.update({
+          where: { id: tenant.schoolId },
+          data: { logoKey: key, updatedBy: tenant.userId },
+        });
+        await this.audit.recordIn(tx, {
+          action: 'school.logo_updated',
+          schoolId: tenant.schoolId,
+          actorUserId: tenant.userId,
+          targetType: 'school',
+          targetId: tenant.schoolId,
+          newValue: { contentType, bytes: bytes.length },
+        });
+        return before.logoKey;
+      }),
+    ).catch(async (e: unknown) => {
+      await this.files.delete(key).catch(() => undefined);
+      throw e;
+    });
+    if (old) await this.files.delete(old).catch(() => undefined);
+    return { logoUrl: logoUrl(tenant.schoolId, key) };
+  }
+
+  /** The logo bytes, or null when the school has none. Read with the caller's checked school. */
+  async readLogo(schoolId: string) {
+    const school = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.school.findUniqueOrThrow({ where: { id: schoolId }, select: { logoKey: true } }),
+    );
+    return school.logoKey ? this.files.get(school.logoKey) : null;
+  }
+
+  /** Board and minority status. With `outer`, inside that transaction (an approved setup change). */
+  async saveProfile(
+    tenant: TenantContext,
+    dto: SaveSchoolProfileDto,
+    outer?: Prisma.TransactionClient,
+  ) {
+    const data = normalizeProfile(dto);
+    const write = async (tx: Prisma.TransactionClient) => {
+      const saved = await tx.school.update({
+        where: { id: tenant.schoolId },
+        data: { ...data, updatedBy: tenant.userId },
+        select: PROFILE_SELECT,
+      });
+      // Board and minority status describe the school, not a person: safe in audit metadata.
+      await this.audit.recordIn(tx, {
+        action: 'school.profile_updated',
+        schoolId: tenant.schoolId,
+        actorUserId: tenant.userId,
+        targetType: 'school',
+        targetId: tenant.schoolId,
+        newValue: {
+          board: saved.board,
+          boardState: saved.boardState,
+          minorityStatus: saved.minorityStatus,
+        },
+      });
+      return saved;
+    };
+    return outer
+      ? write(outer)
+      : dbCall(() => withSchoolContext(this.prisma, tenant.schoolId, write));
+  }
+
+  /**
+   * The Admin workspaces under `schoolId` where the user has an active membership (none when
+   * `schoolId` is itself a workspace: they never nest). Read in the user's own context.
+   */
+  async myWorkspacesUnder(userId: string, schoolId: string) {
+    const rows = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findMany({
+        where: { userId, status: 'active', school: { parentSchoolId: schoolId } },
+        distinct: ['schoolId'],
+        orderBy: { schoolId: 'asc' },
+        select: { school: { select: { id: true, name: true } } },
+      }),
+    );
+    return rows.map((r) => r.school);
+  }
 
   /**
    * Does the user have an active membership in the school whose role grants `permission`, or an
    * open per-member grant of it? Both are read on every request, so a revoke applies at once.
    */
   checkAccess(schoolId: string, userId: string, permission: PermissionKey): Promise<SchoolAccess> {
+    // One statement (one round trip), still under the school's RLS context like every tenant read.
     return withSchoolContext(this.prisma, schoolId, async (tx) => {
-      const memberships = await tx.schoolMembership.findMany({
-        where: { userId, status: 'active' },
-        select: { role: true },
-      });
-      if (memberships.length === 0) {
+      const [row] = await tx.$queryRaw<{ member: boolean; allowed: boolean }[]>`
+        SELECT
+          EXISTS (SELECT 1 FROM school_memberships m
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active') AS member,
+          EXISTS (SELECT 1 FROM school_memberships m
+                  JOIN role_permissions rp ON rp.role = m.role
+                  JOIN permissions p ON p.id = rp.permission_id
+                  WHERE m.user_id = ${userId}::uuid AND m.status = 'active' AND p.key = ${permission})
+          OR EXISTS (SELECT 1 FROM user_permission_grants g
+                  JOIN permissions p ON p.id = g.permission_id
+                  WHERE g.user_id = ${userId}::uuid AND g.revoked_at IS NULL AND p.key = ${permission})
+            AS allowed`;
+      if (!row?.member) {
         return 'not_member';
       }
-      const byRole = await tx.rolePermission.count({
-        where: { role: { in: memberships.map((m) => m.role) }, permission: { key: permission } },
-      });
-      if (byRole > 0) {
-        return 'allowed';
-      }
-      const byGrant = await tx.userPermissionGrant.count({
-        where: { userId, revokedAt: null, permission: { key: permission } },
-      });
-      return byGrant > 0 ? 'allowed' : 'missing_permission';
+      return row.allowed ? 'allowed' : 'missing_permission';
     });
+  }
+
+  /** Roles of the user's active memberships in the school (empty when not a member). */
+  /** User ids of active members whose role grants `key` (who to notify, e.g. leave deciders). */
+  async membersWithPermission(schoolId: string, key: PermissionKey): Promise<string[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const roles = await tx.rolePermission.findMany({
+        where: { permission: { key } },
+        select: { role: true },
+      });
+      return tx.schoolMembership.findMany({
+        where: { status: 'active', role: { in: roles.map((r) => r.role) } },
+        select: { userId: true },
+      });
+    });
+    return [...new Set(rows.map((r) => r.userId))];
+  }
+
+  async rolesOf(schoolId: string, userId: string): Promise<Role[]> {
+    const rows = await withSchoolContext(this.prisma, schoolId, (tx) =>
+      tx.schoolMembership.findMany({ where: { userId, status: 'active' }, select: { role: true } }),
+    );
+    return rows.map((r) => r.role);
   }
 
   /**
@@ -195,41 +323,24 @@ export class TenancyService {
   }
 
   /**
-   * Admin workspace: creates the school that a new Admin gets to themselves, under the current
-   * (main) school, through the school_open_admin_workspace() SECURITY DEFINER function. Every
-   * active principal of the main school becomes a principal of the new school. Must run inside the
-   * main school's context; the caller then switches the transaction to the returned school.
+   * Admins are added in a main school only: an existing Admin workspace (decisions.md 2026-12-03,
+   * superseded 2026-12-09) gets no further Admins. Runs inside that school's context.
    */
-  async openAdminWorkspace(
-    tx: Prisma.TransactionClient,
-    input: { mainSchoolId: string; adminName: string; actorUserId: string },
-  ): Promise<{ schoolId: string; code: string }> {
-    const main = await tx.school.findUnique({
-      where: { id: input.mainSchoolId },
-      select: { name: true, parentSchoolId: true },
+  async requireMainSchool(tx: Prisma.TransactionClient, schoolId: string): Promise<void> {
+    const school = await tx.school.findUnique({
+      where: { id: schoolId },
+      select: { parentSchoolId: true },
     });
-    if (!main) {
+    if (!school) {
       throw new ApiException(HttpStatus.NOT_FOUND, 'not_found', 'School not found');
     }
-    if (main.parentSchoolId) {
+    if (school.parentSchoolId) {
       throw new ApiException(
         HttpStatus.CONFLICT,
         'main_school_only',
         'Add Admins from your main school',
       );
     }
-    const principals = await tx.schoolMembership.findMany({
-      where: { schoolId: input.mainSchoolId, role: 'principal', status: 'active' },
-      orderBy: { userId: 'asc' },
-      select: { userId: true },
-    });
-    const principalIds = principals.map((p) => p.userId);
-    const schoolId = uuidv7();
-    const rows = await tx.$queryRaw<{ code: string }[]>`
-      SELECT school_open_admin_workspace(${schoolId}::uuid,
-        ${`${main.name} · ${input.adminName.trim()}`}, ${input.actorUserId}::uuid,
-        ${principalIds}::uuid[], ${principalIds.map(() => uuidv7())}::uuid[]) AS code`;
-    return { schoolId, code: rows[0]!.code };
   }
 
   /**
@@ -316,4 +427,11 @@ export interface MySchool {
   parentSchoolId: string | null;
   roles: Role[];
   permissions: PermissionKey[];
+}
+
+/** The authenticated API path of a school's logo (null without one); the key part busts caches. */
+export function logoUrl(schoolId: string, logoKey: string | null) {
+  return logoKey
+    ? `/v1/schools/${schoolId}/logo?v=${logoKey.split('/').pop()!.split('.')[0]}`
+    : null;
 }

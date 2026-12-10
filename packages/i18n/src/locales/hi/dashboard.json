@@ -1,6 +1,5 @@
 {
   "classLabel": "कक्षा {{className}}-{{section}}",
-  "chooseChild": "बच्चा चुनें",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "सुप्रभात",
@@ -13,6 +12,7 @@
   "hero": {
     "title": "सीखने के लिए तैयार? ⭐",
     "subtitle": "अपने व्यक्तिगत डैशबोर्ड पर असाइनमेंट और आने वाले कार्यक्रम।",
+    "subtitleNoAssignments": "अपने व्यक्तिगत डैशबोर्ड पर होमवर्क, परिणाम और आने वाले कार्यक्रम।",
     "slides": {
       "homework": {
         "title": "आज का होमवर्क",
@@ -67,6 +67,11 @@
     "career": "करियर मार्गदर्शन",
     "events": "कार्यक्रम"
   },
+  "error": {
+    "title": "आपकी जानकारी लोड नहीं हो सकी",
+    "body": "इंटरनेट जाँचें और फिर कोशिश करें।"
+  },
+  "chooseChild": "बच्चा चुनें",
   "eventsPage": {
     "title": "कार्यक्रम",
     "upcoming": "आगामी",

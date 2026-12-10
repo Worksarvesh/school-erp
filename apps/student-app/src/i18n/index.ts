@@ -3,6 +3,7 @@ import 'intl-pluralrules';
 import { initReactI18next, useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { SecureStorage, useAuthStore } from '@school-erp/mobile-core';
+import { studentApi } from '@/api/studentApi';
 import { useMemo } from 'react';
 import {
   createI18n,
@@ -34,8 +35,8 @@ interface LanguageState {
   setLanguage: (language: Language) => Promise<void>;
   /**
    * Call right after a successful sign-in, before the session is set. `server` is the account's
-   * saved language (null while sign-in is mock). Returns whether the language must be saved to the
-   * account.
+   * saved language (null if it could not be read). Returns whether the language must be saved to
+   * the account.
    */
   afterSignIn: (server?: Language | null) => Promise<{ language: Language; saveToServer: boolean }>;
 }
@@ -62,7 +63,10 @@ export const useLanguage = create<LanguageState>((set, get) => ({
       SecureStorage.setItem(STORAGE_KEY, language),
       signedOut ? SecureStorage.setItem(PICKED_SIGNED_OUT_KEY, 'true') : null,
     ]).catch(() => undefined);
-    // TODO(server sync): when signed in, PATCH /v1/me/preferences { preferredLanguage: language }.
+    // Signed in: the account keeps the choice too (other devices, the staff app). Best effort.
+    if (!signedOut) {
+      await studentApi.savePreferredLanguage(language).catch(() => undefined);
+    }
   },
   afterSignIn: async (server = null) => {
     const result = languageAfterSignIn({
@@ -70,10 +74,8 @@ export const useLanguage = create<LanguageState>((set, get) => ({
       pickedWhileSignedOut: get().pickedWhileSignedOut,
       server,
     });
-    // TODO(server sync): student sign-in is mock today. When it uses the API, pass GET /v1/me's
-    // preferredLanguage as `server`, and when result.saveToServer is true PATCH
-    // /v1/me/preferences { preferredLanguage: result.language }, so a sign-in-screen pick is
-    // saved to the account instead of being overwritten by its default 'en'.
+    // The caller (features/auth/signIn.ts) passes GET /v1/me's preferredLanguage as `server` and
+    // saves result.language to the account when result.saveToServer is true.
     await i18n.changeLanguage(result.language);
     set({ language: result.language, pickedWhileSignedOut: false });
     await Promise.all([

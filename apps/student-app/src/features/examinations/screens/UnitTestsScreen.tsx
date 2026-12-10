@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Screen, StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { isLive } from '@/core/api/live';
 import { mockUnitTests, type MockUnitTest } from '@/mock/exams';
 import { fonts } from '@/theme/fonts';
 import {
@@ -34,7 +35,8 @@ export function UnitTestsScreen() {
   const { t: tr } = useTranslation('exams');
   const { dayLabel } = useExamDates();
   const today = useMemo(() => new Date(), []);
-  const tests = useMemo(() => mockUnitTests(today), [today]);
+  // Live: no exam dates on the API yet, so no invented tests or marks (results are on Results).
+  const tests = useMemo(() => (isLive ? [] : mockUnitTests(today)), [today]);
   const [filter, setFilter] = useState<Filter>('upcoming');
   const [calendarView, setCalendarView] = useState(false);
   const byDate = useMemo(

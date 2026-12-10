@@ -2,7 +2,7 @@
 
 Endpoints added in slice 2B, with PowerShell commands to try each one by hand. Run them **one at a time, from the repo root**, in the same PowerShell window (later commands reuse variables from earlier ones). Works in Windows PowerShell 5.1 and PowerShell 7.
 
-OTP uses the interim **fixed provider**: every code is `999999` (`OTP_FIXED_CODE`) and no SMS is sent. The API refuses to start with it when `APP_ENV` or `NODE_ENV` is `production`. Replacing it with a real SMS provider is a blocker for any production launch.
+OTP uses the interim **fixed provider**: every code is `999999` (`OTP_FIXED_CODE`) and no SMS is sent. It must be chosen explicitly (`OTP_PROVIDER=fixed`) and works only when `APP_ENV` is `development` or `test`; anywhere else the API refuses to start (2026-12-08, security hardening H1). Replacing it with a real SMS provider is a blocker for any production launch.
 
 ## Endpoints
 
@@ -200,10 +200,10 @@ Show-ApiError { Invoke-RestMethod "$api/platform/school-verification-requests" -
 
 ## 5. Production guard
 
-The API refuses to start with the fixed OTP provider in production (run in a new window; it exits with an error):
+The API refuses to start with the fixed OTP provider outside development and test, and without an explicit `APP_ENV` (run each in a new window; it exits with an error):
 
 ```powershell
-$env:APP_ENV = 'production'; $env:OTP_PROVIDER = 'fixed'; pnpm --filter api run start
+$env:APP_ENV = 'staging'; $env:OTP_PROVIDER = 'fixed'; pnpm --filter api run start
 ```
 
 Close that window afterwards so the variables do not stick.

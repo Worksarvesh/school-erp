@@ -56,14 +56,6 @@
   "date": {
     "long": "{{weekday}}, {{day}} {{month}}"
   },
-  "subjects": {
-    "mathematics": "गणित",
-    "science": "विज्ञान",
-    "english": "अंग्रेज़ी",
-    "socialScience": "सामाजिक विज्ञान",
-    "computer": "कंप्यूटर",
-    "generalKnowledge": "सामान्य ज्ञान"
-  },
   "search": {
     "open": "खोजें",
     "close": "खोज बंद करें"

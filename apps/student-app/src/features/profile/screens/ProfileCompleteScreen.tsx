@@ -11,10 +11,12 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { BloodGroup, Gender } from '@/mock/student';
-import { BLOOD_GROUPS, mockStudent } from '@/mock/student';
+import { BLOOD_GROUPS } from '@/mock/student';
+import { classParts, localMobile, useAccount } from '@/api/account';
+import type { StudentCard } from '@/api/types';
 import { useSession } from '@/state/session';
 import { useValidationText } from '@/i18n';
 import { formatMobile } from '@/features/auth/validation';
@@ -34,16 +36,39 @@ const MOBILE_EXAMPLE = '98765 43210';
  * Profile completion (students only). Shown once after a student's first login; Save and
  * Android Back both go Home. Required fields (parents' name, mobile, gender, date of birth) are
  * marked with a red asterisk and validated here; school details are locked; height and blood
- * group are optional. Parents never see this screen.
+ * group are optional.
  */
 export function ProfileCompleteScreen() {
+  const { student, isError } = useAccount();
+  // Home shows the load error and its Retry; this prompt comes back at the next sign-in.
+  if (isError) return <Redirect href="/(tabs)" />;
+  if (!student) {
+    return (
+      <SafeAreaView style={styles.root}>
+        <StateView state="loading" />
+      </SafeAreaView>
+    );
+  }
+  return <ProfileCompleteForm card={student} />;
+}
+
+function ProfileCompleteForm({ card }: { card: StudentCard }) {
   const router = useRouter();
   const { t } = useTranslation('profile');
   const { t: tc } = useTranslation('common');
   const vt = useValidationText();
-  const role = useSession((s) => s.role);
   const saved = useSession((s) => s.optionalProfile);
-  const s = mockStudent;
+  const c = classParts(card);
+  const s = {
+    parent: { name: card.guardianName ?? '', mobile: localMobile(card.guardianPhone) },
+    gender: card.gender === 'female' ? 'Female' : 'Male',
+    dateOfBirth: card.dateOfBirth?.slice(0, 10) ?? '',
+    className: c.className,
+    section: c.section,
+    rollNumber: c.rollNumber ?? '',
+    schoolName: card.school.name,
+    academicYear: c.academicYear,
+  };
 
   const [parentName, setParentName] = useState(saved.parentName ?? s.parent.name);
   const [parentMobile, setParentMobile] = useState(saved.parentMobile ?? s.parent.mobile);
@@ -76,8 +101,6 @@ export function ProfileCompleteScreen() {
     });
     return () => sub.remove();
   }, [goHome]);
-
-  if (role === 'parent') return <Redirect href="/(tabs)" />;
 
   const requiredErrors = validateRequiredProfile({ parentName, parentMobile, gender, dateOfBirth });
   const mobileValid = !requiredErrors.parentMobile;

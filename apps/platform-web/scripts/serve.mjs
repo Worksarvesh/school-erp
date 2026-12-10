@@ -2,6 +2,7 @@
 // browser talks to one origin (no CORS). PORT (default 5182), API_URL (default http://localhost:3000).
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, request } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,7 +28,8 @@ function proxy(req, res) {
   const headers = { ...req.headers, host: api.host };
   delete headers.origin;
   delete headers.referer;
-  const up = request(
+  // A hosted API is https (staging on Render); the local one is http.
+  const up = (api.protocol === 'https:' ? httpsRequest : request)(
     {
       protocol: api.protocol,
       hostname: api.hostname,

@@ -2,3 +2,6 @@
 
 # Prisma client, generated on install (`pnpm run db:generate`)
 src/generated/
+
+# Local file storage (dev/test logos); production uses Supabase Storage
+storage/

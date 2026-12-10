@@ -6,7 +6,8 @@ import { PasswordService } from './password.service.js';
 
 export type TemporaryPasswordChange = 'changed' | 'wrong_password' | 'not_temporary';
 /** `expired`: the right temporary password, but older than TEMP_PASSWORD_TTL_DAYS. */
-export type PasswordCheck = 'ok' | 'wrong' | 'expired';
+/** `ok_temporary`: right password, but a temporary one the account must replace first. */
+export type PasswordCheck = 'ok' | 'ok_temporary' | 'wrong' | 'expired';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -38,10 +39,13 @@ export class CredentialsService {
     if (!(await this.passwords.verify(credential.passwordHash, password))) {
       return 'wrong';
     }
-    const issued = credential.mustChangePassword ? credential.tempPasswordIssuedAt : null;
+    if (!credential.mustChangePassword) {
+      return 'ok';
+    }
+    const issued = credential.tempPasswordIssuedAt;
     return issued && Date.now() - issued.getTime() > this.config.tempPasswordTtlDays * DAY_MS
       ? 'expired'
-      : 'ok';
+      : 'ok_temporary';
   }
 
   /** True while the account still has a temporary password (first sign-in or after a reset). */
@@ -54,12 +58,14 @@ export class CredentialsService {
 
   /**
    * Replaces a temporary password with one the user chose. Only while must_change_password is
-   * set: any other password change needs step-up verification (not built yet).
+   * set: any other password change needs step-up verification (not built yet). Every other session
+   * of the user ends in the same transaction; `keepSessionId` (the caller's own) stays signed in.
    */
   async changeTemporaryPassword(
     userId: string,
     currentPassword: string,
     newPassword: string,
+    keepSessionId: string,
   ): Promise<TemporaryPasswordChange> {
     const credential = await withUserContext(this.prisma, userId, (tx) =>
       tx.credential.findUnique({
@@ -74,13 +80,17 @@ export class CredentialsService {
       return 'wrong_password';
     }
     const passwordHash = await this.passwords.hash(newPassword);
-    await withUserContext(this.prisma, userId, (tx) =>
-      tx.credential.update({
+    await withUserContext(this.prisma, userId, async (tx) => {
+      await tx.credential.update({
         where: { userId },
         data: { passwordHash, mustChangePassword: false, passwordChangedAt: new Date() },
         select: { userId: true },
-      }),
-    );
+      });
+      await tx.session.updateMany({
+        where: { userId, revokedAt: null, id: { not: keepSessionId } },
+        data: { revokedAt: new Date(), revokedReason: 'password_changed' },
+      });
+    });
     return 'changed';
   }
 }

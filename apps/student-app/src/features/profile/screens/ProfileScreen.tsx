@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -22,10 +21,11 @@ import { useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type Language } from '@school-erp/i18n';
-import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuthStore } from '@school-erp/mobile-core';
-import { useSession } from '@/state/session';
+import { useAccount } from '@/api/account';
+import { DefaultAvatar } from '@/components/DefaultAvatar';
+import { studentApi } from '@/api/studentApi';
 import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
@@ -52,12 +52,11 @@ const SECTION_ICON: Record<SectionId, typeof User> = {
 
 /**
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
- * sections. Each row opens the section screen. MOCK data only.
+ * sections. Each row opens the section screen. Data from GET /v1/me/student.
  */
 export function ProfileScreen() {
   const router = useRouter();
-  const logout = useAuthStore((s) => s.logout);
-  const saved = useSession((s) => s.optionalProfile);
+  const account = useAccount();
   const { t } = useTranslation('profile');
   const { t: tc } = useTranslation('common');
   const language = useLanguage((s) => s.language);
@@ -75,9 +74,6 @@ export function ProfileScreen() {
   useEffect(() => {
     void loadPhoto();
   }, [loadPhoto]);
-  const photoSource = photoUri
-    ? { uri: photoUri }
-    : require('../../../../assets/images/profile/photo.png');
   const choosePhoto = async (source: 'gallery' | 'camera') => {
     setPhotoMenu(false);
     const result = await pickPhoto(source);
@@ -91,15 +87,17 @@ export function ProfileScreen() {
     setOtherPick(otherActive ? language : 'mr');
     setLanguageOpen(true);
   };
-  const summary = profileSummary(saved, t);
   const f = useFormat();
-  const sections = profileSections(saved, t, f.monthsShort);
+  const card = account.student;
+  const summary = card ? profileSummary(card, t) : null;
+  const sections = card ? profileSections(card, t, f.monthsShort) : [];
 
   const open = (id: SectionId) =>
     router.push({ pathname: '/profile-section/[section]', params: { section: id } });
 
   const onLogout = async () => {
-    await logout();
+    // Ends the session on the server, then on the device (tokens, API cache, typed fields).
+    await studentApi.signOut();
     router.replace('/(auth)/splash');
   };
 
@@ -108,43 +106,64 @@ export function ProfileScreen() {
       <StatusBar style="dark" />
       <ProfileTopBar title={t('title')} onBack={() => router.replace('/(tabs)')} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.card}>
-          <View style={styles.band} />
-          <View style={styles.photoRing}>
-            <Pressable
-              testID="profile-photo"
-              accessibilityRole="button"
-              accessibilityLabel={t('photoMenu.view')}
-              onPress={() => setPhotoView(true)}
-            >
-              <Image source={photoSource} accessibilityLabel={t('photo')} style={styles.photo} />
-            </Pressable>
-            <Pressable
-              testID="profile-photo-edit"
-              accessibilityRole="button"
-              accessibilityLabel={t('photoMenu.open')}
-              hitSlop={8}
-              onPress={() => {
-                setPhotoError(null);
-                setPhotoMenu(true);
-              }}
-              style={styles.photoEdit}
-            >
-              <Camera size={scaled(16)} color="#FFFFFF" />
-            </Pressable>
+        {!summary ? (
+          <StateView
+            testID="profile-state"
+            state={account.isLoading ? 'loading' : 'error'}
+            title={account.isLoading ? undefined : t('error.title')}
+            description={account.isLoading ? undefined : t('error.body')}
+            actionLabel={account.isError ? tc('actions.retry') : undefined}
+            onAction={account.isError ? account.refetch : undefined}
+          />
+        ) : (
+          <View style={styles.card}>
+            <View style={styles.band} />
+            <View style={styles.photoRing}>
+              <Pressable
+                testID="profile-photo"
+                accessibilityRole="button"
+                accessibilityLabel={t('photoMenu.view')}
+                onPress={() => setPhotoView(true)}
+              >
+                {photoUri ? (
+                  <Image
+                    source={{ uri: photoUri }}
+                    accessibilityLabel={t('photo')}
+                    style={styles.photo}
+                  />
+                ) : (
+                  <View style={styles.photo} accessible accessibilityLabel={t('photo')}>
+                    <DefaultAvatar gender={card?.gender} size={112} />
+                  </View>
+                )}
+              </Pressable>
+              <Pressable
+                testID="profile-photo-edit"
+                accessibilityRole="button"
+                accessibilityLabel={t('photoMenu.open')}
+                hitSlop={8}
+                onPress={() => {
+                  setPhotoError(null);
+                  setPhotoMenu(true);
+                }}
+                style={styles.photoEdit}
+              >
+                <Camera size={scaled(16)} color="#FFFFFF" />
+              </Pressable>
+            </View>
+            {photoError ? (
+              <Text accessibilityLiveRegion="polite" style={styles.photoError}>
+                {t(photoError === 'denied' ? 'photoMenu.denied' : 'photoMenu.failed')}
+              </Text>
+            ) : null}
+            <Text style={styles.name}>{summary.fullName}</Text>
+            <Text style={styles.year}>{summary.academicYear}</Text>
+            <View style={styles.chips}>
+              {summary.classLabel ? <Chip label={summary.classLabel} /> : null}
+              {summary.rollLabel ? <Chip label={summary.rollLabel} /> : null}
+            </View>
           </View>
-          {photoError ? (
-            <Text accessibilityLiveRegion="polite" style={styles.photoError}>
-              {t(photoError === 'denied' ? 'photoMenu.denied' : 'photoMenu.failed')}
-            </Text>
-          ) : null}
-          <Text style={styles.name}>{summary.fullName}</Text>
-          <Text style={styles.year}>{summary.academicYear}</Text>
-          <View style={styles.chips}>
-            <Chip label={summary.classLabel} />
-            <Chip label={summary.rollLabel} />
-          </View>
-        </View>
+        )}
 
         <View style={styles.menu}>
           {sections.map((section) => (
@@ -259,7 +278,11 @@ export function ProfileScreen() {
           style={styles.viewer}
         >
           <View style={[styles.viewerFrame, { width: viewerSize, height: viewerSize }]}>
-            <Image source={photoSource} resizeMode="cover" style={styles.viewerImage} />
+            {photoUri ? (
+              <Image source={{ uri: photoUri }} resizeMode="cover" style={styles.viewerImage} />
+            ) : (
+              <DefaultAvatar gender={card?.gender} size={viewerSize} />
+            )}
           </View>
           <View style={styles.viewerClose}>
             <X size={scaled(22)} color="#FFFFFF" />
@@ -400,7 +423,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  photo: { width: 112, height: 112, borderRadius: 56 },
+  photo: { width: 112, height: 112, borderRadius: 56, overflow: 'hidden' },
   photoEdit: {
     position: 'absolute',
     right: 4,

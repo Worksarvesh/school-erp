@@ -1,10 +1,13 @@
 import { CircleCheck } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { isLive } from '@/core/api/live';
+import { StudentData } from '@/core/api/student-data';
 import { mockAttendanceStats, type AttendancePeriod } from '@/mock/academic';
+import { countStatuses, monthDates, percentPresent, weekOf, type DayStatusOf } from '../stats';
 import { fonts } from '@/theme/fonts';
 
 /** Attendance colours shared by the Academic and Attendance screens. */
@@ -36,8 +39,29 @@ export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const { colors } = theme;
   const [period, setPeriod] = useState<AttendancePeriod>('daily');
-  const stats = mockAttendanceStats[period];
+  // Live: the student's own days (today, this week, this month); sample mode: the design's numbers.
+  const [dayStatus, setDayStatus] = useState<DayStatusOf | null>(null);
+  useEffect(() => {
+    // A function value must be wrapped, or React calls it as a state updater.
+    if (isLive)
+      StudentData.dayStatus().then(
+        (f) => setDayStatus(() => f),
+        () => undefined,
+      );
+  }, []);
+  const stats = useMemo(() => {
+    if (!isLive) return mockAttendanceStats[period];
+    const today = new Date();
+    const dates =
+      period === 'daily' ? [today] : period === 'weekly' ? weekOf(today) : monthDates(today);
+    const c = dayStatus
+      ? countStatuses(dates, today, dayStatus)
+      : { present: 0, absent: 0, holiday: 0 };
+    return { ...c, percentage: percentPresent(c) };
+  }, [period, dayStatus]);
   const good = stats.percentage >= 75;
+  // No school days yet in the period: no "keep it up" or "low" message about nothing.
+  const schoolDays = stats.present + stats.absent > 0;
 
   return (
     <View>
@@ -88,7 +112,7 @@ export function AttendanceSummary({ showRemark = false }: AttendanceSummaryProps
         </View>
       </View>
 
-      {showRemark ? (
+      {showRemark && schoolDays ? (
         <View style={[styles.remark, !good && styles.remarkWarn]}>
           <CircleCheck
             size={scaled(16)}

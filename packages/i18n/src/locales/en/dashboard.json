@@ -1,6 +1,5 @@
 {
   "classLabel": "Class {{className}}-{{section}}",
-  "chooseChild": "Choose child",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "Good Morning",
@@ -13,6 +12,7 @@
   "hero": {
     "title": "Ready to Learn? ⭐",
     "subtitle": "Assignments, and upcoming events with your personalized dashboard.",
+    "subtitleNoAssignments": "Homework, results and upcoming events with your personalized dashboard.",
     "slides": {
       "homework": {
         "title": "Today's Homework",
@@ -67,6 +67,11 @@
     "career": "Career Guidance",
     "events": "Events"
   },
+  "error": {
+    "title": "Could not load your details",
+    "body": "Check your internet and try again."
+  },
+  "chooseChild": "Choose child",
   "eventsPage": {
     "title": "Events",
     "upcoming": "Upcoming",

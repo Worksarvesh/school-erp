@@ -50,6 +50,42 @@ export class AssignmentsService {
     return { items: rows.map(present) };
   }
 
+  /**
+   * For the attendance module: what the signed-in member teaches. The class-teacher section comes
+   * from the staff row (kept in step with the open class-teacher assignment); subjects from open
+   * subject-teacher assignments. Empty when the member has no active staff record.
+   */
+  async teachingOf(
+    schoolId: string,
+    userId: string,
+  ): Promise<{
+    classTeacherSectionId: string | null;
+    subjects: { sectionId: string; subjectId: string }[];
+  }> {
+    return withSchoolContext(this.prisma, schoolId, async (tx) => {
+      const staff = await tx.staff.findFirst({
+        where: { userId, status: 'active' },
+        select: { id: true, classTeacherSectionId: true },
+      });
+      if (!staff) {
+        return { classTeacherSectionId: null, subjects: [] };
+      }
+      const rows = await tx.teacherAssignment.findMany({
+        where: {
+          staffId: staff.id,
+          type: 'subject_teacher',
+          validTo: null,
+          subjectId: { not: null },
+        },
+        select: { sectionId: true, subjectId: true },
+      });
+      return {
+        classTeacherSectionId: staff.classTeacherSectionId,
+        subjects: rows.map((r) => ({ sectionId: r.sectionId, subjectId: r.subjectId! })),
+      };
+    });
+  }
+
   /** First class-teacher assignment of a new teacher (teacher addition, direct or approved). */
   async openClassTeacher(
     tx: Tx,

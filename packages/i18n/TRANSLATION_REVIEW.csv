@@ -229,6 +229,7 @@ We will send you a one-time code.","बच्चे के स्कूल म�
 "dashboard:notificationsUnread_other","Notifications, {{count}} unread","सूचनाएँ, {{count}} अपठित","सूचना, {{count}} न वाचलेल्या",""
 "dashboard:hero.title","Ready to Learn? ⭐","सीखने के लिए तैयार? ⭐","शिकायला तयार? ⭐",""
 "dashboard:hero.subtitle","Assignments, and upcoming events with your personalized dashboard.","अपने व्यक्तिगत डैशबोर्ड पर असाइनमेंट और आने वाले कार्यक्रम।","तुमच्या वैयक्तिक डॅशबोर्डवर असाइनमेंट आणि आगामी कार्यक्रम.",""
+"dashboard:hero.subtitleNoAssignments","Homework, results and upcoming events with your personalized dashboard.","अपने व्यक्तिगत डैशबोर्ड पर होमवर्क, परिणाम और आने वाले कार्यक्रम।","तुमच्या वैयक्तिक डॅशबोर्डवर गृहपाठ, निकाल आणि आगामी कार्यक्रम.",""
 "dashboard:quick.timetable","Time Table","समय-सारणी","वेळापत्रक",""
 "dashboard:quick.homework","Home Work","होमवर्क","गृहपाठ",""
 "dashboard:quick.attendance","Attendance","उपस्थिति","उपस्थिती",""

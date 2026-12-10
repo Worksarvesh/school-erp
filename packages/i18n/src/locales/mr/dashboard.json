@@ -1,6 +1,5 @@
 {
   "classLabel": "इयत्ता {{className}}-{{section}}",
-  "chooseChild": "मूल निवडा",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "सुप्रभात",
@@ -13,6 +12,7 @@
   "hero": {
     "title": "शिकायला तयार? ⭐",
     "subtitle": "तुमच्या वैयक्तिक डॅशबोर्डवर असाइनमेंट आणि आगामी कार्यक्रम.",
+    "subtitleNoAssignments": "तुमच्या वैयक्तिक डॅशबोर्डवर गृहपाठ, निकाल आणि आगामी कार्यक्रम.",
     "slides": {
       "homework": {
         "title": "आजचा गृहपाठ",
@@ -67,6 +67,11 @@
     "career": "करिअर मार्गदर्शन",
     "events": "कार्यक्रम"
   },
+  "error": {
+    "title": "तुमची माहिती लोड झाली नाही",
+    "body": "इंटरनेट तपासा आणि पुन्हा प्रयत्न करा."
+  },
+  "chooseChild": "मूल निवडा",
   "eventsPage": {
     "title": "कार्यक्रम",
     "upcoming": "आगामी",

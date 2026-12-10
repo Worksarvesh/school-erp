@@ -28,6 +28,17 @@ export class ApprovalsController {
     return this.approvals.listForApprover(tenant, query);
   }
 
+  /**
+   * Principal / Vice Principal: requests to decide in this school and in every Admin workspace
+   * under it where the caller is an approver. Each item has `school`; decide it at
+   * /v1/schools/{item.school.id}/approvals/{id}/approve or /reject.
+   */
+  @Get('inbox')
+  @RequirePermission('approvals.decide')
+  inbox(@CurrentTenant() tenant: TenantContext, @Query() query: ListApprovalsQuery) {
+    return this.approvals.inbox(tenant, query);
+  }
+
   @Get('mine')
   @RequirePermission('approvals.request')
   mine(@CurrentTenant() tenant: TenantContext) {

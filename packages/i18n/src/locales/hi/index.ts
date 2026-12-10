@@ -20,6 +20,7 @@ import puzzle from './puzzle.json';
 import safety from './safety.json';
 import community from './community.json';
 import staff from './staff.json';
+import languages from './languages.json';
 
 export default {
   common,
@@ -43,4 +44,5 @@ export default {
   safety,
   community,
   staff,
+  languages,
 };

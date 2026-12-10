@@ -17,6 +17,9 @@ export default defineConfig({
     include: ['**/*.int-spec.ts'],
     globalSetup: ['./test/support/migrate-test-db.ts'],
     env: {
+      // Pinned, so tests never depend on the developer's .env (APP_ENV and OTP_PROVIDER are required).
+      APP_ENV: 'test',
+      OTP_PROVIDER: 'fixed',
       // Anything that still reads the plain variables gets the test database, never the dev one.
       DATABASE_URL: testDatabaseUrl,
       MIGRATION_DATABASE_URL: testMigrationDatabaseUrl,

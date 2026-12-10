@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NoticeDto } from '@school-erp/api-client';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
-import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { StudentData } from '@/core/api/student-data';
 
 const ACCENT = '#4B18AA';
 const RED = '#E11D2E';
@@ -46,8 +46,11 @@ export function SchoolNoticesScreen() {
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
-    void MockStudentServices.getNotices()
-      .then((data) => setNotices(data))
+    void StudentData.notices()
+      .then(
+        (data) => setNotices(data),
+        () => undefined,
+      )
       .finally(() => setLoading(false));
   }, []);
 

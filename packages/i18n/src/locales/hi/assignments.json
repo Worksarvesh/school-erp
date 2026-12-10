@@ -3,7 +3,8 @@
   "tabs": {
     "upcoming": "आने वाले",
     "past": "पिछले",
-    "submitted": "जमा किए"
+    "submitted": "जमा किए",
+    "done": "पूरा"
   },
   "filterMenuA11y": "फ़िल्टर मेन्यू",
   "searchPlaceholder": "विषय, रिकॉर्ड खोजें",
@@ -29,7 +30,9 @@
     "viewLessA11y": "कम देखें",
     "viewMoreA11y": "{{subject}} के बारे में और देखें",
     "viewLess": "कम देखें",
-    "viewMore": "और देखें"
+    "viewMore": "और देखें",
+    "doneOn": "{{date}} को पूरा",
+    "marksGot": "अंक: {{marks}} / {{total}}"
   },
   "chooseSubject": "विषय चुनें",
   "chooseChapter": "अध्याय चुनें",
@@ -73,7 +76,8 @@
     "submitLateA11y": "देर से जमा करें",
     "submitA11y": "असाइनमेंट जमा करें",
     "submitLate": "देर से जमा करें",
-    "hint": "जमा करने के लिए जवाब लिखें या Drive लिंक जोड़ें।"
+    "hint": "जमा करने के लिए जवाब लिखें या Drive लिंक जोड़ें।",
+    "teacherMarks": "इसे पूरा होने पर आपके शिक्षक दर्ज करेंगे।"
   },
   "due": {
     "today": "आज जमा करना है",

@@ -33,6 +33,19 @@ export type AuditAction =
   | 'academics.subject_created'
   | 'academics.subject_updated'
   | 'academics.class_subjects_set'
+  | 'academics.medium_added'
+  | 'academics.medium_removed'
+  | 'school.profile_updated'
+  | 'school.logo_updated'
+  | 'syllabus.created'
+  | 'syllabus.imported'
+  | 'syllabus.published'
+  | 'syllabus.unpublished'
+  | 'syllabus.deleted'
+  | 'syllabus.chapter_added'
+  | 'syllabus.chapter_updated'
+  | 'syllabus.chapter_deleted'
+  | 'syllabus.chapters_reordered'
   | 'staff.designation_created'
   | 'staff.designation_updated'
   | 'staff.created'
@@ -51,7 +64,32 @@ export type AuditAction =
   | 'approvals.applied_directly'
   | 'approvals.approved'
   | 'approvals.rejected'
-  | 'approvals.cancelled';
+  | 'approvals.cancelled'
+  | 'attendance.daily_saved'
+  | 'attendance.period_saved'
+  | 'attendance.period_copied'
+  | 'attendance.mark_reset'
+  | 'notices.published'
+  | 'notices.withdrawn'
+  | 'notices.updated'
+  | 'calendar.holiday_added'
+  | 'calendar.holiday_changed'
+  | 'calendar.event_added'
+  | 'calendar.cancelled'
+  | 'timetable.saved'
+  | 'leave.requested'
+  | 'leave.approved'
+  | 'leave.rejected'
+  | 'leave.cancelled'
+  | 'substitution.assigned'
+  | 'substitution.changed'
+  | 'substitution.cancelled'
+  | 'exam.created'
+  | 'exam.results_published'
+  | 'marks.submitted'
+  | 'marks.corrected'
+  | 'homework.created'
+  | 'homework.recorded';
 
 /** A value safe to keep in audit metadata: never personal data, typed identifiers, codes or tokens. */
 type Scalar = string | number | boolean;
@@ -95,10 +133,11 @@ export class AuditService {
   }
 
   /**
-   * Writes the entry inside the caller's open school-context transaction, so the audit row commits
-   * or rolls back with the change it describes (used by the approvals engine).
+   * Writes the entry inside the caller's open transaction, so the audit row commits or rolls back
+   * with the change it describes: a school-context one (approvals), or a user-context one for an
+   * entry without a school (sign-in).
    */
-  async recordIn(tx: Prisma.TransactionClient, entry: AuditEntry & { schoolId: string }) {
+  async recordIn(tx: Prisma.TransactionClient, entry: AuditEntry) {
     await tx.auditLog.createMany({ data: [toRow(entry)] });
   }
 }
@@ -123,14 +162,22 @@ function toRow(entry: AuditEntry): Prisma.AuditLogCreateManyInput {
 }
 
 const MODULE_BY_PREFIX: Record<string, AuditModule> = {
+  exam: 'exams',
+  marks: 'exams',
+  homework: 'homework',
   auth: 'auth',
   account: 'auth',
   directory: 'tenancy',
   permissions: 'tenancy',
   academics: 'academics',
+  school: 'tenancy',
+  syllabus: 'academics',
   staff: 'staff',
   students: 'students',
   approvals: 'approvals',
+  attendance: 'attendance',
+  notices: 'notices',
+  calendar: 'calendar',
 };
 
 function moduleOf(action: AuditAction): AuditModule {

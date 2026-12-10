@@ -25,6 +25,14 @@ describe('approval rules (who decides a request)', () => {
     expect(APPROVERS).toEqual(['vice_principal', 'principal']);
   });
 
+  it('sends an academic year to the Principal only, whoever asks', () => {
+    expect([...approversFor('school_admin', 'academic_year')]).toEqual(['principal']);
+    expect([...approversFor('vice_principal', 'academic_year')]).toEqual(['principal']);
+    expect([...approversFor('principal', 'academic_year')]).toEqual([]);
+    expect(canDecide('vice_principal', 'school_admin', 'academic_year')).toBe(false);
+    expect(canDecide('vice_principal', 'school_admin', 'setup_change')).toBe(true);
+  });
+
   it('never lets a Vice Principal decide a Vice Principal request', () => {
     expect(canDecide('vice_principal', 'vice_principal')).toBe(false);
     expect(canDecide('principal', 'vice_principal')).toBe(true);

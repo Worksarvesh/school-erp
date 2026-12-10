@@ -88,7 +88,7 @@ export function HeroCarousel() {
 
   return (
     <View>
-      <View style={styles.card} onLayout={onLayout} testID="hero-carousel">
+      <View style={styles.card} onLayout={onLayout} testID="home-hero">
         <ScrollView
           ref={scroller}
           horizontal

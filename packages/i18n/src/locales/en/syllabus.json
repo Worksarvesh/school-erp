@@ -1,6 +1,6 @@
 {
   "title": "Syllabus",
-  "searchSubjects": "Search subjects or teachers",
+  "searchSubjects": "Search subjects",
   "searchChapters": "Search chapters",
   "searchTopics": "Search topics",
   "banner": {
@@ -14,29 +14,25 @@
   "noChapters": "No chapters found",
   "noTopics": "No topics found",
   "tryAnother": "Try another search.",
-  "subjectA11y": "{{name}}, {{done}} of {{total}} chapters, {{percent}} percent",
-  "teacher": "Teacher: {{name}}",
-  "chapters": "{{done}} / {{total}} Chapters",
-  "topicCount": "{{n}} Topics",
-  "topicsCompleted": "{{done}} / {{total}} Topics completed",
-  "status": {
-    "completed": "Completed",
-    "in_progress": "In Progress",
-    "upcoming": "Upcoming"
-  },
-  "topicNote": {
-    "completed": "Completed",
-    "in_progress": "Being taught now",
-    "upcoming": "Coming up"
+  "subjectA11y_one": "{{name}}, {{count}} chapter",
+  "subjectA11y_other": "{{name}}, {{count}} chapters",
+  "chapterCount_one": "{{count}} chapter",
+  "chapterCount_other": "{{count}} chapters",
+  "topicCount_one": "{{count}} topic",
+  "topicCount_other": "{{count}} topics",
+  "chapterA11y": "Chapter {{no}}, {{title}}",
+  "chapterNo": "Chapter {{no}}",
+  "topics": "Topics",
+  "noTopicsListed": "No topics listed for this chapter",
+  "empty": {
+    "title": "No syllabus yet",
+    "student": "Your school has not published the syllabus for your class yet. Check again later."
   },
   "subjectNotFound": "Subject not found",
   "chapterNotFound": "Chapter not found",
   "chapter": "Chapter",
-  "locked": "Locked",
-  "keepGoing": "Keep going!",
-  "doingGreat": "You're doing great! 💜",
-  "keepGoingA11y": "Keep going! You're doing great!",
-  "studyTips": "Study tips",
-  "completedTopics": "Completed Topics",
-  "remainingTopics": "Remaining Topics"
+  "error": {
+    "title": "Could not load the syllabus",
+    "body": "Check your internet and try again."
+  }
 }

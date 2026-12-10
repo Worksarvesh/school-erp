@@ -10,25 +10,28 @@ import type { PermissionKey } from '../tenancy/permissions.js';
  * | Vice Principal                              | Principal only              |
  * | Principal                                   | none: applied directly      |
  *
- * The first decision wins. Nobody decides their own request. To route a type to other approvers
- * later, make `approversFor` take the type too; no column is needed for that today.
+ * The first decision wins. Nobody decides their own request. One exception by type: an academic
+ * year is decided by the Principal only (V1.2 decision C1), whoever sends it.
  */
 export const APPROVERS: readonly Role[] = ['vice_principal', 'principal'];
 
+/** Types only the Principal decides. */
+export const PRINCIPAL_ONLY_TYPES: readonly ApprovalType[] = ['academic_year'];
+
 /** The roles that may decide a request from `requesterRole`; empty means it applies directly. */
-export function approversFor(requesterRole: Role): readonly Role[] {
+export function approversFor(requesterRole: Role, type?: ApprovalType): readonly Role[] {
   if (requesterRole === 'principal') {
     return [];
   }
-  if (requesterRole === 'vice_principal') {
+  if (requesterRole === 'vice_principal' || (type && PRINCIPAL_ONLY_TYPES.includes(type))) {
     return ['principal'];
   }
   return APPROVERS;
 }
 
-/** True when a member with `deciderRole` may decide a request from `requesterRole`. */
-export function canDecide(deciderRole: Role, requesterRole: Role): boolean {
-  return approversFor(requesterRole).includes(deciderRole);
+/** True when a member with `deciderRole` may decide a request of `type` from `requesterRole`. */
+export function canDecide(deciderRole: Role, requesterRole: Role, type?: ApprovalType): boolean {
+  return approversFor(requesterRole, type).includes(deciderRole);
 }
 
 /** Roles whose requests the given approver role may decide (for the approver's list). */
@@ -74,10 +77,11 @@ export const TYPE_PERMISSION: Partial<Record<ApprovalType, PermissionKey>> = {
   teacher_addition: 'staff.manage',
   non_teaching_staff_addition: 'staff.manage',
   teacher_assignment_change: 'staff.manage',
-  setup_change: 'academics.manage',
-  academic_year: 'academics.manage',
-  timetable: 'academics.manage',
-  timetable_publication: 'academics.manage',
+  setup_change: 'academics.request_change',
+  academic_year: 'academics.request_change',
+  timetable: 'academics.request_change',
+  timetable_publication: 'academics.request_change',
+  results_publication: 'exams.manage',
 };
 
 /** Display name of a role in messages, e.g. "Vice Principal". */

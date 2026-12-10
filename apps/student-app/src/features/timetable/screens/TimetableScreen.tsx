@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Pressable, View } from 'react-native';
 import { Screen, useTheme, type ThemeContextValue, StyleSheet, Text, scaled } from '@school-erp/ui';
+import { isLive } from '@/core/api/live';
+import { StudentData } from '@/core/api/student-data';
 import { mockTimetable, TERM_START, type TimetableSlot } from '@/mock/timetable';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
@@ -80,6 +82,11 @@ export function TimetableScreen() {
 
   const [now, setNow] = useState(() => new Date());
   const [selected, setSelected] = useState(() => schoolDayFor(new Date()));
+  const [week, setWeek] = useState<Record<number, TimetableSlot[]>>(isLive ? {} : mockTimetable);
+
+  useEffect(() => {
+    if (isLive) void StudentData.timetable().then(setWeek, () => undefined);
+  }, []);
 
   useEffect(() => {
     // Moves the NOW marker as periods change.
@@ -88,7 +95,7 @@ export function TimetableScreen() {
   }, []);
 
   const days = weekDays(selected);
-  const slots: TimetableSlot[] = mockTimetable[selected.getDay()] ?? [];
+  const slots: TimetableSlot[] = week[selected.getDay()] ?? [];
   const isToday = startOfDay(now).getTime() === selected.getTime();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const classCount = slots.filter((s) => s.kind === 'class').length;

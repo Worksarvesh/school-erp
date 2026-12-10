@@ -2,13 +2,14 @@ import { z } from 'zod';
 
 /** Username: small letters, numbers, "_" and "-" only, 4 to 30 characters (e.g. sch0001s0001). */
 export const USERNAME_PATTERN = /^[a-z0-9_-]{4,30}$/;
-export const PASSWORD_MIN_LENGTH = 8;
+/** New passwords: the API's minimum (apps/api password.service.ts PASSWORD_MIN_LENGTH). */
+export const PASSWORD_MIN_LENGTH = 10;
 const SPECIAL_CHARACTER = /[^A-Za-z0-9\s]/;
 
 /**
- * Student sign-in (frontend checks only; the server decides who may sign in).
- * Username: required, small letters, numbers, "_" or "-" only (no email, spaces or capitals).
- * Password: at least 8 characters, with a number and a special character, no spaces.
+ * Student sign-in (frontend checks only; the server decides who may sign in). Username: small
+ * letters, numbers, "_" or "-". Password: any non-empty text without spaces, because the school's
+ * temporary passwords are short (6 letters and digits); strength rules apply to new passwords.
  */
 export const studentLoginSchema = z.object({
   username: z
@@ -27,41 +28,31 @@ export const studentLoginSchema = z.object({
   password: z
     .string()
     .min(1, 'password.required')
-    .superRefine((v, ctx) => {
-      if (v === '') return;
-      if (/\s/.test(v)) {
-        ctx.addIssue({ code: 'custom', message: 'password.noSpaces' });
-      } else if (v.length < PASSWORD_MIN_LENGTH) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'password.minLength',
-        });
-      } else if (!/\d/.test(v)) {
-        ctx.addIssue({ code: 'custom', message: 'password.number' });
-      } else if (!SPECIAL_CHARACTER.test(v)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'password.special',
-        });
-      }
-    }),
+    .refine((v) => !/\s/.test(v), 'password.noSpaces'),
 });
+
+/** The password a student chooses instead of the temporary one. */
+export const newPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(1, 'password.required')
+      .superRefine((v, ctx) => {
+        if (v === '') return;
+        if (/\s/.test(v)) {
+          ctx.addIssue({ code: 'custom', message: 'password.noSpaces' });
+        } else if (v.length < PASSWORD_MIN_LENGTH) {
+          ctx.addIssue({ code: 'custom', message: 'password.minLength' });
+        } else if (!/\d/.test(v)) {
+          ctx.addIssue({ code: 'custom', message: 'password.number' });
+        } else if (!SPECIAL_CHARACTER.test(v)) {
+          ctx.addIssue({ code: 'custom', message: 'password.special' });
+        }
+      }),
+    confirm: z.string().min(1, 'password.required'),
+  })
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'password.mismatch' });
 export type StudentLoginValues = z.infer<typeof studentLoginSchema>;
-
-/** Indian mobile: 10 digits, starting 6-9. Spaces are ignored. */
-export const INDIAN_MOBILE = /^[6-9]\d{9}$/;
-export const normalizeMobile = (raw: string) => raw.replace(/\s+/g, '');
-
-export const parentLoginSchema = z.object({
-  mobile: z
-    .string()
-    .transform(normalizeMobile)
-    .pipe(z.string().min(1, 'mobile.required').regex(INDIAN_MOBILE, 'mobile.invalid')),
-});
-export type ParentLoginValues = z.input<typeof parentLoginSchema>;
-
-export const OTP_LENGTH = 6;
-export const isCompleteOtp = (code: string) => new RegExp(`^\\d{${OTP_LENGTH}}$`).test(code);
 
 /** Formats a 10-digit mobile as "98765 43210" for display. */
 export const formatMobile = (digits: string) =>

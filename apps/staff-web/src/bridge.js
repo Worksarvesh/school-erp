@@ -310,18 +310,31 @@
     e.retryAfterSeconds = er.retryAfterSeconds;
     return e;
   }
-  /* Every string the API returns is HTML-escaped (<, > and ") here, once: the design writes many of
+  /* Every string the API returns is HTML-escaped (& < > " ') here, once: the design writes many of
      them into HTML without esc() (names, school, titles), so a name like <img onerror=...> must
-     never become markup. The design's own esc() is left exactly as it is (it also escapes whole
-     embedded pages), so where it is used a name that really contains <, > or " shows them as
-     entities; ordinary text is unchanged. Sign-in secrets are kept exactly as sent: they are shown
-     once and downloaded as text. */
+     never become markup, nor break out of a quoted attribute. "&" and "'" become &#38; and &#39;,
+     which the design's esc() (patched) leaves alone, so "D'Souza" shows as written there too; a
+     name that really contains <, > or " shows them as entities where esc() is used. Sign-in secrets
+     are kept exactly as sent: they are shown once and downloaded as text. */
   var RAW_KEYS = { accessToken: 1, refreshToken: 1, temporaryPassword: 1 };
   function htmlSafe(k, v) {
-    return typeof v === 'string' && !RAW_KEYS[k] ? v.replace(/[<>"]/g, escChar) : v;
+    return typeof v === 'string' && !RAW_KEYS[k] ? v.replace(/[&<>"']/g, escChar) : v;
   }
   function escChar(c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    return { '&': '&#38;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  }
+  /* API text back to what was typed: for toasts (text, not HTML) and for request bodies, so a
+     name read from the screen and saved again is never stored with entities in it. */
+  var ENTITY = { '&#38;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+  function plainText(v) {
+    return String(v).replace(/&(?:#38|lt|gt|quot|#39);/g, function (e) {
+      return ENTITY[e];
+    });
+  }
+  /* Passwords, codes and tokens are sent exactly as typed. */
+  var SECRET_KEY = /password|token|code/i;
+  function plainBody(k, v) {
+    return typeof v === 'string' && !SECRET_KEY.test(k) ? plainText(v) : v;
   }
   function http(method, path, body, opt) {
     opt = opt || {};
@@ -331,7 +344,7 @@
     return fetch('/v1' + path, {
       method: method,
       headers: h,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body, plainBody),
     }).then(
       function (r) {
         if (r.status === 401 && !opt.anon && !opt.retried && sess && sess.rt) {
@@ -461,9 +474,7 @@
   }
   function say(m) {
     /* The toast writes text, not HTML: undo the API escaping (htmlSafe). */
-    m = String(m).replace(/&(lt|gt|quot);/g, function (_, e) {
-      return { lt: '<', gt: '>', quot: '"' }[e];
-    });
+    m = plainText(m);
     if (typeof toast === 'function' && S.role && S.role !== 'principal' && S.role !== 'vp')
       toast(m);
     else if (window.__P2) __P2.toast(m);
@@ -530,7 +541,9 @@
         var e = new Error(
           roleKey === 'principal'
             ? 'No school is linked to this number yet.'
-            : 'This account can’t sign in as ' + ROLE_NAME[roleKey] + '. Choose your own role.',
+            : 'This account can’t sign in as ' +
+                ROLE_NAME[roleKey] +
+                '. Choose your own role, or ask your school admin if your account was made inactive.',
         );
         e.code = 'wrong_role';
         return http('POST', '/auth/logout')
@@ -704,6 +717,15 @@
       },
     );
   };
+  /* OTP_PROVIDER=disabled (public staging): no OTP, so the Principal signs in with a password on
+     the username/password screen (patches.mjs, "principal: password sign-in when OTP is off"). */
+  BR.otpOff = false;
+  http('GET', '/auth/options', undefined, { anon: true }).then(
+    function (o) {
+      BR.otpOff = !!o && o.otp === false;
+    },
+    function () {},
+  );
   /* Returns what the sign-in screens need: {status:'verified'} (school is live), a pending/rejected
      registration, or null (new number: start registration). */
   BR.otpVerify = function (phone, code) {
@@ -961,6 +983,212 @@
     true,
   );
 
+  /* ---------- school logo and default avatars (pilot 2026-12-15, live mode only) ----------
+     The design draws its sample marks and initials; once signed in, the school's logo fills the
+     header mark (.mono, .glogo.sch) and every initials circle (.ava) without a photo shows a
+     vector avatar for the person's gender (unknown -> other). bridge-off.js has none of this, so
+     the API-off proof still matches the design. */
+  var AVA_SHIRT = {
+    principal: '#8A2D43',
+    vp: '#4B3FA0',
+    admin: '#1E6B6B',
+    teacher: '#1F3A5F',
+    staff: '#9A6A1C',
+    student: '#4B18AA',
+  };
+  /* female = long hair, male = short hair, other = soft rounded crop; the design's skin, hair and
+     background colours (its avatar() for the signed-in person). */
+  function avatarSvg(g, role, sz) {
+    var f = g === 'female',
+      m = g === 'male',
+      skin = '#F2C4A0',
+      hair = f ? '#4A2E22' : m ? '#2B2724' : '#5B3A29',
+      shirt = AVA_SHIRT[role] || AVA_SHIRT.teacher;
+    return (
+      '<svg viewBox="0 0 64 64" width="' +
+      sz +
+      '" height="' +
+      sz +
+      '" aria-hidden="true" focusable="false">' +
+      '<rect width="64" height="64" fill="#DCE6F2"/>' +
+      (f ? '<path d="M13 40c0-17 8-28 19-28s19 11 19 28v24H13z" fill="' + hair + '"/>' : '') +
+      '<path d="M10 64c0-11 10-18 22-18s22 7 22 18z" fill="' +
+      shirt +
+      '"/><path d="M27 41h10v7c0 3-10 3-10 0z" fill="#E3AE88"/>' +
+      '<ellipse cx="32" cy="30" rx="11.5" ry="13" fill="' +
+      skin +
+      '"/><ellipse cx="20.5" cy="31" rx="2" ry="3" fill="' +
+      skin +
+      '"/><ellipse cx="43.5" cy="31" rx="2" ry="3" fill="' +
+      skin +
+      '"/>' +
+      (f
+        ? '<path d="M20 30c0-10 5-16 12-16s12 6 12 15c-6-1-10-4-12-8-2 5-7 8-12 9z" fill="' +
+          hair +
+          '"/>'
+        : m
+          ? '<path d="M20.5 29c-1-10 4-15.5 11.5-15.5S44.5 19 43.5 29c-1-4-2-6-3.5-7-3 2-10 2-16 0-1.5 1-2.5 3-3.5 7z" fill="' +
+            hair +
+            '"/>'
+          : '<path d="M19.5 32c-1.5-12 4.5-19 12.5-19s14 7 12.5 19c-.8-4-2.4-7-4.5-8.5-4 3.5-11 4.5-17 1.5-1.6 1.5-2.8 4-3.5 7z" fill="' +
+            hair +
+            '"/>') +
+      '<circle cx="27.5" cy="31" r="1.4" fill="#2B2724"/><circle cx="36.5" cy="31" r="1.4" fill="#2B2724"/>' +
+      '<path d="M28.5 38.6c2 1.6 5 1.6 7 0" stroke="#B5603F" stroke-width="1.4" fill="none" stroke-linecap="round"/>' +
+      '<path d="M23.3 27.8c1.4-.9 3.1-1.1 4.7-.5M36 27.3c1.6-.6 3.3-.4 4.7.5" stroke="' +
+      hair +
+      '" stroke-width="' +
+      (m ? 1.6 : 1.2) +
+      '" fill="none" stroke-linecap="round"/></svg>'
+    );
+  }
+  BR.avatarSvg = avatarSvg;
+  /* full name -> [gender, role]; filled from the loaded students and staff */
+  var WHO = {};
+  var LOGO = null; /* blob: URL of the school logo, or null */
+  function who(name, gender, role) {
+    if (name) WHO[plainText(String(name)).trim()] = [gender || 'other', role];
+  }
+  var STAFF_ROLE = {
+    teaching: 'teacher',
+    non_teaching: 'staff',
+    admin: 'admin',
+    vice_principal: 'vp',
+  };
+  function knowPeople(R) {
+    WHO = {};
+    (R.students || []).forEach(function (x) {
+      who(x.fullName, x.gender, 'student');
+    });
+    (R.staff || (R.dir && R.dir.items) || []).concat(R.wsAdmins || []).forEach(function (x) {
+      who(x.fullName, x.gender, STAFF_ROLE[x.staffType] || 'staff');
+    });
+  }
+  function myGender() {
+    var me = WHO[(window.ROLES && ROLES[sess.role] && plainText(ROLES[sess.role].person)) || ''];
+    return me ? me[0] : 'other';
+  }
+  function loadLogo(url) {
+    if (LOGO) URL.revokeObjectURL(LOGO);
+    LOGO = null;
+    if (!url || !sess) return Promise.resolve();
+    return fetch(plainText(url), { headers: { authorization: 'Bearer ' + sess.at } })
+      .then(function (r) {
+        return r.status === 200 ? r.blob() : null;
+      })
+      .then(function (b) {
+        if (b) LOGO = URL.createObjectURL(b);
+        if (hasPage) decorate();
+      })
+      .catch(function () {});
+  }
+  function decorate() {
+    if (!sess) return;
+    var root = document.body;
+    root.querySelectorAll('.mono:not(.wm), .glogo.sch').forEach(function (el) {
+      if (!LOGO || el.getAttribute('data-logo') === LOGO) return;
+      el.setAttribute('data-logo', LOGO);
+      el.style.background = '#fff center / contain no-repeat url("' + LOGO + '")';
+      el.style.color = 'transparent';
+    });
+    root.querySelectorAll('.ava:not(.sq):not([data-av])').forEach(function (el) {
+      var t = el.textContent.trim();
+      if (!/^[A-Z]{1,3}$/.test(t)) return; /* only initials circles, never icons or photos */
+      var row = el.parentElement,
+        h = row && row.querySelector('h3, b'),
+        p = WHO[h ? h.textContent.trim() : ''] || [
+          'other',
+          row && row.hasAttribute('data-sp') ? 'student' : 'teacher',
+        ];
+      el.setAttribute('data-av', '1');
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = avatarSvg(p[0], p[1], '100%');
+    });
+    root.querySelectorAll('.ib[data-go="tab:more"]:not([data-av])').forEach(function (el) {
+      if (!/^[A-Z]{1,3}$/.test(el.textContent.trim())) return;
+      el.setAttribute('data-av', '1');
+      el.innerHTML = avatarSvg(myGender(), sess.role, '100%');
+    });
+    root.querySelectorAll('.avt:not([data-av])').forEach(function (el) {
+      el.setAttribute('data-av', '1');
+      el.innerHTML = avatarSvg(myGender(), sess.role, parseInt(el.style.width, 10) || 24);
+    });
+  }
+  if (hasPage) {
+    var avs = document.createElement('style');
+    avs.textContent =
+      '.ava[data-av],.ib[data-av]{overflow:hidden;padding:0;line-height:0}.ava[data-av] svg,.ib[data-av] svg{display:block;width:100%;height:100%}';
+    document.head.appendChild(avs);
+    new MutationObserver(decorate).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  }
+
+  /* Branding -> "Replace logo" (the API lets the Principal and the Admin): PNG, JPEG or WEBP up to
+     512 KB, sent as the raw request body. The design has a button (first half) and a label with a
+     file input (Principal and VP half); both end here instead of the design's toast. */
+  function pickLogo(file) {
+    if (!file) return;
+    if (['image/png', 'image/jpeg', 'image/webp'].indexOf(file.type) < 0)
+      return say('Choose a PNG, JPEG or WEBP image');
+    if (file.size > 512 * 1024) return say('The logo must be 512 KB or smaller');
+    uploadLogo(file, false);
+  }
+  function isReplaceLogo(el) {
+    return !!el && !!sess && el.textContent.trim() === 'Replace logo';
+  }
+  document.addEventListener(
+    'click',
+    function (ev) {
+      var b = ev.target && ev.target.closest && ev.target.closest('button.inf');
+      if (!isReplaceLogo(b)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp';
+      input.onchange = function () {
+        pickLogo(input.files && input.files[0]);
+      };
+      input.click();
+    },
+    true,
+  );
+  document.addEventListener(
+    'change',
+    function (ev) {
+      var t = ev.target;
+      if (!t || t.type !== 'file' || !isReplaceLogo(t.closest && t.closest('label.inf'))) return;
+      ev.stopPropagation();
+      pickLogo(t.files && t.files[0]);
+      t.value = '';
+    },
+    true,
+  );
+  function uploadLogo(file, retried) {
+    return fetch('/v1' + sp('/logo'), {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + sess.at, 'content-type': file.type },
+      body: file,
+    })
+      .then(function (r) {
+        if (r.status === 401 && !retried)
+          return refresh().then(function (ok) {
+            return ok ? uploadLogo(file, true) : expired();
+          });
+        return r.json().then(function (j) {
+          if (!r.ok) throw fail(r.status, j);
+          return loadLogo(j.logoUrl).then(function () {
+            say('Logo updated');
+          });
+        });
+      })
+      .catch(function (e) {
+        say(msg(e));
+      });
+  }
+
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     __P2.AS.setpw = setPwView;
@@ -1054,6 +1282,8 @@
       get('years', sp('/academic-years'), { items: [] }),
       get('classes', sp('/classes'), { items: [] }),
       get('subjects', sp('/subjects'), { items: [] }),
+      get('profile', sp('/profile'), null),
+      get('mediums', sp('/mediums'), { items: [] }),
       get('me', sp('/staff/me'), { staff: null }),
       can('staff.read')
         ? all(sp('/staff')).then(function (v) {
@@ -1087,9 +1317,18 @@
         if (!R.year) {
           R.sections = [];
           R.csub = {};
+          R.syllabi = [];
           return;
         }
         var jobs = [
+          http('GET', sp('/syllabi?academicYearId=' + R.year.id)).then(
+            function (v) {
+              R.syllabi = v.items || [];
+            },
+            function () {
+              R.syllabi = [];
+            },
+          ),
           http('GET', sp('/sections?academicYearId=' + R.year.id)).then(function (v) {
             R.sections = v.items || [];
           }),
@@ -1119,6 +1358,7 @@
       })
       .then(function () {
         apply(R);
+        return Promise.all([BR.ncLoad(), lvBoot(R)]);
       });
   };
 
@@ -1136,8 +1376,11 @@
       s.date = today();
       s.city = '';
     });
+    knowPeople(R);
+    loadLogo(R.school.logoUrl);
     /* the signed-in person */
     var name = (myStaff && myStaff.fullName) || me.name || ROLE_NAME[sess.role];
+    who(name, myStaff && myStaff.gender, sess.role);
     [window.ROLES, P2 && P2.ROLES].forEach(function (RO) {
       if (!RO || !RO[sess.role]) return;
       var r = RO[sess.role];
@@ -1152,6 +1395,7 @@
 
     /* academic year and timings */
     IDS.year = R.year ? R.year.id : null;
+    IDS.yearName = R.year ? R.year.name : null;
     if (R.year) {
       SETUP.start = R.year.startsOn;
       SETUP.end = R.year.endsOn;
@@ -1244,6 +1488,8 @@
       )
         SUBJ_CUSTOM.push(s);
     });
+
+    sylApply(R);
 
     /* students */
     window.STU = (R.students || []).map(function (x, i) {
@@ -1365,7 +1611,13 @@
     var done = !!R.year && CLS12.length > 0;
     window.FS = done
       ? { pending: false, year: true, days: true, cls: true, onb: true }
-      : { pending: true, year: !!R.year, days: !!R.timings, cls: CLS12.length > 0 };
+      : {
+          pending: true,
+          prof: !!PROF.board && MEDS.length > 0,
+          year: !!R.year,
+          days: !!R.timings,
+          cls: CLS12.length > 0,
+        };
     window.ADM_FRESH = false;
 
     /* approvals come from the API (slice 3 rest): never the prototype's sample requests */
@@ -1458,10 +1710,308 @@
     );
   }
 
+  /* ---------- Notices and the school calendar (slice 5b) ----------
+     Notices: GET /notices (current; scheduled and expired too for people who publish). The Admin's
+     School Notice screen (SNOT), the Principal and Vice Principal's Notices (NOTICES, part 2) and
+     the dashboards' NOTICES (part 1) are filled from it. Calendar: GET /calendar-events from the first
+     of this month for a year; holidays fill the Admin's HOL list (requests still waiting for approval
+     stay as the prototype keeps them), events and holidays mark the calendar month. */
+  var NT = { cur: [], sch: [], exp: [] },
+    CAL = [];
+  var NT_AU = {
+    all: ['Everyone', 'All'],
+    students: ['All Students', 'Students'],
+    staff: ['All Staff', 'Staff'],
+    teaching_staff: ['Teaching Staff', 'Teachers'],
+    non_teaching_staff: ['Non-Teaching Staff', 'Non-teaching staff'],
+    sections: ['Selected classes', 'Selected classes'],
+  };
+  var HOL_KIND = {
+    public_holiday: 'Public holiday',
+    school_holiday: 'School holiday',
+    vacation: 'Vacation',
+    exam_break: 'Exam break',
+  };
+  var HOL_AUD = { whole_school: 'Whole school', students: 'Students only', staff: 'Staff only' };
+  function isoPlus(iso, n) {
+    return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  }
+  function dmy(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T00:00:00');
+    return d.getDate() + ' ' + MONTH[d.getMonth()].slice(0, 3);
+  }
+  BR.isoToday = function () {
+    return atToday();
+  };
+  function ncFill() {
+    var t = atToday();
+    var snot = window.SNOT;
+    if (snot) {
+      snot.length = 0;
+      NT.sch.concat(NT.cur).forEach(function (n) {
+        snot.push({
+          id: n.id,
+          t: n.title,
+          d: n.body || '',
+          f: '',
+          sz: '',
+          au: NT_AU[n.audience][0],
+          pd: n.publishOn,
+          ed: n.expiresOn || '',
+        });
+      });
+    }
+    [window.NOTICES, window.__P2 && __P2.NOTICES].forEach(function (L) {
+      if (!L) return;
+      L.length = 0;
+      NT.cur.forEach(function (n) {
+        L.push({
+          id: n.id,
+          t: n.title,
+          a: NT_AU[n.audience][1],
+          w: n.publishOn === t ? 'Today' : dmy(n.publishOn),
+          imp: n.important ? 1 : 0,
+        });
+      });
+    });
+    var hol = window.HOL;
+    if (hol) {
+      var keep = hol.filter(function (h) {
+        return !h.id && h.pend;
+      });
+      hol.length = 0;
+      CAL.forEach(function (e) {
+        if (!e.holiday || e.status !== 'active') return;
+        hol.push({
+          id: e.id,
+          n: e.name,
+          t: HOL_KIND[e.kind],
+          a: HOL_AUD[e.audience],
+          f: e.startsOn,
+          to: e.kind === 'vacation' || e.kind === 'exam_break' ? e.endsOn : '',
+          ds: e.description || '',
+        });
+      });
+      keep.forEach(function (h) {
+        hol.push(h);
+      });
+    }
+  }
+  function listOf(path) {
+    return http('GET', sp(path)).then(
+      function (r) {
+        return r.items || [];
+      },
+      function () {
+        return [];
+      },
+    );
+  }
+  BR.ncLoad = function () {
+    if (!sess || !sess.school) return Promise.resolve();
+    var pub = can('notices.publish'),
+      from = atToday().slice(0, 8) + '01';
+    return Promise.all([
+      can('notices.read') ? listOf('/notices') : [],
+      pub ? listOf('/notices?state=scheduled') : [],
+      pub ? listOf('/notices?state=expired') : [],
+      can('calendar.read')
+        ? listOf('/calendar-events?from=' + from + '&to=' + isoPlus(from, 390))
+        : [],
+    ]).then(function (v) {
+      NT = { cur: v[0], sch: v[1], exp: v[2] };
+      CAL = v[3];
+      ncFill();
+    });
+  };
+  function ncRedraw() {
+    if ((S.role === 'principal' || S.role === 'vp') && BR._render2) BR._render2(true);
+    else render(true);
+  }
+  function ncFail(e) {
+    busy(false);
+    say(msg(e));
+  }
+  /* Principal / Vice Principal: Expired notices under the Notices list (in place of the sample). */
+  BR.ntExp = function (h) {
+    return function () {
+      if (!NT.exp.length)
+        return '<div class="card"><div class="empty">No expired notices.</div></div>';
+      return h.card(
+        NT.exp.map(function (n) {
+          return h.row({ t: h.esc(n.title), d: NT_AU[n.audience][1], end: h.st('', 'Expired') });
+        }),
+      );
+    };
+  };
+  /* Teacher and non-teaching staff: the notices meant for them, on their Home (user's request
+     2026-12-07; the design has no notice screen for these roles). Read only, in the design's own
+     section, card and row. */
+  BR.ntHome = function (h) {
+    var t = atToday();
+    return (
+      h.sec('Notices') +
+      (NT.cur.length
+        ? h.card(
+            NT.cur.map(function (n) {
+              return h.row({
+                ico: 'bell',
+                t: '<span style="overflow-wrap:anywhere">' + h.esc(n.title) + '</span>',
+                d:
+                  (n.body
+                    ? '<span style="overflow-wrap:anywhere">' + h.esc(n.body) + '</span><br>'
+                    : '') +
+                  (n.publishOn === t ? 'Today' : dmy(n.publishOn)) +
+                  (n.important ? ' · <span class="bad">Important</span>' : ''),
+              });
+            }),
+          )
+        : '<div class="card"><div class="empty">No notices right now.</div></div>')
+    );
+  };
+  /* Admin School Notice: Send / Schedule (new) or save (edit), after the prototype's own checks. */
+  var AU_KEY = {};
+  Object.keys(NT_AU).forEach(function (k) {
+    AU_KEY[NT_AU[k][0]] = k;
+  });
+  BR.snSave = function (H, rec) {
+    var old = H.i === '' ? null : window.SNOT[H.i],
+      body = {
+        title: rec.t,
+        body: rec.d,
+        audience: AU_KEY[rec.au] || 'all',
+        publishOn: rec.pd,
+        expiresOn: rec.ed || null,
+      };
+    busy(true);
+    (old && old.id
+      ? http('PATCH', sp('/notices/' + old.id), body)
+      : http('POST', sp('/notices'), body)
+    ).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        S.snF = null;
+        toast(
+          rec.pd > atToday()
+            ? 'Notice scheduled for ' + snDate(rec.pd) + ' · ' + rec.au
+            : (old ? 'Notice updated for ' : 'Notice sent to ') + rec.au,
+        );
+        act('back');
+      });
+    }, ncFail);
+  };
+  function snDel(a) {
+    var dp = a.slice(6).split('|'),
+      n = window.SNOT[+dp[0]];
+    if (!n || !n.id) return false;
+    busy(true);
+    http('POST', sp('/notices/' + n.id + '/withdraw')).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        if (dp[1] === 'back') {
+          S.snF = null;
+          S.stack.pop();
+        }
+        render(true);
+        toast('Notice deleted: ' + n.t);
+      });
+    }, ncFail);
+    return true;
+  }
+  /* Principal / Vice Principal: New notice (title, message, audience chip, dates, important). */
+  var CHIP_AU = { All: 'all', Students: 'students', Teachers: 'teaching_staff' };
+  function ntPublish() {
+    var nt = $('#nt'),
+      v = nt ? nt.value.trim() : '';
+    if (!v) return false;
+    var chip = document.querySelector('#main [data-noop].on'),
+      au = CHIP_AU[chip ? chip.dataset.noop : 'All'];
+    if (!au) {
+      say('Choosing classes is not available yet. Send to All, Students or Teachers.');
+      return true;
+    }
+    var ta = document.querySelector('#main textarea'),
+      ds = document.querySelectorAll('#main input[type=date]'),
+      body = { title: v, audience: au, important: !!document.querySelector('#main .tg.on') };
+    if (ta && ta.value.trim()) body.body = ta.value.trim();
+    if (ds[0] && ds[0].value) body.publishOn = ds[0].value;
+    if (ds[1] && ds[1].value) body.expiresOn = ds[1].value;
+    busy(true);
+    http('POST', sp('/notices'), body).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        S.stack.pop();
+        ncRedraw();
+        say(body.publishOn > atToday() ? 'Notice scheduled' : 'Notice published');
+      });
+    }, ncFail);
+    return true;
+  }
+  function ntRemove(id) {
+    busy(true);
+    http('POST', sp('/notices/' + id + '/withdraw')).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        __P2.closeSheet();
+        ncRedraw();
+        say('Notice removed');
+      });
+    }, ncFail);
+    return true;
+  }
+  /* Admin: removing an approved holiday cancels it on the calendar (kept in the record). */
+  function holRemove(a) {
+    var dk = a.slice(5).split(':'),
+      h = (window.HOL || [])[+dk[1]];
+    if (!h || !h.id) return false;
+    busy(true);
+    http('POST', sp('/calendar-events/' + h.id + '/cancel')).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        closeSheet();
+        S.stack.pop();
+        render();
+        toast(h.n + ' removed');
+      });
+    }, ncFail);
+    return true;
+  }
+  /* Calendar: Add event (name, date, who it is for). */
+  var EV_AU = { 'All students': 'students', Teachers: 'staff' };
+  function evSave() {
+    var et = $('#evt'),
+      v = et ? et.value.trim() : '';
+    if (!v) return false;
+    var box = et.parentElement,
+      dt = box.querySelector('input[type=date]'),
+      sl = box.querySelector('select'),
+      au = EV_AU[sl ? sl.value : 'All students'];
+    if (!au) {
+      say('Choosing classes is not available yet. Pick All students or Teachers.');
+      return true;
+    }
+    busy(true);
+    http('POST', sp('/calendar-events'), {
+      name: v,
+      startsOn: dt && dt.value ? dt.value : atToday(),
+      audience: au,
+    }).then(function () {
+      return BR.ncLoad().then(function () {
+        busy(false);
+        if (window.__P2 && (S.role === 'principal' || S.role === 'vp')) __P2.closeSheet();
+        else closeSheet();
+        ncRedraw();
+        say('Event added: ' + v);
+      });
+    }, ncFail);
+    return true;
+  }
+
   /* School calendar (Principal, Vice Principal, Admin): the current month with today marked, in the
-     design's own grid. The prototype's sample month (November 2026) and its sample events are not
-     real; school events have no backend yet, so the list says there are none. h holds the design's
-     helpers of the calling part (isheet exists only in part 2, where days and Add event open sheets). */
+     design's own grid. Holidays (and Sundays) are red, days with events are shaded, and the month's
+     events and holidays are listed. h holds the design's helpers of the calling part (isheet exists
+     only in part 2, where days and Add event open sheets). */
   BR.calendar = function (h) {
     var now = new Date(),
       y = now.getFullYear(),
@@ -1469,21 +2019,51 @@
       n = new Date(y, mo + 1, 0).getDate(),
       lead = (new Date(y, mo, 1).getDay() + 6) % 7,
       mon = MONTH[mo] + ' ' + y,
+      pre = y + '-' + String(mo + 1).padStart(2, '0') + '-',
+      esc = h.esc || String,
       c = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
         .map(function (d) {
           return '<div class="h">' + d + '</div>';
         })
         .join('');
+    var live = CAL.filter(function (e) {
+      return e.status === 'active';
+    });
     for (var i = 0; i < lead; i++) c += '<div></div>';
     for (var d = 1; d <= n; d++) {
+      var iso = pre + String(d).padStart(2, '0'),
+        es = live.filter(function (e) {
+          return e.startsOn <= iso && iso <= e.endsOn;
+        }),
+        hol = es.filter(function (e) {
+          return e.holiday;
+        }),
+        ev = es.filter(function (e) {
+          return !e.holiday;
+        }),
+        sun = (lead + d - 1) % 7 === 6;
       var cls =
-        'd' + (d === now.getDate() ? ' today' : '') + ((lead + d - 1) % 7 === 6 ? ' hol' : '');
+        'd' +
+        (ev.length ? ' ev' : '') +
+        (d === now.getDate() ? ' today' : '') +
+        (sun || hol.length ? ' hol' : '');
       if (h.isheet) {
         var s = h.isheet(
           d + ' ' + mon,
-          (lead + d - 1) % 7 === 6 ? 'Sunday' : '',
-          { Events: 'None' },
-          '<button class="bt ol" data-act="close">Close</button><button class="bt" data-act="addEv">Add event</button>',
+          hol.length ? esc(hol[0].name) : sun ? 'Sunday' : '',
+          {
+            Events: ev.length
+              ? ev
+                  .map(function (e) {
+                    return esc(e.name);
+                  })
+                  .join(', ')
+              : 'None',
+          },
+          '<button class="bt ol" data-act="close">Close</button>' +
+            (can('calendar.manage')
+              ? '<button class="bt" data-act="addEv">Add event</button>'
+              : ''),
         );
         c +=
           '<button class="' +
@@ -1499,6 +2079,23 @@
           '</button>';
       } else c += '<div class="' + cls + '">' + d + '</div>';
     }
+    var rows = live
+      .filter(function (e) {
+        return e.startsOn <= pre + '31' && e.endsOn >= pre + '01';
+      })
+      .map(function (e) {
+        var when =
+          e.startsOn === e.endsOn ? dmy(e.startsOn) : dmy(e.startsOn) + ' – ' + dmy(e.endsOn);
+        return h.row({
+          ico: e.holiday ? 'cal' : 'flag',
+          t: esc(e.name),
+          d: when + (e.description ? ', ' + esc(e.description) : ''),
+          end: h.st(
+            e.holiday ? 'no' : 'info',
+            e.holiday ? 'Holiday' : HOL_AUD[e.audience].replace(' only', ''),
+          ),
+        });
+      });
     return {
       title: mon,
       sub: 'School calendar',
@@ -1507,12 +2104,16 @@
         c +
         '</div></div><p class="note">Shaded days have events. Sundays and holidays are in red.</p>' +
         h.sec('Events this month') +
-        '<div class="card"><div class="empty">No events this month.</div></div>' +
-        '<button class="bt ol w"' +
-        (h.isheet ? ' data-act="addEv"' : '') +
-        '>' +
-        h.ic('plus', 's') +
-        'Add event</button>',
+        '<div class="card">' +
+        (rows.length ? rows.join('') : '<div class="empty">No events this month.</div>') +
+        '</div>' +
+        (can('calendar.manage')
+          ? '<button class="bt ol w"' +
+            (h.isheet ? ' data-act="addEv"' : '') +
+            '>' +
+            h.ic('plus', 's') +
+            'Add event</button>'
+          : ''),
     };
   };
 
@@ -1521,83 +2122,1276 @@
      under it, as in the Approval Center list, and again in its details sheet: Approve asks to confirm,
      Reject opens the request, where a reason is required. The server decides; a member's own request
      (the VP's own leave goes to the Principal) shows no buttons. */
-  BR.leaves = function (h) {
-    var L = APPROVALS.filter(function (a) {
-      return a.tag === 'Leave';
-    });
-    var tone = {
-      pending: ['wait', 'Pending'],
-      approved: ['ok', 'Approved'],
-      rejected: ['no', 'Rejected'],
-    };
-    function rows(list) {
-      return list.map(function (a) {
-        var t = tone[a.status] || ['', a.status],
-          kvs = {
-            Type: h.esc(a.type || 'Staff leave'),
-            Role: h.esc(a.role || '—'),
-            Classes: h.esc(a.scope || '—'),
-            Details: h.esc(a.detail || '—'),
-            Requested: h.esc(a.date || '—'),
-            Status: h.st(t[0], t[1]),
-          },
-          dec = a.status === 'pending' && !a.mine,
-          btns = dec
-            ? '<button class="bt ol" data-go="appr:' +
-              a.id +
-              '">Reject</button><button class="bt" data-act="approve:' +
-              a.id +
-              '">Approve</button>'
-            : null;
-        var r = h.row({
-          av: h.ini(a.by || '?'),
-          t: h.esc(a.by || 'Staff member'),
-          d: h.esc(a.type || 'Staff leave'),
-          end: h.st(t[0], t[1]),
-          is: h.isheet(h.esc(a.by || 'Staff member'), h.esc(a.type || 'Staff leave'), kvs, btns),
+  /* ---------- Teaching staff attendance (live) ----------
+     Daily: the section's class teacher. Period: the subject teacher picks the period and subject,
+     then either "Mark same attendance as class teacher" (one copy of the daily sheet, editable
+     afterwards) or "Take attendance". Marks live in S.att by roster index, so the design's own
+     tap handler and tally work unchanged. */
+  var AT = { mine: null, sec: null, reg: null, period: 1, subject: null, own: false, key: '' };
+  var AT_PERIODS = 8;
+  function atSection() {
+    return (AT.mine || []).filter(function (x) {
+      return x.sectionId === AT.sec;
+    })[0];
+  }
+  function atLabel(x) {
+    return x ? String(x.className || '').replace(/^Class\s+/i, '') + '-' + x.sectionName : '';
+  }
+  function atToday() {
+    var d = new Date(Date.now() + 330 * 60000);
+    return d.toISOString().slice(0, 10);
+  }
+  function atLoad() {
+    AT.busy = true;
+    var p = AT.mine
+      ? Promise.resolve(AT.mine)
+      : http('GET', sp('/attendance/mine')).then(function (r) {
+          AT.mine = r.items || [];
+          var ct = AT.mine.filter(function (x) {
+            return x.classTeacher;
+          })[0];
+          AT.sec = (ct || AT.mine[0] || {}).sectionId || null;
+          if (!ct) S.attMode = 'period';
+          return AT.mine;
         });
-        return dec
-          ? '<div class="card">' +
-              r +
-              '<div class="btns" style="padding:0 14px 14px;margin:0">' +
-              btns +
-              '</div></div>'
-          : r;
+    return p
+      .then(function () {
+        if (!AT.sec) return null;
+        return http('GET', sp('/attendance/registers?sectionId=' + AT.sec + '&date=' + atToday()));
+      })
+      .then(
+        function (r) {
+          AT.reg = r;
+          AT.key = '';
+          AT.err = null;
+        },
+        function (e) {
+          AT.err = msg(e);
+        },
+      )
+      .then(function () {
+        AT.busy = false;
+        render(true);
       });
+  }
+  function atSheetOf() {
+    if (!AT.reg) return null;
+    if (S.attMode === 'daily') return AT.reg.daily;
+    return (
+      AT.reg.periods.filter(function (p) {
+        return p.periodNo === AT.period;
+      })[0] || null
+    );
+  }
+  /* Fill S.att from the saved sheet (or everyone present) when the shown sheet changes. */
+  function atSync() {
+    var key = [AT.sec, S.attMode, AT.period, AT.subject, AT.reg && AT.reg.date].join('|');
+    if (key === AT.key) return;
+    AT.key = key;
+    AT.own = false;
+    var saved = atSheetOf(),
+      by = {};
+    (saved ? saved.marks : []).forEach(function (m) {
+      by[m.studentId] = m.status === 'absent' ? 'A' : 'P';
+    });
+    S.att = {};
+    (AT.reg ? AT.reg.roster : []).forEach(function (st, i) {
+      S.att[i] = by[st.studentId] || 'P';
+    });
+  }
+  BR.att = function (h) {
+    var esc = h.esc;
+    atViews(h);
+    if (!AT.mine && !AT.busy && !AT.err) atLoad();
+    if (AT.err)
+      return {
+        title: 'Attendance',
+        body:
+          '<p class="note">' +
+          esc(AT.err) +
+          '</p><div class="btns"><button class="bt ol" data-act="atReload">Try again</button></div>',
+      };
+    if (!AT.reg)
+      return {
+        title: 'Attendance',
+        body:
+          '<p class="note">' +
+          (AT.mine && !AT.mine.length
+            ? 'You are not a class teacher or subject teacher of any section yet. Ask your school admin to assign you.'
+            : 'Loading attendance…') +
+          '</p>',
+      };
+    var x = atSection(),
+      lbl = atLabel(x),
+      subs = (x && x.subjects) || [];
+    if (
+      !AT.subject ||
+      !subs.some(function (s) {
+        return s.id === AT.subject;
+      })
+    )
+      AT.subject = subs.length ? subs[0].id : null;
+    atSync();
+    var roster = AT.reg.roster,
+      saved = atSheetOf(),
+      tabs = [];
+    if (x && x.classTeacher) tabs.push(['daily', 'Today']);
+    if (subs.length) tabs.push(['period', 'Period attendance']);
+    tabs.push(['month', 'History']);
+    if (
+      !tabs.some(function (t) {
+        return t[0] === S.attMode;
+      })
+    )
+      S.attMode = tabs.length ? tabs[0][0] : 'daily';
+    var body =
+      (AT.mine.length > 1
+        ? h.chips(
+            AT.mine.map(function (m) {
+              return ['atSec:' + m.sectionId, atLabel(m)];
+            }),
+            'atSec:' + AT.sec,
+            'act',
+          )
+        : '') +
+      /* Today / History as pills, like the Select / Present all / Absent all row below. */
+      (tabs.length > 1
+        ? '<div class="apf" role="tablist">' +
+          tabs
+            .map(function (t) {
+              var on = t[0] === S.attMode;
+              return (
+                '<button role="tab" data-am="' +
+                t[0] +
+                '"' +
+                (on ? ' class="on" aria-selected="true"' : ' aria-selected="false"') +
+                '>' +
+                t[1] +
+                '</button>'
+              );
+            })
+            .join('') +
+          '</div>'
+        : '');
+    if (S.attMode === 'month') return atMonths(h, body, lbl);
+    var showGrid = true;
+    if (S.attMode === 'period') {
+      var pc = [];
+      for (var n = 1; n <= AT_PERIODS; n++) pc.push(['atP:' + n, 'P' + n]);
+      body +=
+        '<p class="lbl" style="margin:6px 2px 6px">Period</p>' +
+        h.chips(pc, 'atP:' + AT.period, 'act') +
+        (subs.length > 1
+          ? '<p class="lbl" style="margin:6px 2px 6px">Subject</p>' +
+            h.chips(
+              subs.map(function (s) {
+                return ['atS:' + s.id, esc(s.name || 'Subject')];
+              }),
+              'atS:' + AT.subject,
+              'act',
+            )
+          : '');
+      var other = saved && saved.subject && saved.subject.id !== AT.subject;
+      if (other) {
+        body +=
+          '<p class="note">Period ' +
+          AT.period +
+          ' was already taken for ' +
+          esc(saved.subject.name || 'another subject') +
+          '. Choose another period.</p>';
+        showGrid = false;
+      } else {
+        body +=
+          '<div class="btns"><button class="bt ol" data-act="atCopy">Mark same attendance as class teacher</button><button class="bt' +
+          (AT.own || saved ? '' : ' ol') +
+          '" data-act="atOwn">Take attendance</button></div>' +
+          (saved
+            ? '<p class="note">' +
+              (saved.source === 'copied_from_daily'
+                ? 'Copied from the class teacher’s attendance. You can still change it.'
+                : 'Attendance saved for this period. You can still change it today.') +
+              '</p>'
+            : '');
+        showGrid = !!(AT.own || saved);
+      }
+    } else if (saved) {
+      body += '<p class="note">Today’s attendance is saved. You can still change it today.</p>';
     }
-    function block(title, list, none) {
+    var c = { P: 0, A: 0 };
+    Object.keys(S.att).forEach(function (k) {
+      c[S.att[k]]++;
+    });
+    var mode = !roster.length
+      ? 'S'
+      : c.P === roster.length
+        ? 'P'
+        : c.A === roster.length
+          ? 'A'
+          : 'S';
+    if (showGrid && roster.length)
+      body +=
+        '<div class="apf" role="group" aria-label="Mark students">' +
+        [
+          ['S', 'Select'],
+          ['P', 'Present all'],
+          ['A', 'Absent all'],
+        ]
+          .map(function (b) {
+            /* Present all in the present colour, Absent all in the absent colour: filled when
+               chosen, coloured text otherwise. Select keeps the design's accent. */
+            var tone = b[0] === 'P' ? 'ok' : b[0] === 'A' ? 'bad' : '',
+              on = mode === b[0],
+              css = !tone
+                ? ''
+                : on
+                  ? ' style="background:var(--' +
+                    tone +
+                    ');color:#fff;box-shadow:0 2px 6px color-mix(in srgb,var(--' +
+                    tone +
+                    ') 35%,transparent)"'
+                  : ' style="color:var(--' + tone + ')"';
+            return (
+              '<button data-act="atBulk:' +
+              b[0] +
+              '"' +
+              (on ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') +
+              css +
+              '>' +
+              b[1] +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>' +
+        '<div class="tally"><span><b class="ok">' +
+        c.P +
+        '</b>present</span><span><b class="bad">' +
+        c.A +
+        '</b>absent</span></div>' +
+        '<div class="reg" role="group" aria-label="Tap a student to change status">' +
+        roster
+          .map(function (st, i) {
+            var adm = String(st.admissionNumber || '');
+            return (
+              '<button class="cell" data-cell="' +
+              i +
+              '" data-s="' +
+              S.att[i] +
+              '" aria-label="' +
+              esc(st.fullName) +
+              ', roll ' +
+              (st.rollNumber || i + 1) +
+              ', ID ' +
+              esc(adm) +
+              ', ' +
+              (S.att[i] === 'A' ? 'absent' : 'present') +
+              '"><span class="roll">' +
+              String(st.rollNumber || i + 1).padStart(2, '0') +
+              '</span><span class="mk">' +
+              S.att[i] +
+              '</span><span class="nm">' +
+              esc(String(st.fullName).split(' ')[0]) +
+              '</span><span class="nm" style="font-size:9px;opacity:.85">' +
+              esc(adm.slice(-9)) +
+              '</span></button>'
+            );
+          })
+          .join('') +
+        '</div><p class="note">Tap a student to switch between Present and Absent. The office sees absences as soon as you submit.</p>';
+    else if (showGrid)
+      body += '<p class="note">No students are enrolled in ' + esc(lbl) + ' yet.</p>';
+    return {
+      title: 'Attendance, ' + lbl,
+      sub: today(),
+      body: body,
+      dock:
+        showGrid && roster.length
+          ? '<div class="btns"><button class="bt" data-act="submitAtt">Submit attendance (' +
+            c.P +
+            '/' +
+            roster.length +
+            ')</button></div>'
+          : '',
+    };
+  };
+  /* ---------- Monthly attendance (live): GET /attendance/month ----------
+     The section's daily sheets of one month on a calendar (each day's present percentage, green
+     from 75%, red below), the month's percentage, a tapped day's absentees and every student's
+     percentage. Only the design's own classes (cal, calh, tally, bar2, card, row, st). */
+  function atMonthLoad() {
+    var k = AT.sec + '|' + AT.mon;
+    if (AT.mk === k || AT.mbusy) return;
+    AT.mbusy = true;
+    AT.merr = null;
+    http('GET', sp('/attendance/month?sectionId=' + AT.sec + '&month=' + AT.mon))
+      .then(
+        function (r) {
+          AT.md = r;
+        },
+        function (e) {
+          AT.md = null;
+          AT.merr = msg(e);
+        },
+      )
+      .then(function () {
+        AT.mk = k;
+        AT.mbusy = false;
+        render(true);
+      });
+  }
+  function atPctTone(p) {
+    return p == null ? 'mut' : p >= 75 ? 'ok' : 'no';
+  }
+  function atMonth(h, body, lbl) {
+    var esc = h.esc,
+      now = atToday();
+    if (!AT.mon) AT.mon = now.slice(0, 7);
+    atMonthLoad();
+    var y = +AT.mon.slice(0, 4),
+      mo = +AT.mon.slice(5, 7) - 1,
+      last = AT.mon >= now.slice(0, 7),
+      r = AT.mk === AT.sec + '|' + AT.mon && !AT.mbusy ? AT.md : null;
+    body +=
+      '<div class="card"><div class="calh" style="padding:10px 10px 0"><button data-act="atM:-1" aria-label="Previous month">‹</button><b>' +
+      MONTH[mo] +
+      ' ' +
+      y +
+      '</b><button data-act="atM:1" aria-label="Next month"' +
+      (last ? ' disabled style="opacity:.3;cursor:default"' : '') +
+      '>›</button></div>';
+    if (!r) {
+      body +=
+        '<div class="empty">' +
+        (AT.merr && !AT.mbusy
+          ? esc(AT.merr) +
+            '</div><div class="btns" style="padding:0 12px 12px"><button class="bt ol" data-act="atMRetry">Try again</button>'
+          : 'Loading attendance…') +
+        '</div></div>';
+      return { title: 'Attendance, ' + lbl, sub: 'Monthly attendance', body: body, dock: '' };
+    }
+    var byDay = {},
+      names = {};
+    r.days.forEach(function (d) {
+      byDay[d.date] = d;
+    });
+    r.students.forEach(function (st) {
+      names[st.studentId] = st;
+    });
+    var n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(),
+      lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7,
+      c = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+        .map(function (d) {
+          return '<div class="h">' + d + '</div>';
+        })
+        .join('');
+    for (var i = 0; i < lead; i++) c += '<div></div>';
+    for (var d = 1; d <= n; d++) {
+      var iso = AT.mon + '-' + String(d).padStart(2, '0'),
+        rec = byDay[iso],
+        hol = r.holidays.filter(function (x) {
+          return x.startsOn <= iso && iso <= x.endsOn;
+        })[0],
+        sun = (lead + d - 1) % 7 === 6,
+        p =
+          rec && rec.present + rec.absent
+            ? Math.round((rec.present * 100) / (rec.present + rec.absent))
+            : null,
+        cls = 'd' + (iso === now ? ' today' : '') + (sun || hol ? ' hol' : ''),
+        bg =
+          p == null
+            ? ''
+            : 'background:color-mix(in srgb,var(--' +
+              (p >= 75 ? 'ok' : 'bad') +
+              ') 24%,var(--card));',
+        sel = AT.mday === iso ? 'box-shadow:inset 0 0 0 2px var(--ac);' : '',
+        inner =
+          '<span style="display:grid;line-height:1.15">' +
+          d +
+          (p == null
+            ? ''
+            : '<small style="font-size:9px;font-weight:600;opacity:.85">' + p + '%</small>') +
+          '</span>',
+        lab =
+          d +
+          ' ' +
+          MONTH[mo] +
+          (hol ? ', ' + hol.name : sun ? ', Sunday' : '') +
+          (p == null ? '' : ', ' + p + '% present');
+      c +=
+        iso <= now
+          ? '<button class="' +
+            cls +
+            '" style="' +
+            bg +
+            sel +
+            '" data-act="atD:' +
+            iso +
+            '" aria-label="' +
+            esc(lab) +
+            '">' +
+            inner +
+            '</button>'
+          : '<div class="' + cls + '" aria-label="' + esc(lab) + '">' + inner + '</div>';
+    }
+    var sm = r.summary,
+      tone = atPctTone(sm.percent);
+    body +=
+      '<div class="cal">' +
+      c +
+      '</div></div><p class="note">Tap a day to see who was present and absent. Green: 75% or more present, red: below 75%. Sundays and holidays are in red.</p>' +
+      h.sec('This month') +
+      '<div class="card" style="padding:14px"><div class="tally" style="margin-bottom:0"><span><b class="' +
+      (tone === 'no' ? 'bad' : tone) +
+      '">' +
+      (sm.percent == null ? '—' : sm.percent + '%') +
+      '</b>attendance</span><span><b>' +
+      sm.daysTaken +
+      '</b>' +
+      (sm.daysTaken === 1 ? 'day' : 'days') +
+      ' taken</span></div>' +
+      (sm.percent == null
+        ? '<p class="note" style="margin:8px 0 0">No daily attendance was taken in ' +
+          MONTH[mo] +
+          '.</p>'
+        : '<div class="bar2"><i' +
+          (sm.percent < 75 ? ' class="lo"' : '') +
+          ' style="width:' +
+          sm.percent +
+          '%"></i></div>' +
+          '<p class="note" style="margin:8px 0 0">' +
+          sm.present +
+          ' present and ' +
+          sm.absent +
+          ' absent marks in all.</p>') +
+      '</div>';
+    body +=
+      h.sec('Students') +
+      '<div class="card">' +
+      (r.students.length
+        ? r.students
+            .map(function (st) {
+              var t = st.present + st.absent;
+              return h.row({
+                ico: 'users',
+                t: String(st.rollNumber || '—').padStart(2, '0') + '. ' + esc(st.fullName),
+                d: t
+                  ? 'Present ' + st.present + ' of ' + t + (t === 1 ? ' day' : ' days')
+                  : 'No attendance this month',
+                end: h.st(atPctTone(st.percent), st.percent == null ? '—' : st.percent + '%'),
+                go: 'aths:' + st.studentId,
+              });
+            })
+            .join('')
+        : '<div class="empty">No students are enrolled in ' + esc(lbl) + ' yet.</div>') +
+      '</div>';
+    if (r.holidays.length)
+      body +=
+        h.sec('Holidays') +
+        '<div class="card">' +
+        r.holidays
+          .map(function (x) {
+            return h.row({
+              ico: 'cal',
+              t: esc(x.name),
+              d:
+                x.startsOn === x.endsOn ? dmy(x.startsOn) : dmy(x.startsOn) + ' – ' + dmy(x.endsOn),
+              end: h.st('no', 'Holiday'),
+            });
+          })
+          .join('') +
+        '</div>';
+    return { title: MONTH[mo] + ' ' + y, sub: 'Attendance, ' + lbl, body: body, dock: '' };
+  }
+  /* ---------- Attendance history (user's flow, 2026-12-07) ----------
+     History tab: the months of the academic year with the class's present percentage
+     (GET /attendance/months). A month opens its calendar (athm), a day its present and absent
+     students with each one's month percentage (athd), a student their months and overall (aths,
+     GET /attendance/students/:id), and a month of that student its days as P / A (athsm).
+     Only the design's own classes (card, row, st, sec, tally, bar2, cal, calh, d, hol). */
+  function atGet(path) {
+    AT.hc = AT.hc || {};
+    var e = AT.hc[path];
+    if (e) return e;
+    e = AT.hc[path] = { busy: true };
+    http('GET', sp(path)).then(
+      function (r) {
+        e.data = r;
+        e.busy = false;
+        render(true);
+      },
+      function (x) {
+        e.err = msg(x);
+        e.busy = false;
+        render(true);
+      },
+    );
+    return e;
+  }
+  function atWait(e, h) {
+    return e.err
+      ? '<div class="card"><div class="empty">' +
+          h.esc(e.err) +
+          '</div><div class="btns" style="padding:0 12px 12px"><button class="bt ol" data-act="athRetry">Try again</button></div></div>'
+      : '<div class="card"><div class="empty">Loading attendance…</div></div>';
+  }
+  function atMonName(m) {
+    return MONTH[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+  }
+  function atPct(p) {
+    return p == null ? '—' : p + '%';
+  }
+  function atMonths(h, body, lbl) {
+    var e = atGet('/attendance/months?sectionId=' + AT.sec);
+    if (!e.data)
+      return {
+        title: 'Attendance, ' + lbl,
+        sub: 'Attendance history',
+        body: body + atWait(e, h),
+        dock: '',
+      };
+    var r = e.data;
+    body +=
+      h.sec('Months') +
+      h.card(
+        r.months.map(function (m) {
+          return h.row({
+            ico: 'cal',
+            t: atMonName(m.month),
+            d: m.daysTaken
+              ? m.daysTaken + ' day' + (m.daysTaken === 1 ? '' : 's') + ' taken'
+              : 'No attendance taken',
+            end: h.st(atPctTone(m.percent), atPct(m.percent)),
+            go: 'athm:' + m.month,
+          });
+        }),
+      ) +
+      '<p class="note">Class present percentage for each month. Tap a month to open its calendar.</p>';
+    return { title: 'Attendance, ' + lbl, sub: 'Attendance history', body: body, dock: '' };
+  }
+  function atDay(h, iso) {
+    var lbl = atLabel(atSection()),
+      mon = iso.slice(0, 7);
+    if (AT.mon !== mon) AT.mon = mon;
+    atMonthLoad();
+    var r = AT.mk === AT.sec + '|' + AT.mon && !AT.mbusy ? AT.md : null,
+      title = +iso.slice(8) + ' ' + atMonName(mon);
+    if (!r) return { title: title, sub: 'Attendance, ' + lbl, body: atWait({ err: AT.merr }, h) };
+    var day = r.days.filter(function (d) {
+        return d.date === iso;
+      })[0],
+      ab = {};
+    if (!day) {
+      var hol = r.holidays.filter(function (x) {
+          return x.startsOn <= iso && iso <= x.endsOn;
+        })[0],
+        why = hol
+          ? 'Holiday: ' + h.esc(hol.name) + '. No attendance on this day.'
+          : new Date(iso + 'T00:00:00Z').getUTCDay() === 0
+            ? 'Sunday. No attendance on this day.'
+            : iso > atToday()
+              ? 'This day has not come yet.'
+              : 'No attendance was taken on this day.';
+      return {
+        title: title,
+        sub: 'Attendance, ' + lbl,
+        body: '<div class="card"><div class="empty">' + why + '</div></div>',
+      };
+    }
+    day.absentIds.forEach(function (x) {
+      ab[x] = 1;
+    });
+    AT.open = AT.open || { P: true, A: true };
+    var group = function (k, label, list) {
+      var open = AT.open[k];
       return (
-        h.sec(title) +
-        (list.length
-          ? list[0].status === 'pending'
-            ? rows(list)
-                .map(function (x) {
-                  return x.indexOf('<div class="card">') === 0 ? x : h.card([x]);
+        '<div class="card"><button class="row" data-act="athT:' +
+        k +
+        '" aria-expanded="' +
+        open +
+        '"><div class="rm"><h3>' +
+        label +
+        ' (' +
+        list.length +
+        ')</h3></div><span class="rt">' +
+        h.st(k === 'P' ? 'ok' : 'no', open ? 'Hide' : 'Show') +
+        '</span></button>' +
+        (open
+          ? list.length
+            ? list
+                .map(function (st) {
+                  return h.row({
+                    ico: 'users',
+                    t: String(st.rollNumber || '—').padStart(2, '0') + '. ' + h.esc(st.fullName),
+                    d:
+                      'Present ' +
+                      st.present +
+                      ' of ' +
+                      (st.present + st.absent) +
+                      ' days in ' +
+                      MONTH[+mon.slice(5, 7) - 1],
+                    end: h.st(atPctTone(st.percent), atPct(st.percent)),
+                    go: 'aths:' + st.studentId,
+                  });
                 })
                 .join('')
-            : h.card(rows(list))
-          : '<div class="card"><div class="empty">' + none + '</div></div>')
+            : '<div class="empty">Nobody.</div>'
+          : '') +
+        '</div>'
+      );
+    };
+    var P = r.students.filter(function (st) {
+        return !ab[st.studentId];
+      }),
+      A = r.students.filter(function (st) {
+        return ab[st.studentId];
+      });
+    return {
+      title: title,
+      sub: 'Attendance, ' + lbl,
+      body:
+        '<div class="card" style="padding:14px"><div class="tally" style="margin-bottom:0"><span><b class="ok">' +
+        day.present +
+        '</b>present</span><span><b class="bad">' +
+        day.absent +
+        '</b>absent</span></div></div>' +
+        group('P', 'Present', P) +
+        group('A', 'Absent', A) +
+        '<p class="note">The percentage is each student’s attendance in ' +
+        MONTH[+mon.slice(5, 7) - 1] +
+        '. Tap a student to see every month.</p>',
+    };
+  }
+  function atStudent(h, sid) {
+    var e = atGet('/attendance/students/' + sid + '?sectionId=' + AT.sec),
+      lbl = atLabel(atSection());
+    if (!e.data) return { title: 'Student attendance', sub: lbl, body: atWait(e, h) };
+    var r = e.data,
+      o = r.overall,
+      taken = r.months.filter(function (m) {
+        return m.present + m.absent > 0;
+      });
+    return {
+      title: h.esc(r.student.fullName),
+      sub: 'Roll ' + (r.student.rollNumber || '—') + ', ' + lbl,
+      body:
+        '<div class="card" style="padding:14px"><div class="tally" style="margin-bottom:0"><span><b class="' +
+        (atPctTone(o.percent) === 'no' ? 'bad' : atPctTone(o.percent)) +
+        '">' +
+        atPct(o.percent) +
+        '</b>overall</span><span><b class="ok">' +
+        o.present +
+        '</b>present</span><span><b class="bad">' +
+        o.absent +
+        '</b>absent</span></div>' +
+        (o.percent == null
+          ? ''
+          : '<div class="bar2"><i' +
+            (o.percent < 75 ? ' class="lo"' : '') +
+            ' style="width:' +
+            o.percent +
+            '%"></i></div>') +
+        '</div>' +
+        h.sec('Months') +
+        (taken.length
+          ? h.card(
+              taken.map(function (m) {
+                return h.row({
+                  ico: 'cal',
+                  t: atMonName(m.month),
+                  d: m.present + ' present, ' + m.absent + ' absent',
+                  end: h.st(atPctTone(m.percent), atPct(m.percent)),
+                  go: 'athsm:' + sid + '|' + m.month,
+                });
+              }),
+            )
+          : '<div class="card"><div class="empty">No attendance yet this year.</div></div>') +
+        '<p class="note">Tap a month to see each day.</p>',
+    };
+  }
+  function atStudentMonth(h, arg) {
+    var sid = arg.split('|')[0],
+      mon = arg.split('|')[1],
+      e = atGet('/attendance/students/' + sid + '?sectionId=' + AT.sec + '&month=' + mon),
+      lbl = atLabel(atSection());
+    if (!e.data) return { title: atMonName(mon), sub: lbl, body: atWait(e, h) };
+    var r = e.data,
+      md = r.month,
+      st = {},
+      now = atToday();
+    md.days.forEach(function (d) {
+      st[d.date] = d.status;
+    });
+    /* Edit mode (class teacher only, today only since 2026-12-09): tap today to cycle this
+       student's P / A / not marked; Save re-saves the daily sheet, or resets the mark
+       (POST /attendance/reset) for "not marked". */
+    var sec = atSection(),
+      canEdit = !!(sec && sec.classTeacher),
+      ed = canEdit && AT.ed && AT.ed.key === arg ? AT.ed : null,
+      was = Object.assign({}, st);
+    if (ed)
+      Object.keys(ed.ch).forEach(function (iso) {
+        st[iso] = ed.ch[iso] === 'none' ? null : ed.ch[iso];
+      });
+    var y = +mon.slice(0, 4),
+      mo = +mon.slice(5, 7) - 1,
+      n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(),
+      lead = (new Date(Date.UTC(y, mo, 1)).getUTCDay() + 6) % 7,
+      c = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+        .map(function (d) {
+          return '<div class="h">' + d + '</div>';
+        })
+        .join('');
+    for (var i = 0; i < lead; i++) c += '<div></div>';
+    for (var d = 1; d <= n; d++) {
+      var iso = mon + '-' + String(d).padStart(2, '0'),
+        s = st[iso],
+        hol = md.holidays.filter(function (x) {
+          return x.startsOn <= iso && iso <= x.endsOn;
+        })[0],
+        sun = (lead + d - 1) % 7 === 6,
+        bg = s
+          ? 'background:color-mix(in srgb,var(--' +
+            (s === 'present' ? 'ok' : 'bad') +
+            ') 24%,var(--card));'
+          : '',
+        lab = d + ' ' + MONTH[mo] + (s ? ', ' + s : hol ? ', ' + hol.name : sun ? ', Sunday' : '');
+      /* Teachers change only today's mark; later corrections are the Admin's (2026-12-09). */
+      var tap =
+          ed &&
+          iso === now &&
+          md.days.some(function (x) {
+            return x.date === iso;
+          }),
+        tag = tap ? 'button' : 'div';
+      if (ed && ed.ch[iso]) bg += 'outline:1.5px dashed var(--ac);';
+      c +=
+        '<' +
+        tag +
+        ' class="d' +
+        (iso === now ? ' today' : '') +
+        (!s && (sun || hol) ? ' hol' : '') +
+        '" style="' +
+        bg +
+        '"' +
+        (tap ? ' data-act="athE:' + iso + '"' : '') +
+        ' aria-label="' +
+        h.esc(lab + (tap ? ', tap to change' : '')) +
+        '"><span style="display:grid;line-height:1.15">' +
+        d +
+        (s
+          ? '<small style="font-size:9px;font-weight:600;opacity:.85">' +
+            (s === 'present' ? 'P' : 'A') +
+            '</small>'
+          : '') +
+        '</span></' +
+        tag +
+        '>';
+    }
+    var nch = ed ? Object.keys(ed.ch).length : 0,
+      tools = !canEdit
+        ? ''
+        : ed
+          ? '<p class="note">Tap today to switch between P, A and not marked.' +
+            (nch ? ' ' + nch + (nch === 1 ? ' day' : ' days') + ' changed.' : '') +
+            '</p><div class="btns"><button class="bt ol" data-act="athEx">Cancel</button><button class="bt" data-act="athEs"' +
+            (nch ? '' : ' disabled') +
+            '>Save changes</button></div>'
+          : '';
+    var editBtn =
+      canEdit &&
+      !ed &&
+      md.days.some(function (x) {
+        return x.date === now;
+      })
+        ? '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="bt ol" style="flex:0 0 auto;width:auto;padding:8px 18px" data-act="athEo:' +
+          h.esc(arg) +
+          '">Edit</button></div>'
+        : '';
+    /* The tally follows the changes while editing. */
+    var pr = md.present,
+      ab = md.absent;
+    if (ed)
+      Object.keys(ed.ch).forEach(function (iso) {
+        var to = ed.ch[iso],
+          from = was[iso];
+        pr += (to === 'present' ? 1 : 0) - (from === 'present' ? 1 : 0);
+        ab += (to === 'absent' ? 1 : 0) - (from === 'absent' ? 1 : 0);
+      });
+    var pct = pr + ab ? Math.round((pr * 1000) / (pr + ab)) / 10 : null;
+    return {
+      title: atMonName(mon),
+      sub: h.esc(r.student.fullName) + ', ' + lbl,
+      body:
+        '<div class="card"><div class="cal" style="padding:10px">' +
+        c +
+        '</div></div>' +
+        editBtn +
+        '<p class="note">P: present, A: absent. Sundays and holidays are in red.</p>' +
+        tools +
+        '<div class="card" style="padding:14px"><div class="tally" style="margin-bottom:0"><span><b class="ok">' +
+        pr +
+        '</b>present</span><span><b class="bad">' +
+        ab +
+        '</b>absent</span><span><b>' +
+        atPct(ed ? pct : md.percent) +
+        '</b>this month</span></div></div>',
+    };
+  }
+  /* The history screens, registered as the design's own views so its header and Back work. */
+  function atViews(h) {
+    AT.h = h;
+    if (!window.V || window.V.athm) return;
+    window.V.athm = function (mon) {
+      if (mon && AT.mon !== mon) {
+        AT.mon = mon;
+        AT.mday = null;
+      }
+      return atMonth(AT.h, '', atLabel(atSection()));
+    };
+    window.V.athd = function (iso) {
+      return atDay(AT.h, iso);
+    };
+    window.V.aths = function (sid) {
+      return atStudent(AT.h, sid);
+    };
+    window.V.athsm = function (arg) {
+      return atStudentMonth(AT.h, arg);
+    };
+  }
+  function atMarks() {
+    return AT.reg.roster.map(function (st, i) {
+      return { studentId: st.studentId, status: S.att[i] === 'A' ? 'absent' : 'present' };
+    });
+  }
+  function atSave() {
+    var x = atSection(),
+      daily = S.attMode === 'daily',
+      body = { sectionId: AT.sec, date: atToday(), marks: atMarks() };
+    if (!daily) {
+      body.periodNo = AT.period;
+      body.subjectId = AT.subject;
+    }
+    closeSheet();
+    busy(true);
+    http('PUT', sp(daily ? '/attendance/daily' : '/attendance/period'), body)
+      .then(
+        function () {
+          say('Attendance submitted for ' + atLabel(x));
+          AT.mk = '';
+          AT.hc = {};
+          return atLoad();
+        },
+        function (e) {
+          say(msg(e));
+        },
+      )
+      .then(function () {
+        busy(false);
+      });
+  }
+  function atCopy() {
+    busy(true);
+    http('POST', sp('/attendance/period/copy-from-daily'), {
+      sectionId: AT.sec,
+      date: atToday(),
+      periodNo: AT.period,
+      subjectId: AT.subject,
+    })
+      .then(
+        function () {
+          say('Copied the class teacher’s attendance');
+          return atLoad();
+        },
+        function (e) {
+          say(e.code === 'daily_not_taken' ? 'Class teacher ne abhi attendance nahi li' : msg(e));
+        },
+      )
+      .then(function () {
+        busy(false);
+      });
+  }
+  /* The student-month being edited: its saved status on a day (before any change). */
+  function atEdSaved(iso) {
+    var p = AT.ed.key.split('|'),
+      e = atGet('/attendance/students/' + p[0] + '?sectionId=' + AT.sec + '&month=' + p[1]),
+      d = e.data
+        ? e.data.month.days.filter(function (x) {
+            return x.date === iso;
+          })[0]
+        : null;
+    return d ? d.status : null;
+  }
+  function atEditDay(iso) {
+    if (!AT.ed) return;
+    var saved = atEdSaved(iso) || 'none',
+      cur = AT.ed.ch[iso] || saved,
+      next = cur === 'present' ? 'absent' : cur === 'absent' ? 'none' : 'present';
+    if (next === saved) delete AT.ed.ch[iso];
+    else AT.ed.ch[iso] = next;
+    render(true);
+  }
+  /* Each changed day: read that day's daily sheet, switch this student, save the whole sheet. */
+  function atEditSave() {
+    var ed = AT.ed,
+      sid = ed.key.split('|')[0],
+      days = Object.keys(ed.ch).sort(),
+      done = 0;
+    if (!days.length) return;
+    busy(true);
+    days
+      .reduce(function (p, iso) {
+        return p.then(function () {
+          if (ed.ch[iso] === 'none')
+            return http('POST', sp('/attendance/reset'), {
+              sectionId: AT.sec,
+              date: iso,
+              studentId: sid,
+            }).then(function () {
+              done++;
+            });
+          return http('GET', sp('/attendance/registers?sectionId=' + AT.sec + '&date=' + iso)).then(
+            function (r) {
+              var by = {};
+              ((r.daily && r.daily.marks) || []).forEach(function (m) {
+                by[m.studentId] = m.status;
+              });
+              by[sid] = ed.ch[iso];
+              return http('PUT', sp('/attendance/daily'), {
+                sectionId: AT.sec,
+                date: iso,
+                marks: r.roster.map(function (st) {
+                  return { studentId: st.studentId, status: by[st.studentId] || 'present' };
+                }),
+              }).then(function () {
+                done++;
+              });
+            },
+          );
+        });
+      }, Promise.resolve())
+      .then(
+        function () {
+          AT.ed = null;
+          AT.hc = {};
+          AT.mk = '';
+          say('Attendance saved for ' + done + (done === 1 ? ' day' : ' days'));
+          act('back');
+        },
+        function (e) {
+          say((done ? done + ' saved. ' : '') + msg(e));
+          days.slice(0, done).forEach(function (iso) {
+            delete ed.ch[iso];
+          });
+        },
+      )
+      .then(function () {
+        AT.hc = {};
+        AT.mk = '';
+        busy(false);
+        render(true);
+      });
+  }
+  /* Actions on the live teacher attendance screen; true = handled. */
+  function atAct(a) {
+    if (!BR.live || S.role !== 'teacher' || !AT.reg) {
+      if (a === 'atReload') {
+        AT.err = null;
+        AT.mine = null;
+        render(true);
+        return true;
+      }
+      return false;
+    }
+    if (a.indexOf('atSec:') === 0) {
+      AT.sec = a.slice(6);
+      AT.reg = null;
+      AT.mday = null;
+      atLoad();
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atM:') === 0) {
+      var y = +AT.mon.slice(0, 4),
+        m = +AT.mon.slice(5, 7) - 1 + +a.slice(4),
+        nx = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+      if (nx > atToday().slice(0, 7)) return true;
+      AT.mon = nx;
+      AT.mday = null;
+      if (S.stack.length && S.stack[S.stack.length - 1].indexOf('athm:') === 0)
+        S.stack[S.stack.length - 1] = 'athm:' + nx;
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atD:') === 0) {
+      AT.mday = a.slice(4);
+      go('athd:' + a.slice(4));
+      return true;
+    }
+    if (a.indexOf('atBulk:') === 0) {
+      var to = a.slice(7);
+      if (to === 'S') {
+        say('Tap a student to switch between Present and Absent');
+        return true;
+      }
+      AT.reg.roster.forEach(function (_, i) {
+        S.att[i] = to;
+      });
+      render(true);
+      return true;
+    }
+    if (a.indexOf('athT:') === 0) {
+      AT.open = AT.open || { P: true, A: true };
+      AT.open[a.slice(5)] = !AT.open[a.slice(5)];
+      render(true);
+      return true;
+    }
+    if (a.indexOf('athEo:') === 0) {
+      AT.ed = { key: a.slice(6), ch: {} };
+      render(true);
+      return true;
+    }
+    if (a === 'athEx') {
+      AT.ed = null;
+      render(true);
+      return true;
+    }
+    if (a.indexOf('athE:') === 0) {
+      atEditDay(a.slice(5));
+      return true;
+    }
+    if (a === 'athEs') {
+      atEditSave();
+      return true;
+    }
+    if (a === 'athRetry') {
+      AT.hc = {};
+      AT.mk = '';
+      render(true);
+      return true;
+    }
+    if (a === 'atMRetry') {
+      AT.mk = '';
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atP:') === 0) {
+      AT.period = +a.slice(4);
+      render(true);
+      return true;
+    }
+    if (a.indexOf('atS:') === 0) {
+      AT.subject = a.slice(4);
+      AT.key = '';
+      render(true);
+      return true;
+    }
+    if (a === 'atOwn') {
+      AT.own = true;
+      render(true);
+      return true;
+    }
+    if (a === 'atCopy') {
+      atCopy();
+      return true;
+    }
+    if (a === 'allP') {
+      AT.reg.roster.forEach(function (_, i) {
+        S.att[i] = 'P';
+      });
+      render(true);
+      return true;
+    }
+    if (a === 'submitAtt') {
+      var lbl = atLabel(atSection()),
+        ab = AT.reg.roster
+          .filter(function (_, i) {
+            return S.att[i] === 'A';
+          })
+          .map(function (st) {
+            return st.fullName;
+          }),
+        what = S.attMode === 'daily' ? lbl : lbl + ', period ' + AT.period;
+      sheet(
+        '<h2>Submit attendance for ' +
+          escH(what) +
+          '?</h2><p class="sub">You can change it until the end of today.</p><div class="kv"><span>Absent</span><b class="bad">' +
+          escH(ab.join(', ') || 'None') +
+          '</b></div><div class="btns"><button class="bt ol" data-act="close">Keep editing</button><button class="bt" data-act="atSave">Submit</button></div>',
+      );
+      return true;
+    }
+    if (a === 'atSave') {
+      atSave();
+      return true;
+    }
+    return false;
+  }
+
+  /* Principal and Vice Principal home (pilot): today's figures from the API in place of the
+     design's sample numbers. Attendance from the daily sheets, leave = approved teacher leave that
+     covers today, events from the school calendar. Each part is empty (not invented) until known. */
+  BR.today = function () {
+    var day = atToday(),
+      st = lvGet('/attendance/daily-status?date=' + day),
+      lv = lvGet('/leave?status=approved'),
+      done = {},
+      p = 0,
+      t = 0;
+    ((st.data && st.data.marked) || []).forEach(function (m) {
+      done[m.sectionId] = 1;
+      p += m.present || 0;
+      t += m.total || 0;
+    });
+    return {
+      stuPct: t ? Math.round((p * 100) / t) : null,
+      unmarked: st.data
+        ? ((LV.R && LV.R.sections) || [])
+            .filter(function (s) {
+              return !done[s.id];
+            })
+            .map(function (s) {
+              var x = lvSection(s.id);
+              return x ? x.short + '-' + x.name : s.name;
+            })
+        : [],
+      away: ((lv.data && lv.data.items) || []).filter(function (x) {
+        var a = x.from || x.fromDate,
+          b = x.to || x.toDate || a;
+        return a <= day && day <= b;
+      }),
+      events: CAL.filter(function (e) {
+        return e.status === 'active' && e.startsOn <= day && day <= e.endsOn;
+      }),
+    };
+  };
+  BR.homeAtt = function (h) {
+    var T = BR.today();
+    return (
+      '<div class="card pad">' +
+      (T.stuPct === null
+        ? '<p class="faint">No class attendance marked yet today.</p>'
+        : h.bgo(h.bar('Students', T.stuPct), 'data-go="dir:stu"')) +
+      '<p class="faint">Staff attendance is not recorded in the app yet.</p></div>'
+    );
+  };
+  function awayRows(h, T) {
+    return T.away.length
+      ? h.card(
+          T.away.map(function (x) {
+            return h.row({
+              av: initials(x.staffName),
+              t: x.staffName,
+              d: lvRange(x) + ' · ' + x.reason,
+            });
+          }),
+        )
+      : '<div class="card pad"><p class="faint">No one is on leave today.</p></div>';
+  }
+  BR.vpHome = function (h) {
+    var T = BR.today(),
+      n = h.TCH.length,
+      cover = T.away.filter(function (x) {
+        return x.affectedPeriods > 0;
+      }).length;
+    return (
+      (cover
+        ? '<div class="flag">' +
+          h.ic('alert', 's') +
+          '<div><b>' +
+          cover +
+          ' teacher' +
+          (cover > 1 ? 's' : '') +
+          ' on leave today with periods to cover.</b><br><button class="lk" data-go="tab:substitutes">Assign substitutes</button></div></div>'
+        : '') +
+      h.tiles([
+        ['tab:approvals', String(h.pending().length), 'Approvals waiting', '--c1'],
+        ['tab:classrooms', T.stuPct === null ? '0%' : T.stuPct + '%', 'Students present', '--c2'],
+        ['leaves', Math.max(n - T.away.length, 0) + '/' + n, 'Teachers in', '--c3'],
+        ['unmarked', String(T.unmarked.length), 'Sections without attendance', '--c4'],
+      ]) +
+      h.sec('Staff away today', 'All', 'leaves') +
+      awayRows(h, T) +
+      h.sk([
+        ['exams', 'Exams', 'doc'],
+        ['tab:approvals', 'Approvals', 'chk'],
+        ['leaves', 'Staff leave', 'clock'],
+        ['calendar', 'Calendar', 'cal'],
+      ]) +
+      h.sec('Today at school') +
+      (T.events.length
+        ? h.card(
+            T.events.map(function (e) {
+              return h.row({ ico: e.holiday ? 'cal' : 'users', t: escH(e.name) });
+            }),
+          )
+        : '<div class="card pad"><p class="faint">Nothing on the school calendar today.</p></div>')
+    );
+  };
+  BR.unmarked = function (h) {
+    var T = BR.today();
+    return {
+      title: 'Sections without attendance',
+      sub: dmy(atToday()),
+      body: T.unmarked.length
+        ? h.card(
+            T.unmarked.map(function (n) {
+              return h.row({ av: n.split('-')[0], t: escH(n), end: h.st('wait', 'Not marked') });
+            }),
+          )
+        : '<div class="card pad"><p class="faint">Every section has today\'s attendance.</p></div>',
+    };
+  };
+
+  /* Principal and Vice Principal: the same teacher leave requests the Admin sees (Prompt 14). */
+  BR.leaves = function (h) {
+    var e = lvGet('/leave');
+    function rows(list) {
+      return h.card(
+        list.map(function (x) {
+          var t = LV_ST[x.status];
+          return h.row({
+            av: initials(x.staffName),
+            t: x.staffName,
+            d:
+              lvRange(x) +
+              ' · ' +
+              x.reason +
+              ' · ' +
+              x.affectedPeriods +
+              ' periods affected' +
+              (x.status === 'rejected' ? '<br>Rejected: ' + x.rejectReason : '') +
+              (x.status === 'pending'
+                ? '<br><button class="chip" data-act="lvRejectAsk:' +
+                  x.id +
+                  '">Reject</button> <button class="chip on" data-act="lvApproveAsk:' +
+                  x.id +
+                  '">Approve</button>'
+                : ''),
+            end: h.st(t[0], t[1]),
+          });
+        }),
       );
     }
-    return {
-      title: 'Staff leave',
-      sub: 'Leave requests',
-      body:
-        block(
+    function block(title, list, none) {
+      return h.sec(title) + (list.length ? rows(list) : lvEmpty(none));
+    }
+    var body = !e.data
+      ? lvWait(e)
+      : block(
           'Pending',
-          L.filter(function (a) {
-            return a.status === 'pending';
+          e.data.items.filter(function (x) {
+            return x.status === 'pending';
           }),
           'No leave requests waiting.',
         ) +
         block(
           'Decided',
-          L.filter(function (a) {
-            return a.status !== 'pending';
+          e.data.items.filter(function (x) {
+            return x.status !== 'pending';
           }),
           'No decided leave requests yet.',
-        ),
-    };
+        );
+    return { title: 'Staff leave', sub: 'Leave requests', body: body };
   };
 
   /* Academic performance filters (Principal, Vice Principal): Subject and Result are multi-select
@@ -1826,7 +3620,11 @@
      The Approval Center, "My requests" and the Request pending screen read the API; approving and
      rejecting go to the API, so the Vice Principal and the Principal see the same requests on every
      device and the first decision wins (a later one shows "already approved by …"). Staff and student
-     additions are created by the server when approved. */
+     additions are created by the server when approved, and so are academic setup changes (Phase 2,
+     decided by the user 2026-12-09): an Admin's setup change is a request; nothing changes until the
+     Principal or Vice Principal approves it (an academic year: the Principal). The Principal and the
+     Vice Principal read one inbox: their school's requests and those of every Admin workspace under
+     it; each decision goes to the request's own school. */
   var AP_TAG = {
     student_admission: 'Admission',
     teacher_addition: 'Staff',
@@ -1871,8 +3669,14 @@
       tag: AP_TAG[r.type] || 'Setup',
       type: r.title,
       by: (r.requestedBy && r.requestedBy.name) || '',
-      role: AP_ROLE[r.requesterRole] || '',
+      /* from the combined inbox: the Admin's workspace goes into the requester line */
+      role:
+        (AP_ROLE[r.requesterRole] || '') +
+        (r.school && r.school.workspace ? ' · ' + r.school.name : ''),
+      sch: r.school ? r.school.id : '',
       scope: r.scope,
+      /* the person to be added (staff and student additions) */
+      who: pl.fullName || '',
       cls: pl.cls || r.scope,
       date: apDate(r.createdAt),
       status: r.status,
@@ -1888,6 +3692,14 @@
     };
   }
   var MINE = {};
+  /* An approved setup change of mine: the school is loaded again to show it. */
+  var SETUP_TYPES = { setup_change: 1, academic_year: 1 },
+    SETUP_DONE = false;
+  function chgOf(sid) {
+    return (window.CHG || []).find(function (y) {
+      return y.sid === sid;
+    });
+  }
   function isMine(r) {
     return !!MINE[r.id];
   }
@@ -1909,10 +3721,33 @@
         return;
       }
       var f = apFields(r);
+      var x = chgOf(r.id);
+      if (!it && x) {
+        /* the design's own class / section request (CHG): keep its id so its screens find it */
+        it = APPROVALS.find(function (y) {
+          return y.id === x.apr;
+        });
+        if (!it) {
+          f.id = x.apr;
+          f.chg = x.id;
+          Array.prototype.push.call(APPROVALS, f);
+          it = f;
+        }
+      }
+      if (x && r.status !== 'pending') {
+        x.status = r.status;
+        x.reason = r.rejectReason || r.decisionNote || '';
+        x.by2 = f.decidedBy;
+        x.role2 = f.decidedRole;
+        x.at2 = f.decidedAt;
+      }
       if (it) {
         var was = it.status;
+        if (was === 'pending' && r.status === 'approved' && SETUP_TYPES[r.type] && MINE[r.id])
+          SETUP_DONE = true;
         Object.assign(it, f);
         if (it.rec && was !== it.status) it.rec.pend = it.status === 'approved' ? 0 : 'rej';
+        if (it.atype === 'holiday' && was !== it.status) BR.ncLoad();
         if (it.fee && window.FSST) FSST[it.fee] = it.status;
       } else {
         /* a short request code like the prototype's "APR-2611-0384" (the id is a UUIDv7) */
@@ -1928,7 +3763,7 @@
   function apFetch() {
     return Promise.all([
       can('approvals.request') ? http('GET', sp('/approvals/mine')) : null,
-      can('approvals.decide') ? http('GET', sp('/approvals')) : null,
+      can('approvals.decide') ? http('GET', sp('/approvals/inbox')) : null,
     ]).then(function (v) {
       return { mine: (v[0] && v[0].items) || [], queue: (v[1] && v[1].items) || [] };
     });
@@ -1943,6 +3778,12 @@
     return apFetch().then(function (r) {
       apMerge(r.mine, r.queue);
       apCredentials();
+      if (SETUP_DONE) {
+        SETUP_DONE = false;
+        return BR.hydrate().then(function () {
+          return true;
+        });
+      }
       return (
         before !==
         JSON.stringify(
@@ -1997,6 +3838,7 @@
       p.from = r.f || '';
       if (r.to) p.to = r.to;
       if (r.ds) p.note = r.ds;
+      if (r.id) p.eventId = r.id;
     } else if (it.tag === 'Finance') {
       p.classes = it.cls || it.scope || '';
       if (it.fee) p.feeKey = String(it.fee);
@@ -2007,10 +3849,59 @@
         var x = (window.CHG || []).find(function (y) {
           return y.id === it.chg;
         });
-        p.op = x ? x.op : '';
-      } else p.name = String(it.type || '').replace('New academic year ', '');
+        return Object.assign(p, x ? chgPayload(x) : { err: 'This request no longer exists' });
+      }
+      if (it.yr) return Object.assign(p, it.yr);
+      /* "Start new academic year": the year after the current one, April to March */
+      var ny = +String(SETUP.start || '').slice(0, 4) + 1;
+      if (!ny || ny < 2000) return { err: 'Save the current academic year first' };
+      return Object.assign(p, {
+        name: ny + '–' + String(ny + 1).slice(2),
+        startsOn: ny + '-04-01',
+        endsOn: ny + 1 + '-03-31',
+        status: 'planned',
+      });
     }
     return p;
+  }
+  /* The API change for one of the design's class / section requests (CHG: op and data d). */
+  function chgPayload(x) {
+    var d = x.d || {},
+      cid = IDS.cls[d.c],
+      sec = function (n) {
+        return IDS.sec[d.c + '|' + n];
+      };
+    if (!IDS.year) return { err: 'Save the academic year first' };
+    if (x.op === 'addClass') {
+      var g = +(d.cn || (/^class\s+(\d{1,2})$/i.exec(d.nm || '') || [])[1] || 0);
+      if (!(g >= 1 && g <= 12)) return { err: 'Only Classes 1 to 12 can be added for now' };
+      return {
+        change: 'classes.bulk',
+        academicYearId: IDS.year,
+        classes: [{ name: d.nm, grade: g }],
+        sectionNames: d.sl,
+      };
+    }
+    if (x.op === 'addSec')
+      return {
+        change: 'section.create',
+        academicYearId: IDS.year,
+        classId: cid,
+        name: d.v,
+        schoolMediumId: d.m && medById(d.m) ? d.m : undefined,
+      };
+    if (x.op === 'editClass') {
+      var q = { change: 'class.update', classId: cid, name: d.nm };
+      if (d.sl) {
+        q.academicYearId = IDS.year;
+        q.sectionNames = d.sl;
+      }
+      return q;
+    }
+    if (x.op === 'delClass') return { change: 'class.delete', classId: cid };
+    if (x.op === 'editSec') return { change: 'section.update', sectionId: sec(d.s), name: d.nv };
+    if (x.op === 'delSec') return { change: 'section.delete', sectionId: sec(d.s) };
+    return { err: 'Unknown change' };
   }
   /* Every request the prototype adds goes to the API. Staff and student additions were sent before
      the prototype adds them (BR._nextSid); the rest are sent here. */
@@ -2025,15 +3916,36 @@
     }
     var type = apTypeOf(it);
     if (!type) return;
-    apRequest(type, it, apPayload(it)).then(
+    var payload = apPayload(it),
+      x;
+    var fail = function (m) {
+      var i = APPROVALS.indexOf(it);
+      if (i > -1) APPROVALS.splice(i, 1);
+      if (it.rec) it.rec.pend = 0;
+      if (it.chg) {
+        var cx = (window.CHG || []).find(function (y) {
+          return y.id === it.chg;
+        });
+        if (cx) CHG.splice(CHG.indexOf(cx), 1);
+      }
+      say('Request not sent: ' + m);
+      render(true);
+    };
+    /* Fees are out of V1 (decision 2026-11-18): a fee structure is never sent */
+    if (type === 'fee_structure') return fail('fee structures are not part of this version');
+    if (payload.err) return fail(payload.err);
+    apRequest(type, it, payload).then(
       function (sid) {
         it.sid = sid;
+        if (it.chg) {
+          x = (window.CHG || []).find(function (y) {
+            return y.id === it.chg;
+          });
+          if (x) x.sid = sid;
+        }
       },
       function (e) {
-        var i = APPROVALS.indexOf(it);
-        if (i > -1) APPROVALS.splice(i, 1);
-        if (it.rec) it.rec.pend = 0;
-        say('Request not sent: ' + msg(e));
+        fail(msg(e));
       },
     );
   }
@@ -2064,9 +3976,10 @@
       (part === 2 && BR._render2 ? BR._render2 : render)(true);
     };
     busy(true);
+    /* decided in the request's own school (an Admin workspace's request from the inbox) */
     http(
       'POST',
-      sp('/approvals/' + it.sid + '/' + k),
+      (it.sch ? '/schools/' + it.sch : sp('')) + '/approvals/' + it.sid + '/' + k,
       k === 'reject' ? { reason: c } : c ? { note: c } : {},
     ).then(
       function (r) {
@@ -2089,7 +4002,8 @@
     return true;
   }
   /* Login details for an approved staff or student addition: asked once, for the Request pending
-     screen of the person who sent it (the approval never shows a password to the approver). */
+     screen of the person who sent it (the approval never shows a password to the approver). The
+     API gives them out once per request; after that the temporary password is not shown again. */
   var CRED_ASKED = {};
   function apCredentials() {
     var r = S.req,
@@ -2111,8 +4025,9 @@
         it.rec.pw = c.credentials.temporaryPassword;
         if (S.req === r && curKey() === 'reqpend') render(true);
       },
-      function () {
-        CRED_ASKED[it.sid] = false;
+      function (e) {
+        // Given out once only (409 after that, e.g. after a reload): asking again cannot help.
+        CRED_ASKED[it.sid] = !!e && (e.status === 409 || e.status === 403);
       },
     );
   }
@@ -2139,8 +4054,2257 @@
     }, 30000);
   }
 
+  /* ---------- timetable, teacher leave and substitutes (Prompt 14) ---------- */
+  var LV = { h: null, c: {}, form: {}, tab: 'pending', day: null, marks: null, R: null, tt: null };
+  var LV_TYPE = {
+    casual: 'Casual leave',
+    sick: 'Sick leave',
+    earned: 'Earned leave',
+    other: 'Other',
+  };
+  var LV_ST = {
+    pending: ['wait', 'Pending'],
+    approved: ['ok', 'Approved'],
+    rejected: ['no', 'Rejected'],
+    cancelled: ['', 'Cancelled'],
+  };
+  /* The Principal and Vice Principal screens are the design's other script, with their own redraw
+     and sheet. */
+  function lvP2() {
+    return S.role === 'principal' || S.role === 'vp';
+  }
+  function lvDraw() {
+    /* A redraw replaces the toast too: show a message that is still on screen again. */
+    var shown = document.querySelector('#toast.show'),
+      text = shown && shown.textContent;
+    if (lvP2() && BR._render2) BR._render2(true);
+    else render(true);
+    if (text) say(text);
+  }
+  function lvSheet(html) {
+    (lvP2() ? window.__P2 : LV.h).sheet(html);
+  }
+  function lvClose() {
+    (lvP2() ? window.__P2 : LV.h).closeSheet();
+  }
+  /* One GET per screen, refreshed when older than 8 s; the screen redraws only if it changed. */
+  function lvGet(path) {
+    var e = LV.c[path] || (LV.c[path] = {});
+    if (!e.busy && (!e.at || Date.now() - e.at > 8000)) {
+      e.busy = true;
+      http('GET', sp(path)).then(
+        function (v) {
+          lvDone(e, v, null);
+        },
+        function (x) {
+          lvDone(e, null, x);
+        },
+      );
+    }
+    return e;
+  }
+  function lvDone(e, v, x) {
+    var key = JSON.stringify([v, x && x.message]);
+    e.busy = false;
+    e.at = Date.now();
+    if (key === e.key) return;
+    e.key = key;
+    e.data = v;
+    e.err = x;
+    lvDraw();
+  }
+  function lvEmpty(t) {
+    return '<div class="card"><div class="empty">' + t + '</div></div>';
+  }
+  function lvWait(e) {
+    if (e.err)
+      return lvEmpty(msg(e.err)) + '<button class="bt ol w" data-act="lvRetry">Retry</button>';
+    return lvEmpty('Loading…');
+  }
+  function lvRange(x) {
+    var a = x.from || x.fromDate,
+      b = x.to || x.toDate;
+    return !b || a === b ? dmy(a) : dmy(a) + ' to ' + dmy(b);
+  }
+  /* Runs a write, then reloads the screens that were showing old data. */
+  function lvSend(method, path, body, done, after) {
+    function end(text) {
+      busy(false);
+      LV.c = {};
+      lvDraw();
+      say(text);
+    }
+    lvClose();
+    busy(true);
+    http(method, sp(path), body).then(
+      function () {
+        if (after) after();
+        end(done);
+      },
+      function (e) {
+        end(msg(e));
+      },
+    );
+  }
+
+  /* --- T1: apply leave and leave status --- */
+  function lvLeave() {
+    var h = LV.h,
+      f = LV.form,
+      e = lvGet('/leave/mine');
+    f.type = f.type || 'casual';
+    f.from = f.from || atToday();
+    f.to = f.to || f.from;
+    var list = !e.data
+      ? lvWait(e)
+      : !e.data.items.length
+        ? lvEmpty('No leave requests yet.')
+        : h.card(
+            e.data.items.map(function (x) {
+              var t = LV_ST[x.status];
+              return h.row({
+                t: LV_TYPE[x.leaveType] + ', ' + lvRange(x),
+                d:
+                  x.reason +
+                  (x.status === 'rejected' ? '<br>Rejected: ' + x.rejectReason : '') +
+                  (x.status === 'approved' && x.decidedByName
+                    ? '<br>Approved by ' + x.decidedByName
+                    : '') +
+                  (x.status === 'pending'
+                    ? '<br><button class="chip" data-act="lvWithdraw:' +
+                      x.id +
+                      '">Withdraw</button>'
+                    : ''),
+                end: h.st(t[0], t[1]),
+              });
+            }),
+          );
+    var options = Object.keys(LV_TYPE)
+      .map(function (k) {
+        return (
+          '<option value="' +
+          k +
+          '"' +
+          (k === f.type ? ' selected' : '') +
+          '>' +
+          LV_TYPE[k] +
+          '</option>'
+        );
+      })
+      .join('');
+    return {
+      title: 'Leave',
+      sub: 'Apply and see the status',
+      body:
+        h.field('Leave type', '<select class="in" id="lvType">' + options + '</select>') +
+        '<div class="two">' +
+        h.field('From', h.input(f.from, '', 'date', 'lvFrom')) +
+        h.field('To', h.input(f.to, '', 'date', 'lvTo')) +
+        '</div>' +
+        h.field(
+          'Reason',
+          '<textarea class="in" id="lvReason" rows="3" maxlength="300" placeholder="Short reason for your approver">' +
+            escH(f.reason || '') +
+            '</textarea>',
+        ) +
+        '<button class="bt w" data-act="lvApply">Apply for leave</button>' +
+        h.sec('Your requests') +
+        list,
+    };
+  }
+
+  function lvDecider(view) {
+    return function () {
+      if (can('leave.decide')) return view.apply(this, arguments);
+      return {
+        title: 'Leave requests',
+        body: '<div class="card"><div class="empty">You do not decide staff leave.</div></div>',
+      };
+    };
+  }
+
+  /* --- A1: leave requests --- */
+  function lvRequests() {
+    var h = LV.h,
+      e = lvGet('/leave?status=' + LV.tab);
+    return {
+      title: 'Leave requests',
+      body:
+        h.tabsH(
+          [
+            ['pending', 'Pending'],
+            ['approved', 'Approved'],
+            ['rejected', 'Rejected'],
+          ],
+          LV.tab,
+          'lvtab',
+        ) +
+        (!e.data
+          ? lvWait(e)
+          : !e.data.items.length
+            ? lvEmpty('No ' + LV.tab + ' leave requests.')
+            : h.card(
+                e.data.items.map(function (x) {
+                  return h.row({
+                    av: initials(x.staffName),
+                    t: x.staffName,
+                    d: lvRange(x) + ' · ' + x.reason,
+                    end: x.affectedPeriods + '<small>periods</small>',
+                    go: 'lvd:' + x.id,
+                  });
+                }),
+              )),
+    };
+  }
+  function lvPeriodText(p) {
+    return 'Period ' + p.periodNo + ', ' + p.from + ' to ' + p.to;
+  }
+  function lvPeriodRows(periods, assign) {
+    var h = LV.h,
+      today = atToday();
+    LV.periods = periods;
+    return h.card(
+      periods.map(function (p, i) {
+        var s = p.substitution,
+          tools = '';
+        if (assign && p.date >= today)
+          tools =
+            ' <button class="chip" data-act="lvPick:' +
+            i +
+            '">' +
+            (s ? 'Change' : 'Assign') +
+            '</button>' +
+            (s ? ' <button class="chip" data-act="lvUnassign:' + s.id + '">Cancel</button>' : '');
+        return h.row({
+          t: p.sectionLabel + (p.subjectName ? ', ' + p.subjectName : ''),
+          d:
+            dmy(p.date) +
+            ' · ' +
+            lvPeriodText(p) +
+            (p.attendancePeriod ? ' <span class="st inf">Attendance period</span>' : '') +
+            (assign
+              ? '<br>' +
+                (s
+                  ? '<span class="ok">' + s.substituteName + '</span>'
+                  : '<span class="bad">Not assigned</span>') +
+                tools
+              : ''),
+        });
+      }),
+    );
+  }
+  /* --- A2 and A3: leave detail, then assign substitutes once approved --- */
+  function lvDetail(id) {
+    var h = LV.h,
+      e = lvGet('/leave/' + id);
+    if (!e.data) return { title: 'Leave', body: lvWait(e) };
+    var x = e.data,
+      t = LV_ST[x.status],
+      ok = x.status === 'approved';
+    return {
+      title: x.staffName,
+      sub: LV_TYPE[x.leaveType] + ', ' + lvRange(x),
+      body:
+        '<div class="card pad"><p>' +
+        x.reason +
+        '</p><p>' +
+        h.st(t[0], t[1]) +
+        (x.decidedByName ? ' by ' + x.decidedByName : '') +
+        '</p>' +
+        (x.status === 'rejected' ? '<p class="bad">' + x.rejectReason + '</p>' : '') +
+        '</div>' +
+        h.sec(ok ? 'Assign substitutes' : 'Affected periods') +
+        (x.periods.length
+          ? lvPeriodRows(x.periods, ok)
+          : lvEmpty('No timetable periods fall on these dates.')),
+      dock:
+        x.status === 'pending' && !x.mine
+          ? '<div class="btns"><button class="bt ol" data-act="lvRejectAsk:' +
+            id +
+            '">Reject</button><button class="bt" data-act="lvApproveAsk:' +
+            id +
+            '">Approve</button></div>'
+          : '',
+    };
+  }
+  function lvConfirm(title, sub, extra, no, yes, act, tone) {
+    lvSheet(
+      '<h2>' +
+        title +
+        '</h2><p class="sub">' +
+        sub +
+        '</p>' +
+        extra +
+        '<div class="btns"><button class="bt ol" data-act="close">' +
+        no +
+        '</button><button class="bt' +
+        (tone || '') +
+        '" data-act="' +
+        act +
+        '">' +
+        yes +
+        '</button></div>',
+    );
+  }
+  /* --- A4: free teachers, A5: confirm --- */
+  function lvPick(i) {
+    var p = LV.periods[i];
+    LV.pick = { p: p };
+    lvSheet('<h2>Free teachers</h2><p class="sub">Loading…</p>');
+    http(
+      'GET',
+      sp(
+        '/substitutions/free?date=' +
+          p.date +
+          '&periodNo=' +
+          p.periodNo +
+          (p.subjectId ? '&subjectId=' + p.subjectId : ''),
+      ),
+    ).then(
+      function (v) {
+        LV.free = v.items;
+        var rows = v.items.map(function (t, n) {
+          return (
+            '<button class="row" data-act="lvAsk:' +
+            n +
+            '"><span class="ava">' +
+            initials(t.fullName) +
+            '</span><div class="rm"><h3>' +
+            t.fullName +
+            '</h3><p>' +
+            (t.subjects.join(', ') || 'No subjects set') +
+            (t.sameSubject ? ' <span class="st ok">same subject</span>' : '') +
+            '</p></div><span class="rt">' +
+            t.substitutionsToday +
+            '<small>that day</small></span></button>'
+          );
+        });
+        lvSheet(
+          '<h2>Free teachers</h2><p class="sub">' +
+            p.sectionLabel +
+            ', Period ' +
+            p.periodNo +
+            ', ' +
+            dmy(p.date) +
+            '</p>' +
+            (rows.length ? LV.h.card(rows) : lvEmpty('No teacher is free in this period.')) +
+            '<div class="btns"><button class="bt ol" data-act="close">Close</button></div>',
+        );
+      },
+      function (e) {
+        lvClose();
+        say(msg(e));
+      },
+    );
+  }
+  function lvAsk(n) {
+    var t = LV.free[n],
+      p = LV.pick.p;
+    LV.pick.staffId = t.staffId;
+    LV.pick.name = t.fullName;
+    lvConfirm(
+      'Assign ' + t.fullName + ' to ' + p.sectionLabel + ' for Period ' + p.periodNo + '?',
+      dmy(p.date) + '. They are notified now.',
+      '',
+      'Not now',
+      'Assign',
+      'lvAssign',
+    );
+  }
+  function lvAssign() {
+    var x = LV.pick,
+      p = x.p,
+      done = x.name + ' assigned';
+    if (p.substitution)
+      lvSend(
+        'PATCH',
+        '/substitutions/' + p.substitution.id,
+        { substituteStaffId: x.staffId },
+        done,
+      );
+    else
+      lvSend(
+        'POST',
+        '/substitutions',
+        {
+          date: p.date,
+          sectionId: p.sectionId,
+          periodNo: p.periodNo,
+          substituteStaffId: x.staffId,
+        },
+        done,
+      );
+  }
+  /* --- A6: today's substitutions --- */
+  function lvToday() {
+    var h = LV.h,
+      date = atToday(),
+      e = lvGet('/substitutions?date=' + date),
+      m = lvGet('/attendance/daily-status?date=' + date);
+    if (!e.data || !m.data) return { title: 'Today’s substitutions', body: lvWait(e.data ? m : e) };
+    var d = e.data,
+      marked = {},
+      cls = {},
+      unmarked = [];
+    m.data.marked.forEach(function (x) {
+      marked[x.sectionId] = x;
+    });
+    d.periods.forEach(function (p) {
+      cls[p.sectionId] = p.sectionLabel;
+    });
+    Object.keys(cls).forEach(function (id) {
+      if (!marked[id]) unmarked.push(cls[id]);
+    });
+    return {
+      title: 'Today’s substitutions',
+      sub: dmy(date),
+      body: !d.periods.length
+        ? lvEmpty('No teacher on leave has classes today.')
+        : h.ms([
+            [d.covered, 'Covered'],
+            [d.uncovered, 'Uncovered'],
+            [unmarked.length, 'Not marked'],
+          ]) +
+          (d.uncovered
+            ? '<p class="note bad">' + d.uncovered + ' period(s) have no substitute.</p>'
+            : '') +
+          (unmarked.length
+            ? '<p class="note bad">Attendance not marked: ' + unmarked.join(', ') + '</p>'
+            : '') +
+          h.sec('Periods') +
+          lvPeriodRows(d.periods, true) +
+          h.sec('Class attendance') +
+          h.card(
+            Object.keys(cls).map(function (id) {
+              var x = marked[id];
+              return h.row({
+                t: cls[id],
+                d: x ? 'Marked by ' + x.takenByName + (x.bySubstitute ? ' (Substitute)' : '') : '',
+                end: x ? h.st('ok', 'Marked') : h.st('no', 'Not marked'),
+              });
+            }),
+          ),
+    };
+  }
+
+  /* --- T4 and T5: the substitute's class and its attendance --- */
+  function lvClass(id) {
+    var h = LV.h,
+      e = lvGet('/attendance/substitute/' + id),
+      mine = lvGet('/substitutions/mine?date=' + atToday());
+    if (e.err && (e.err.status === 403 || e.err.status === 404))
+      return {
+        title: 'Substitute class',
+        body: lvEmpty(
+          e.err.status === 403
+            ? 'Permission denied. You can open this class only on the day you cover it.'
+            : 'This substitution was cancelled or is not yours.',
+        ),
+      };
+    if (!e.data || !mine.data)
+      return { title: 'Substitute class', body: lvWait(e.data ? mine : e) };
+    var d = e.data,
+      info =
+        mine.data.items.filter(function (x) {
+          return x.id === id;
+        })[0] || {},
+      saved = d.daily,
+      edit = d.canMark;
+    if (!LV.marks || LV.marks.id !== id) LV.marks = { id: id, m: {} };
+    var present = 0,
+      absent = 0,
+      by = {};
+    ((saved && saved.marks) || []).forEach(function (x) {
+      by[x.studentId] = x.status;
+    });
+    var cells = d.roster.map(function (st) {
+      var v = LV.marks.m[st.studentId] || by[st.studentId] || (edit ? 'present' : ''),
+        a = v === 'absent';
+      if (a) absent++;
+      else if (v) present++;
+      return h.row({
+        av: String(st.rollNumber || '—'),
+        t: st.fullName,
+        end: edit
+          ? '<button class="chip' +
+            (a ? '' : ' on') +
+            '" data-act="lvMark:' +
+            st.studentId +
+            ':' +
+            (a ? 'present' : 'absent') +
+            '">' +
+            (a ? 'Absent' : 'Present') +
+            '</button>'
+          : v
+            ? h.st(a ? 'no' : 'ok', a ? 'Absent' : 'Present')
+            : '',
+      });
+    });
+    LV.cls = { d: d, label: info.sectionLabel || '', present: present, absent: absent, by: by };
+    return {
+      title: info.sectionLabel || 'Substitute class',
+      sub:
+        'Period ' +
+        d.periodNo +
+        (info.subjectName ? ', ' + info.subjectName : '') +
+        (info.absentStaffName ? ' · for ' + info.absentStaffName : ''),
+      body:
+        (saved
+          ? '<p class="note">Marked by ' +
+            saved.takenByName +
+            (saved.bySubstitute ? ' (Substitute)' : '') +
+            '</p>'
+          : '') +
+        (!d.attendancePeriod
+          ? '<p class="note">Attendance is taken in Period 1. You can only view this class.</p>'
+          : '') +
+        '<div class="card" style="padding:14px"><div class="tally" style="margin-bottom:0"><span><b class="ok">' +
+        present +
+        '</b>present</span><span><b class="bad">' +
+        absent +
+        '</b>absent</span>' +
+        (edit ? '<button data-act="lvReset">Reset</button>' : '') +
+        '</div></div>' +
+        (cells.length ? h.card(cells) : lvEmpty('No students in this class.')),
+      dock:
+        edit && cells.length
+          ? '<div class="btns"><button class="bt" data-act="lvSaveAsk">Save attendance</button></div>'
+          : '',
+    };
+  }
+  function lvSave() {
+    var c = LV.cls;
+    lvSend(
+      'PUT',
+      '/attendance/daily',
+      {
+        sectionId: c.d.sectionId,
+        date: c.d.date,
+        marks: c.d.roster.map(function (st) {
+          return {
+            studentId: st.studentId,
+            status: LV.marks.m[st.studentId] || c.by[st.studentId] || 'present',
+          };
+        }),
+      },
+      'Attendance saved',
+      function () {
+        LV.marks = null;
+      },
+    );
+  }
+
+  /* --- T3: substitution rows on Home, and the live timetable --- */
+  function lvSubRows(items) {
+    return LV.h.card(
+      items.map(function (x) {
+        return LV.h.row({
+          ico: 'swap',
+          t: x.sectionLabel + (x.subjectName ? ', ' + x.subjectName : ''),
+          d:
+            lvPeriodText(x) +
+            ' · for ' +
+            x.absentStaffName +
+            ' <span class="st inf">Substitute</span>',
+        });
+      }),
+    );
+  }
+  function lvSection(id) {
+    var R = LV.R,
+      s = ((R && R.sections) || []).filter(function (x) {
+        return x.id === id;
+      })[0];
+    if (!s) return null;
+    var c = ((R.classes && R.classes.items) || []).filter(function (x) {
+      return x.id === s.classId;
+    })[0];
+    return { short: c ? String(c.name).replace(/^Class\s+/i, '') : '', name: s.name };
+  }
+  /* --- Admin timetable: the live screen is its own page in a frame and keeps its data in
+     localStorage, so the school's timetable is written there and every change is sent back. --- */
+  var TT_KEY = 'school_tt_v4';
+  function ttToLocal(v) {
+    var R = LV.R,
+      classes = [],
+      keyOf = {},
+      cp = {},
+      tt = {};
+    (R.sections || []).forEach(function (s) {
+      var x = lvSection(s.id),
+        k = x.short + x.name;
+      classes.push(k);
+      keyOf[s.id] = k;
+      cp[k] = v.config.periods;
+    });
+    var teachers = (R.staff || [])
+      .filter(function (s) {
+        return s.staffType === 'teaching' && s.status === 'active';
+      })
+      .map(function (s) {
+        var sub = (s.subjects || [])[0];
+        return { id: s.id, name: s.fullName, sub: sub ? sub.name : 'General', sid: sub && sub.id };
+      });
+    v.slots.forEach(function (s) {
+      if (keyOf[s.sectionId])
+        tt[keyOf[s.sectionId] + '|' + s.day + '|' + (s.periodNo - 1)] = s.staffId;
+    });
+    LV.tt = { keyOf: keyOf, last: v };
+    localStorage.setItem(
+      TT_KEY,
+      JSON.stringify({
+        cfg: {
+          periods: v.config.periods,
+          dur: v.config.periodMinutes,
+          start: v.config.startsAt,
+          brA: v.config.breakAfter,
+          brD: v.config.breakMinutes,
+        },
+        teachers: teachers,
+        classes: classes,
+        cp: cp,
+        tt: tt,
+        sub: {},
+        abs: {},
+        pre: {},
+        chk: {},
+      }),
+    );
+    localStorage.setItem(
+      'school_ui',
+      JSON.stringify({ tab: 'admin', cls: classes[0], tch: teachers[0] && teachers[0].id }),
+    );
+  }
+  function ttFromLocal(d) {
+    var secOf = {},
+      old = {},
+      slots = [],
+      subject = {};
+    Object.keys(LV.tt.keyOf).forEach(function (id) {
+      secOf[LV.tt.keyOf[id]] = id;
+    });
+    LV.tt.last.slots.forEach(function (s) {
+      old[s.sectionId + '|' + s.day + '|' + s.periodNo] = s;
+    });
+    d.teachers.forEach(function (t) {
+      subject[t.id] = t.sid || null;
+    });
+    Object.keys(d.tt).forEach(function (k) {
+      var p = k.split('|'),
+        sectionId = secOf[p[0]],
+        day = +p[1],
+        periodNo = +p[2] + 1;
+      if (!sectionId || periodNo > d.cfg.periods) return;
+      var was = old[sectionId + '|' + day + '|' + periodNo],
+        /* A one-day cover marked inside the frame never changes the weekly timetable. */
+        staffId = d.sub && d.sub[k] ? was && was.staffId : d.tt[k];
+      if (!staffId || !(staffId in subject)) return;
+      var slot = { sectionId: sectionId, day: day, periodNo: periodNo, staffId: staffId },
+        sid = was && was.staffId === staffId ? was.subjectId : subject[staffId];
+      if (sid) slot.subjectId = sid;
+      slots.push(slot);
+    });
+    return {
+      config: {
+        periods: +d.cfg.periods,
+        periodMinutes: +d.cfg.dur,
+        startsAt: d.cfg.start,
+        breakAfter: +d.cfg.brA,
+        breakMinutes: +d.cfg.brD,
+      },
+      slots: slots,
+    };
+  }
+  function ttSame(a, b) {
+    function norm(v) {
+      var c = v.config;
+      return JSON.stringify([
+        [c.periods, c.periodMinutes, c.startsAt, c.breakAfter, c.breakMinutes],
+        v.slots
+          .map(function (s) {
+            return [s.sectionId, s.day, s.periodNo, s.staffId].join('|');
+          })
+          .sort(),
+      ]);
+    }
+    return norm(a) === norm(b);
+  }
+  function ttPush() {
+    var d;
+    try {
+      d = JSON.parse(localStorage.getItem(TT_KEY));
+    } catch {
+      return;
+    }
+    if (!LV.tt || !d) return;
+    var body = ttFromLocal(d);
+    if (ttSame(body, LV.tt.last)) return;
+    http('PUT', sp('/timetable'), body).then(
+      function () {
+        LV.tt.last = body;
+        delete LV.c['/timetable'];
+        say('Timetable saved');
+      },
+      function (e) {
+        say('Timetable not saved: ' + msg(e));
+      },
+    );
+  }
+  function ttLoad() {
+    return http('GET', sp('/timetable')).then(ttToLocal, function () {
+      LV.tt = null;
+      localStorage.removeItem(TT_KEY);
+    });
+  }
+
+  /* Teacher: the school timetable as the Admin made it, in the same page, showing only this teacher's
+     periods. Read only: nothing is sent back (LV.tt stays empty). */
+  function ttLoadTeacher() {
+    return http('GET', sp('/timetable')).then(
+      function (v) {
+        ttToLocal(v);
+        LV.tt = null;
+        var me = LV.R && LV.R.me && LV.R.me.staff;
+        try {
+          var d = JSON.parse(localStorage.getItem(TT_KEY));
+          if (me) {
+            d.teachers = [
+              {
+                id: me.id,
+                name: me.fullName,
+                sub: ((me.subjects || [])[0] || {}).name || 'Teaching',
+              },
+            ];
+            localStorage.setItem(TT_KEY, JSON.stringify(d));
+            localStorage.setItem('school_ui', JSON.stringify({ tab: 'teacher', tch: me.id }));
+          }
+        } catch {
+          /* keeps the page's own sample */
+        }
+      },
+      function () {
+        LV.tt = null;
+      },
+    );
+  }
+  /* What this teacher teaches: subjects, the classes they have periods in, and their own class. */
+  BR.tchInfo = function () {
+    var me = LV.R && LV.R.me && LV.R.me.staff;
+    if (!sess || sess.role !== 'teacher' || !me) return null;
+    var e = lvGet('/timetable'),
+      taught = [],
+      subs = (me.subjects || []).map(function (x) {
+        return x.name;
+      }),
+      ct = me.classTeacherSectionId ? lvSection(me.classTeacherSectionId) : null;
+    ((e.data && e.data.slots) || []).forEach(function (x) {
+      var c = x.staffId === me.id && lvSection(x.sectionId),
+        k = c && c.short + '-' + c.name;
+      if (k && taught.indexOf(k) < 0) taught.push(k);
+      if (k && x.subjectId) {
+        var sj = ((LV.R.subjects && LV.R.subjects.items) || []).filter(function (y) {
+          return y.id === x.subjectId;
+        })[0];
+        if (sj && subs.indexOf(sj.name) < 0) subs.push(sj.name);
+      }
+    });
+    return {
+      subjects: subs,
+      taught: taught,
+      ct: ct ? ct.short + '-' + ct.name : '',
+    };
+  };
+  /* Which period is running now for this teacher (home tile). */
+  function lvNowPeriod() {
+    var e = lvGet('/timetable'),
+      me = LV.R && LV.R.me && LV.R.me.staff;
+    if (!e.data || !me) return { b: '…', s: 'Timetable' };
+    var c = e.data.config,
+      now = new Date(),
+      m = now.getHours() * 60 + now.getMinutes(),
+      day = (now.getDay() + 6) % 7,
+      hm = String(c.startsAt).split(':'),
+      t0 = +hm[0] * 60 + +hm[1],
+      start = function (p) {
+        return (
+          t0 + p * c.periodMinutes + (c.breakAfter > 0 && p >= c.breakAfter ? c.breakMinutes : 0)
+        );
+      };
+    if (day > 5) return { b: '—', s: 'No school today' };
+    for (var p = 0; p < c.periods; p++) {
+      if (m >= start(p) && m < start(p) + c.periodMinutes) {
+        var slot = e.data.slots.filter(function (x) {
+            return x.staffId === me.id && x.day === day && x.periodNo === p + 1;
+          })[0],
+          sec = slot && lvSection(slot.sectionId);
+        return sec
+          ? { b: sec.short + '-' + sec.name, s: 'Period ' + (p + 1) + ' now' }
+          : { b: 'Free', s: 'Period ' + (p + 1) + ' now' };
+      }
+    }
+    return { b: '—', s: m < t0 ? 'School not started' : 'No class now' };
+  }
+
+  /* --- Exam marks: the Admin sets up exams, a teacher enters the marks of the classes and
+     subjects the timetable gives them; a submitted sheet is corrected only by the Admin. --- */
+  var MK = { exam: null, key: '', v: {}, form: {} };
+  function mkExams(e) {
+    var items = e.data.items;
+    if (
+      !items.some(function (x) {
+        return x.id === MK.exam;
+      })
+    )
+      MK.exam = items.length ? items[items.length - 1].id : null;
+    return LV.h.chips(
+      items.map(function (x) {
+        return [x.id, x.name];
+      }),
+      MK.exam,
+      'mkexam',
+    );
+  }
+  function mkOpen(sectionId, subjectId) {
+    return 'mks:' + MK.exam + '|' + sectionId + '|' + subjectId;
+  }
+  /* Teacher: choose the exam, then one of my classes. */
+  function mkTeacher() {
+    var h = LV.h,
+      e = lvGet('/exams'),
+      m = lvGet('/marks/mine'),
+      body;
+    if (!e.data || !m.data) body = lvWait(e.data ? m : e);
+    else if (!e.data.items.length) body = lvEmpty('The Admin has not created an exam yet.');
+    else if (!m.data.items.length)
+      body = lvEmpty('No class and subject is given to you in the timetable yet.');
+    else
+      body =
+        mkExams(e) +
+        h.sec('Your classes') +
+        h.card(
+          m.data.items.map(function (x) {
+            return h.row({
+              ico: 'pen',
+              t: x.sectionLabel + ', ' + x.subjectName,
+              d: 'Enter or see marks',
+              go: mkOpen(x.sectionId, x.subjectId),
+            });
+          }),
+        );
+    return { title: 'Marks entry', body: body };
+  }
+  /* Admin: create exams, and open the sheets teachers have started. */
+  function mkAdmin() {
+    var h = LV.h,
+      e = lvGet('/exams'),
+      f = MK.form,
+      body =
+        h.sec('New exam') +
+        h.field('Name', h.input(f.name, 'e.g. Unit Test 3', 'text', 'mkName')) +
+        '<div class="two">' +
+        h.field('Max marks', h.input(f.max, '50', 'number', 'mkMax')) +
+        h.field('Passing marks', h.input(f.pass, '17', 'number', 'mkPass')) +
+        '</div><button class="bt w" data-act="lvMkNew">Create exam</button>' +
+        h.sec('Exams');
+    if (!e.data) body += lvWait(e);
+    else if (!e.data.items.length) body += lvEmpty('No exam yet.');
+    else
+      body += h.card(
+        e.data.items.map(function (x) {
+          return h.row({
+            ico: 'doc',
+            t: x.name,
+            d: 'Max ' + x.maxMarks + ', passing ' + x.passMarks,
+            go: 'mkex:' + x.id,
+          });
+        }),
+      );
+    return { title: 'Exam marks', body: body };
+  }
+  function mkExam(examId) {
+    var h = LV.h,
+      e = lvGet('/marks/sheets?examId=' + examId),
+      body;
+    MK.exam = examId;
+    if (!e.data) body = lvWait(e);
+    else if (!e.data.items.length)
+      body = lvEmpty('No teacher has entered marks for this exam yet.');
+    else
+      body = h.card(
+        e.data.items.map(function (x) {
+          return h.row({
+            t: x.sectionLabel + ', ' + x.subjectName,
+            d: x.entries + ' students entered',
+            end: x.status === 'submitted' ? h.st('ok', 'Submitted') : h.st('wait', 'Draft'),
+            go: mkOpen(x.sectionId, x.subjectId),
+          });
+        }),
+      );
+    return { title: 'Marks by class', body: body };
+  }
+  function mkSheet(key) {
+    var p = String(key).split('|'),
+      e = lvGet('/marks/sheet?examId=' + p[0] + '&sectionId=' + p[1] + '&subjectId=' + p[2]);
+    if (!e.data) return { title: 'Marks', body: lvWait(e) };
+    var d = e.data,
+      done = d.status === 'submitted';
+    if (MK.key !== key) {
+      MK.key = key;
+      MK.v = {};
+    }
+    d.students.forEach(function (s) {
+      if (!MK.v[s.studentId])
+        MK.v[s.studentId] = { m: s.marks == null ? '' : String(s.marks), a: s.absent };
+    });
+    MK.sheet = d;
+    var rows = d.students.map(function (s) {
+      var v = MK.v[s.studentId];
+      return (
+        '<div class="mrow"><span class="faint" style="width:20px">' +
+        (s.rollNumber || '—') +
+        '</span><span class="rm">' +
+        s.fullName +
+        '</span>' +
+        (d.canEdit
+          ? '<button class="chip' +
+            (v.a ? ' on' : '') +
+            '" data-act="lvMkAbsent:' +
+            s.studentId +
+            '">Absent</button><input class="mk-in" inputmode="numeric" maxlength="4" data-mkv="' +
+            s.studentId +
+            '" value="' +
+            v.m +
+            '"' +
+            (v.a ? ' disabled' : '') +
+            ' aria-label="Marks for ' +
+            s.fullName +
+            '">'
+          : '<b>' + (v.a ? 'Absent' : v.m || '—') + '</b>') +
+        '</div>'
+      );
+    });
+    var dock = '';
+    if (d.canEdit && rows.length)
+      dock = done
+        ? '<div class="btns"><button class="bt" data-act="lvMkFixAsk">Save correction</button></div>'
+        : '<div class="btns"><button class="bt ol" data-act="lvMkDraft">Save draft</button><button class="bt" data-act="lvMkSubmitAsk">Submit marks</button></div>';
+    return {
+      title: d.sectionLabel + ', ' + d.subjectName,
+      sub: d.exam.name + ' · max ' + d.exam.maxMarks + ', passing ' + d.exam.passMarks,
+      body:
+        (done
+          ? '<p class="note">Submitted.' +
+            (d.canEdit
+              ? ' Your changes are recorded in the audit log.'
+              : ' Only the Admin can change it.') +
+            '</p>'
+          : '') +
+        (rows.length
+          ? '<div class="card">' + rows.join('') + '</div>'
+          : lvEmpty('No students in this class.')),
+      dock: dock,
+    };
+  }
+  /* The entries to send, or null (with a message) when a number is wrong or, to submit, missing. */
+  function mkEntries(all) {
+    var d = MK.sheet,
+      bad = '';
+    var list = d.students.map(function (s) {
+      var v = MK.v[s.studentId],
+        n = v.a || v.m === '' ? null : +v.m;
+      if (n != null && n > d.exam.maxMarks)
+        bad = s.fullName + ': marks cannot be more than ' + d.exam.maxMarks;
+      else if (all && n == null && !v.a) bad = bad || 'Enter marks or Absent for ' + s.fullName;
+      return { studentId: s.studentId, marks: n, absent: v.a };
+    });
+    if (bad) say(bad);
+    return bad ? null : list;
+  }
+  /* fix: the Admin's correction of a submitted sheet (its own route, marks.correct). */
+  function mkSave(submit, done, fix) {
+    var d = MK.sheet,
+      entries = mkEntries(submit);
+    if (!entries) return lvClose();
+    lvSend(
+      'PUT',
+      fix ? '/marks/sheet/correction' : '/marks/sheet',
+      {
+        examId: d.exam.id,
+        sectionId: d.sectionId,
+        subjectId: d.subjectId,
+        submit: submit,
+        entries: entries,
+      },
+      done,
+      function () {
+        MK.key = '';
+      },
+    );
+  }
+  function mkAct(c, v) {
+    if (c === 'lvMkNew') {
+      var f = MK.form,
+        max = +f.max,
+        pass = +f.pass;
+      if (!String(f.name || '').trim() || !(max >= 1) || f.pass === undefined || f.pass === '')
+        say('Enter the name, max marks and passing marks');
+      else if (pass > max) say('Passing marks cannot be more than the maximum');
+      else
+        lvSend(
+          'POST',
+          '/exams',
+          { name: f.name.trim(), maxMarks: max, passMarks: pass },
+          'Exam created',
+          function () {
+            MK.form = {};
+          },
+        );
+    } else if (c === 'lvMkAbsent') {
+      MK.v[v].a = !MK.v[v].a;
+      if (MK.v[v].a) MK.v[v].m = '';
+      lvDraw();
+    } else if (c === 'lvMkDraft') mkSave(false, 'Draft saved');
+    else if (c === 'lvMkSubmitAsk') {
+      if (mkEntries(true))
+        lvConfirm(
+          'Submit these marks?',
+          'After this only the Admin can change them.',
+          '',
+          'Not now',
+          'Submit',
+          'lvMkSubmit',
+        );
+    } else if (c === 'lvMkSubmit') mkSave(true, 'Marks submitted');
+    else if (c === 'lvMkFixAsk') {
+      if (mkEntries(true))
+        lvConfirm(
+          'Save this correction?',
+          'The old and new marks are kept in the audit log.',
+          '',
+          'Not now',
+          'Save',
+          'lvMkFix',
+        );
+    } else if (c === 'lvMkFix') mkSave(true, 'Marks corrected', true);
+    else return false;
+    return true;
+  }
+  function mkInput(t) {
+    var k = { mkName: 'name', mkMax: 'max', mkPass: 'pass' }[t.id];
+    if (k) MK.form[k] = t.value;
+    if (t.dataset && t.dataset.mkv) {
+      t.value = t.value.replace(/\D/g, '');
+      MK.v[t.dataset.mkv].m = t.value;
+    }
+  }
+
+  /* --- Assignments: a teacher gives work to a class, section and subject of their timetable, ticks
+     who did it and, when the work carries marks, enters them. Others only look. --- */
+  var HW = { form: {}, key: '', v: {} };
+  function hwList() {
+    var h = LV.h,
+      teacher = can('homework.manage'),
+      e = lvGet('/homework'),
+      body = teacher ? '<button class="bt w" data-go="hwadd">New assignment</button>' : '';
+    function rows(list) {
+      return h.card(
+        list.map(function (x) {
+          return h.row({
+            ico: 'doc',
+            t: x.title,
+            d: x.sectionLabel + ' · ' + x.subjectName + ', due ' + dmy(x.dueDate),
+            end: x.done + '/' + x.students + '<small>done</small>',
+            go: 'hwd:' + x.id,
+          });
+        }),
+      );
+    }
+    if (!e.data) body += lvWait(e);
+    else if (!e.data.items.length) body += lvEmpty('No assignment yet.');
+    else {
+      var today = atToday(),
+        open = e.data.items.filter(function (x) {
+          return x.dueDate >= today;
+        }),
+        closed = e.data.items.filter(function (x) {
+          return x.dueDate < today;
+        });
+      if (open.length) body += h.sec('Open') + rows(open.reverse());
+      if (closed.length) body += h.sec('Closed') + rows(closed);
+    }
+    return { title: 'Assignments', body: body };
+  }
+  function hwSelect(id, options, value) {
+    return (
+      '<select class="in" id="' +
+      id +
+      '">' +
+      options
+        .map(function (o) {
+          return (
+            '<option value="' +
+            o[0] +
+            '"' +
+            (o[0] === value ? ' selected' : '') +
+            '>' +
+            o[1] +
+            '</option>'
+          );
+        })
+        .join('') +
+      '</select>'
+    );
+  }
+  /* The distinct values of one field, as dropdown options. */
+  function hwOptions(list, value, label) {
+    var seen = {},
+      out = [];
+    list.forEach(function (x) {
+      if (seen[x[value]]) return;
+      seen[x[value]] = 1;
+      out.push([x[value], x[label]]);
+    });
+    return out;
+  }
+  function hwPick(list, key, field) {
+    var f = HW.form;
+    if (
+      !list.some(function (x) {
+        return x[field] === f[key];
+      })
+    )
+      f[key] = list[0][field];
+    return list.filter(function (x) {
+      return x[field] === f[key];
+    });
+  }
+  function hwAdd() {
+    var h = LV.h,
+      e = lvGet('/homework/targets'),
+      f = HW.form;
+    if (!e.data) return { title: 'New assignment', body: lvWait(e) };
+    var all = e.data.items;
+    if (!all.length)
+      return {
+        title: 'New assignment',
+        body: lvEmpty('No class and subject is given to you in the timetable yet.'),
+      };
+    var inClass = hwPick(all, 'cls', 'className'),
+      inSection = hwPick(inClass, 'section', 'sectionId');
+    HW.target = hwPick(inSection, 'subject', 'subjectId')[0];
+    f.due = f.due || atToday();
+    return {
+      title: 'New assignment',
+      body:
+        '<div class="two">' +
+        h.field('Class', hwSelect('hwClass', hwOptions(all, 'className', 'className'), f.cls)) +
+        h.field(
+          'Section',
+          hwSelect('hwSection', hwOptions(inClass, 'sectionId', 'sectionName'), f.section),
+        ) +
+        '</div>' +
+        h.field(
+          'Subject',
+          hwSelect('hwSubject', hwOptions(inSection, 'subjectId', 'subjectName'), f.subject),
+        ) +
+        '<p class="note">' +
+        HW.target.students +
+        ' students will get this assignment.</p>' +
+        h.field('Title', h.input(f.title, 'e.g. Exercise 7.3, Q1 to Q8', 'text', 'hwTitle')) +
+        h.field(
+          'Details',
+          '<textarea class="in" id="hwDetails" rows="3" maxlength="2000" placeholder="What should students do?">' +
+            escH(f.details || '') +
+            '</textarea>',
+          true,
+        ) +
+        h.field('Due date', h.input(f.due, '', 'date', 'hwDue')) +
+        h.field('Marks', h.input(f.max, 'Leave empty for no marks', 'number', 'hwMax'), true),
+      dock: '<div class="btns"><button class="bt" data-act="lvHwAsk">Assign to class</button></div>',
+    };
+  }
+  function hwOne(id) {
+    var e = lvGet('/homework/' + id);
+    if (!e.data) return { title: 'Assignment', body: lvWait(e) };
+    var d = e.data,
+      marked = d.maxMarks != null;
+    if (HW.key !== id) {
+      HW.key = id;
+      HW.v = {};
+    }
+    d.students.forEach(function (s) {
+      if (!HW.v[s.studentId])
+        HW.v[s.studentId] = { done: s.done, m: s.marks == null ? '' : String(s.marks) };
+    });
+    HW.one = d;
+    var count = 0,
+      rows = d.students.map(function (s) {
+        var v = HW.v[s.studentId];
+        if (v.done) count++;
+        return (
+          '<div class="mrow"><span class="faint" style="width:20px">' +
+          (s.rollNumber || '—') +
+          '</span><span class="rm">' +
+          s.fullName +
+          '</span>' +
+          (d.canRecord
+            ? '<button class="chip' +
+              (v.done ? ' on' : '') +
+              '" data-act="lvHwDone:' +
+              s.studentId +
+              '">' +
+              (v.done ? 'Done' : 'Not done') +
+              '</button>' +
+              (marked
+                ? '<input class="mk-in" inputmode="numeric" maxlength="4" data-hwv="' +
+                  s.studentId +
+                  '" value="' +
+                  v.m +
+                  '" aria-label="Marks for ' +
+                  s.fullName +
+                  '">'
+                : '')
+            : '<b>' + (v.done ? 'Done' : 'Not done') + (v.m ? ' · ' + v.m : '') + '</b>') +
+          '</div>'
+        );
+      });
+    return {
+      title: d.title,
+      sub: d.sectionLabel + ' · ' + d.subjectName + ', due ' + dmy(d.dueDate),
+      body:
+        (d.details ? '<div class="card pad">' + d.details + '</div>' : '') +
+        '<p class="note">' +
+        count +
+        ' of ' +
+        d.students.length +
+        ' done' +
+        (marked ? '. Marks out of ' + d.maxMarks + ' (optional).' : '.') +
+        '</p>' +
+        (rows.length
+          ? '<div class="card">' + rows.join('') + '</div>'
+          : lvEmpty('No students in this class.')),
+      dock:
+        d.canRecord && rows.length
+          ? '<div class="btns"><button class="bt" data-act="lvHwSave">Save</button></div>'
+          : '',
+    };
+  }
+  function hwAct(c, v) {
+    var f = HW.form;
+    if (c === 'lvHwAsk') {
+      var max = String(f.max || '');
+      if (!String(f.title || '').trim()) say('Write a title');
+      else if (!f.due || f.due < atToday()) say('Choose a due date from today');
+      else if (max && !(+max >= 1 && +max <= 1000)) say('Marks must be between 1 and 1000');
+      else
+        lvConfirm(
+          'Assign to ' + HW.target.students + ' students?',
+          HW.target.className +
+            ' ' +
+            HW.target.sectionName +
+            ' · ' +
+            HW.target.subjectName +
+            ', due ' +
+            dmy(f.due),
+          '',
+          'Not now',
+          'Assign',
+          'lvHwSend',
+        );
+    } else if (c === 'lvHwSend') {
+      var body = {
+        sectionId: HW.target.sectionId,
+        subjectId: HW.target.subjectId,
+        title: f.title.trim(),
+        details: f.details || '',
+        dueDate: f.due,
+      };
+      if (f.max) body.maxMarks = +f.max;
+      lvSend('POST', '/homework', body, 'Assignment given', function () {
+        HW.form = {};
+        S.stack.pop();
+      });
+    } else if (c === 'lvHwDone') {
+      HW.v[v].done = !HW.v[v].done;
+      lvDraw();
+    } else if (c === 'lvHwSave') {
+      var over = false,
+        records = HW.one.students.map(function (s) {
+          var x = HW.v[s.studentId],
+            r = { studentId: s.studentId, done: x.done };
+          if (x.m !== '') {
+            r.marks = +x.m;
+            if (r.marks > HW.one.maxMarks) over = true;
+          }
+          return r;
+        });
+      if (over) say('Marks cannot be more than ' + HW.one.maxMarks);
+      else
+        lvSend(
+          'PUT',
+          '/homework/' + HW.key + '/records',
+          { records: records },
+          'Saved',
+          function () {
+            HW.key = '';
+          },
+        );
+    } else return false;
+    return true;
+  }
+  function hwInput(t) {
+    var k = { hwTitle: 'title', hwDetails: 'details', hwDue: 'due', hwMax: 'max' }[t.id],
+      pick = { hwClass: 'cls', hwSection: 'section', hwSubject: 'subject' }[t.id];
+    if (k) HW.form[k] = t.value;
+    if (pick) {
+      HW.form[pick] = t.value;
+      lvDraw();
+    }
+    if (t.dataset && t.dataset.hwv) {
+      var v = HW.v[t.dataset.hwv];
+      t.value = t.value.replace(/\D/g, '');
+      v.m = t.value;
+    }
+  }
+
+  /* --- T2: the bell shows the person's in-app notifications --- */
+  var NT_ICO = { homework: 'doc', leave: 'clock', substitution: 'swap', attendance: 'chk' };
+  function lvBell() {
+    if (!LV.h || !sess || !can('notifications.read') || sess.role === 'principal') return;
+    http('GET', sp('/notifications')).then(
+      function (v) {
+        var list = v.items.map(function (n, i) {
+            return {
+              id: i + 1,
+              nid: n.id,
+              ico: NT_ICO[String(n.kind).split('.')[0]] || 'bell',
+              t: n.title,
+              d: (n.body ? n.body + ' · ' : '') + dmy(String(n.createdAt).slice(0, 10)),
+              read: !!n.readAt,
+            };
+          }),
+          key = JSON.stringify(list);
+        if (key === LV.bell) return;
+        LV.bell = key;
+        var L = LV.h.NOTIFS;
+        L.splice.apply(L, [0, L.length].concat(list));
+        /* Redraw only where nothing is being typed. */
+        var el = document.activeElement;
+        if (!el || !/INPUT|TEXTAREA|SELECT/.test(el.tagName)) render(true);
+      },
+      function () {},
+    );
+  }
+  function lvRead(a) {
+    var n = LV.h.NOTIFS.filter(function (x) {
+        return x.id === +a.slice(6);
+      })[0],
+      path =
+        a === 'nAllRead'
+          ? '/notifications/read-all'
+          : n && n.nid && '/notifications/' + n.nid + '/read';
+    if (path) http('POST', sp(path)).catch(function () {});
+  }
+
+  /* Called by the design's script once its views and helpers exist. */
+  BR.lv = function (h) {
+    LV.h = h;
+    var V = h.V,
+      adminHome = V['admin.home'],
+      teacherHome = V['teacher.home'];
+    /* The design's menu shows an invented leave balance and a second way to ask for cover. */
+    var me = h.MORE.teacher[h.MORE.teacher.length - 1][1];
+    me.splice(0, me.length, ['leave', 'Leave', 'clock', 'Apply and see the status']);
+    V.leave = V['staff.leave'] = lvLeave;
+    /* Deciding staff leave needs leave.decide (Principal, VP); without it the screen is closed. */
+    V.lvreq = lvDecider(lvRequests);
+    V.lvd = lvDecider(lvDetail);
+    V.lvtoday = lvToday;
+    V.lvsub = lvClass;
+    V.marks = V['teacher.marks'] = mkTeacher;
+    V.mkadmin = mkAdmin;
+    V.mkex = mkExam;
+    V.mks = mkSheet;
+    V.tassign = V.hwall = hwList;
+    V.hwadd = hwAdd;
+    V.hwd = hwOne;
+    V['admin.home'] = function () {
+      var v = adminHome.apply(this, arguments);
+      v.body =
+        h.sec('Teacher leave') +
+        h.card([
+          /* Only members who decide staff leave (Principal, VP) see the requests (2026-12-09). */
+          can('leave.decide')
+            ? h.row({ ico: 'clock', t: 'Leave requests', d: 'Approve or reject', go: 'lvreq' })
+            : '',
+          h.row({
+            ico: 'swap',
+            t: 'Today’s substitutions',
+            d: 'Covered periods and attendance',
+            go: 'lvtoday',
+          }),
+        ]) +
+        h.sec('Assignments') +
+        h.card([h.row({ ico: 'doc', t: 'Assignments', d: 'Given by teachers', go: 'hwall' })]) +
+        h.sec('Exam marks') +
+        h.card([
+          h.row({
+            ico: 'pen',
+            t: 'Exams and marks',
+            d: 'Create exams, see and correct marks',
+            go: 'mkadmin',
+          }),
+        ]) +
+        v.body;
+      return v;
+    };
+    V['teacher.home'] = function () {
+      var v = teacherHome.apply(this, arguments);
+      /* Real substitution periods when there are any, else a sample row. */
+      var e = sess ? lvGet('/substitutions/mine?date=' + atToday()) : {};
+      /* Bold, larger tile labels (user's request 2026-12-08). */
+      v.body = v.body.replace(
+        '<div class="grid">',
+        '<style>.tchtiles{gap:8px}.tchtiles .tile{min-height:86px;padding:16px 14px}.tchtiles .tile b{font-size:25px;margin:0}.tchtiles .tile small{font-size:14px;font-weight:600;color:inherit;line-height:1.3}.periods .per{width:100px;min-height:0;height:auto;padding:7px 9px}.periods .per .n{font-size:13px;font-weight:800;white-space:nowrap}.periods .per .c{font-size:18px;margin:1px 0 0}.periods .per .sj{font-size:11px}.periods{align-items:stretch}.periods .per{text-align:center}.periods .per .c.na{font-size:12px;line-height:22px;white-space:nowrap}</style><div class="grid tchtiles">',
+      );
+      /* An empty period: small text, one line (user's request 2026-12-08). */
+      v.body = v.body.replace(
+        /<div class="c">(?:<span[^>]*>)?Not assigned(?:<\/span>)?<\/div>/g,
+        '<div class="c na">Not assigned</div>',
+      );
+      /* The Timetable tile shows the period running now (user's request 2026-12-08). */
+      var np = sess && sess.role === 'teacher' ? lvNowPeriod() : { b: '8-B', s: 'Period 4 now' };
+      v.body = v.body.replace(
+        /(data-go="tt"[^>]*><span[^>]*>)<b>[^<]*<\/b><small>[^<]*<\/small>/,
+        function (_, head) {
+          return head + '<b>' + np.b + '</b><small>' + np.s + '</small>';
+        },
+      );
+      /* The "Your class" list is not shown (user's request 2026-12-08). */
+      v.body = v.body.replace(
+        /<div class="sec"><h2>Your class, [\s\S]*?(?=<div class="sec"><h2>Substitution today)/,
+        '',
+      );
+      v.body = v.body.replace(
+        /<div class="sec"><h2>Substitution today<\/h2>[\s\S]*?(?=<div class="sec"><h2>Notices|$)/,
+        function () {
+          return (
+            h.sec('Substitution today') +
+            (e.data && e.data.items.length
+              ? lvSubRows(e.data.items)
+              : h.card([
+                  h.row({
+                    ico: 'swap',
+                    t: '7-C, Social Science',
+                    d: 'Substitution assigned by Admin · covering Amol Bisen',
+                    end: '12:15',
+                  }),
+                ]))
+          );
+        },
+      );
+      return v;
+    };
+  };
+  function lvListen() {
+    var later;
+    setInterval(lvBell, 30000);
+    window.addEventListener('storage', function (e) {
+      if (e.key !== TT_KEY || !e.newValue) return;
+      clearTimeout(later);
+      later = setTimeout(ttPush, 800);
+    });
+    document.addEventListener(
+      'click',
+      function (e) {
+        var b = e.target.closest && e.target.closest('[data-lvtab],[data-lvday],[data-mkexam]');
+        if (!b || !sess) return;
+        if (b.dataset.mkexam) MK.exam = b.dataset.mkexam;
+        else if (b.dataset.lvtab) LV.tab = b.dataset.lvtab;
+        else LV.day = +b.dataset.lvday;
+        render(true);
+      },
+      true,
+    );
+    document.addEventListener('input', function (e) {
+      var k = { lvType: 'type', lvFrom: 'from', lvTo: 'to', lvReason: 'reason' }[e.target.id];
+      if (k) LV.form[k] = e.target.value;
+      mkInput(e.target);
+      hwInput(e.target);
+    });
+  }
+  function lvBoot(R) {
+    LV.R = R;
+    LV.c = {};
+    LV.form = {};
+    LV.marks = null;
+    MK.key = '';
+    MK.exam = null;
+    HW.key = '';
+    HW.form = {};
+    LV.day = null;
+    LV.bell = '';
+    if (!LV.on) {
+      LV.on = true;
+      lvListen();
+    }
+    lvBell();
+    return sess.role === 'admin' && can('timetable.manage')
+      ? ttLoad()
+      : sess.role === 'teacher'
+        ? ttLoadTeacher()
+        : null;
+  }
+  function lvAct(a) {
+    var i = a.indexOf(':'),
+      c = i < 0 ? a : a.slice(0, i),
+      v = i < 0 ? '' : a.slice(i + 1);
+    if (mkAct(c, v) || hwAct(c, v)) return true;
+    if (c === 'lvRetry') {
+      LV.c = {};
+      lvDraw();
+    } else if (c === 'lvApply') {
+      var f = LV.form;
+      if (!String(f.reason || '').trim()) say('Write a short reason');
+      else if (f.to < f.from) say('The To date is before the From date');
+      else
+        lvSend(
+          'POST',
+          '/leave',
+          { leaveType: f.type, from: f.from, to: f.to, reason: f.reason.trim() },
+          'Leave request sent',
+          function () {
+            LV.form = {};
+          },
+        );
+    } else if (c === 'lvWithdraw')
+      lvSend('POST', '/leave/' + v + '/cancel', undefined, 'Request withdrawn');
+    else if (c === 'lvApproveAsk')
+      lvConfirm(
+        'Approve this leave?',
+        'You can then assign substitutes for the affected periods.',
+        '',
+        'Not now',
+        'Approve',
+        'lvApprove:' + v,
+      );
+    else if (c === 'lvApprove')
+      lvSend('POST', '/leave/' + v + '/approve', undefined, 'Leave approved');
+    else if (c === 'lvRejectAsk')
+      lvConfirm(
+        'Reject this leave?',
+        'The teacher sees your reason.',
+        '<textarea class="in" id="lvWhy" rows="3" maxlength="300" placeholder="Reason (required)"></textarea>',
+        'Not now',
+        'Reject',
+        'lvReject:' + v,
+        ' dg',
+      );
+    else if (c === 'lvReject') {
+      var why = val('lvWhy');
+      if (!why) say('Write the reason for rejecting');
+      else lvSend('POST', '/leave/' + v + '/reject', { reason: why }, 'Leave rejected');
+    } else if (c === 'lvPick') lvPick(+v);
+    else if (c === 'lvAsk') lvAsk(+v);
+    else if (c === 'lvAssign') lvAssign();
+    else if (c === 'lvUnassign')
+      lvConfirm(
+        'Cancel this substitution?',
+        'The teacher loses access to the class now and is notified.',
+        '',
+        'Keep',
+        'Cancel substitution',
+        'lvUnassignY:' + v,
+        ' dg',
+      );
+    else if (c === 'lvUnassignY')
+      lvSend('POST', '/substitutions/' + v + '/cancel', undefined, 'Substitution cancelled');
+    else if (c === 'lvMark') {
+      var p = v.split(':');
+      LV.marks.m[p[0]] = p[1];
+      lvDraw();
+    } else if (c === 'lvReset') {
+      LV.marks.m = {};
+      lvDraw();
+    } else if (c === 'lvSaveAsk')
+      lvConfirm(
+        'Save attendance for ' + LV.cls.label + '?',
+        LV.cls.present + ' present, ' + LV.cls.absent + ' absent.',
+        '',
+        'Not now',
+        'Save',
+        'lvSave',
+      );
+    else if (c === 'lvSave') lvSave();
+    else return false;
+    return true;
+  }
+
+  /* --- Add Teacher: the Section dropdown also offers the next letters and "Other" with a typed
+     name; the Admin creates the section at once (user's choice 2026-12-08). --- */
+  var NS = { cn: 0, busy: false };
+  var NS_NEW = ' (new)';
+  var NS_OTHER = 'Other (new section)';
+  BR.secOpts = function (cn) {
+    var have = SEC(cn),
+      more = [];
+    if (!streamsOf(cn).length)
+      'ABCDEFGH'.split('').forEach(function (l) {
+        if (more.length < 3 && have.indexOf(l) < 0) more.push(l + NS_NEW);
+      });
+    return have.concat(more, NS_OTHER);
+  };
+  function nsSheet(name) {
+    LV.h.sheet(
+      '<h2>New section</h2><p class="sub">It is added to ' +
+        CLN(NS.cn) +
+        ' right away.</p><input class="in" id="nsName" maxlength="30" placeholder="Section name, e.g. C" value="' +
+        name +
+        '"><div class="btns"><button class="bt ol" data-act="brSecNo">Cancel</button><button class="bt" data-act="brSecOk">Create section</button></div>',
+    );
+  }
+  function nsCreate() {
+    var e = document.getElementById('nsName'),
+      name = ((e && e.value) || '').replace(/-/g, '').trim().replace(/\s+/g, ' '),
+      cn = NS.cn;
+    if (name.length === 1) name = name.toUpperCase();
+    if (!name) return say('Enter the section name');
+    if (
+      SEC(cn).some(function (x) {
+        return x.toLowerCase() === name.toLowerCase();
+      })
+    )
+      return say('Section ' + name + ' already exists');
+    if (NS.busy) return;
+    NS.busy = true;
+    http('POST', sp('/sections'), {
+      academicYearId: IDS.year,
+      classId: IDS.cls[cn],
+      name: name,
+    }).then(
+      function (s) {
+        NS.busy = false;
+        (SECX[cn] || (SECX[cn] = [])).push(s.name);
+        SECX[cn].sort();
+        IDS.sec[cn + '|' + s.name] = s.id;
+        IDS.secOf[s.id] = [cn, s.name];
+        S.seg.trS = s.name;
+        LV.h.closeSheet();
+        render(true);
+        say('Section ' + s.name + ' added');
+      },
+      function (err) {
+        NS.busy = false;
+        say(msg(err));
+      },
+    );
+  }
+  /* Runs before the design's own change listener, which would keep the menu entry as the section. */
+  if (window.addEventListener)
+    window.addEventListener(
+      'change',
+      function (ev) {
+        var t = ev.target;
+        if (!t || t.id !== 'trS') return;
+        var v = t.value,
+          other = v === NS_OTHER;
+        if (!other && v.slice(-NS_NEW.length) !== NS_NEW) return;
+        ev.stopPropagation();
+        NS.cn = CLID(S.seg.trC || '');
+        S.seg.trS = '';
+        t.value = '';
+        nsSheet(other ? '' : v.slice(0, -NS_NEW.length));
+      },
+      true,
+    );
+
+  /* ---------- school profile, mediums and syllabus (docs/api/school-syllabus.md) ----------
+     The API's records go into the design's own variables: PROF, MEDS (id, l = language code,
+     se = semi-English), SECMED ("class|section" -> medium id, '' when not set) and SYLB
+     ("class|stream|subject|medium" -> { id, st, src, ch }). A syllabus's chapters are fetched when
+     its screen opens; until then `ch` holds placeholders so the chapter counts are right. */
+  var SUGG = {},
+    BOOKS = {};
+  function sylChapter(c) {
+    return { id: c.id, t: c.title, no: c.chapterNo || '', sc: c.section || '', tp: c.topics || [] };
+  }
+  function sylBook(b) {
+    var x = {
+      id: b.bookId,
+      sub: b.subjectName,
+      m: b.medium,
+      t: b.title,
+      ch: new Array(b.chapterCount || 0).fill(''),
+      match: b.match,
+    };
+    BOOKS[x.id] = x;
+    return x;
+  }
+  /* Every design key of one API syllabus: the class without a stream and each of its streams. */
+  function sylKeys(c, sb, m) {
+    return [''].concat(streamsOf(c)).map(function (st) {
+      return sylKey(c, st, sb, m);
+    });
+  }
+  function sylFill(y, full) {
+    y.id = full.id;
+    y.st = full.status === 'published' ? 'pub' : 'draft';
+    y.src = full.sourceBookId || '';
+    y.ch = (full.chapters || []).map(sylChapter);
+    y.lazy = false;
+    if (full.sourceBook) sylBook(full.sourceBook);
+    return y;
+  }
+  function sylApply(R) {
+    var p = R.profile || {};
+    window.PROF = {
+      board: p.board || '',
+      bstate: p.boardState || '',
+      bother: p.boardOther || '',
+      min: p.minorityStatus || '',
+      mdet: p.minorityDetail || '',
+    };
+    window.MEDS = ((R.mediums && R.mediums.items) || []).map(function (m) {
+      return { id: m.id, l: m.languageCode, se: !!m.semiEnglish };
+    });
+    window.SECMED = {};
+    (R.sections || []).forEach(function (x) {
+      var at = IDS.secOf[x.id];
+      if (at) SECMED[at[0] + '|' + at[1]] = x.schoolMediumId || '';
+    });
+    window.SYLB = {};
+    SUGG = {};
+    (R.syllabi || []).forEach(function (x) {
+      var c = IDS.clsOf[x.classId];
+      if (!c) return;
+      var y = {
+        id: x.id,
+        st: x.status === 'published' ? 'pub' : 'draft',
+        src: x.sourceBookId || '',
+        ch: new Array(x.chapterCount || 0).fill(0).map(function () {
+          return { t: '…', no: '', sc: '', tp: [] };
+        }),
+        lazy: true,
+      };
+      sylKeys(c, x.subjectName, x.schoolMediumId).forEach(function (k) {
+        SYLB[k] = y;
+      });
+    });
+  }
+  /* The syllabus screen opened: fetch its chapters once. */
+  BR.sylOpen = function (c, st, sb, m) {
+    var y = SYLB[sylKey(c, st, sb, m)];
+    if (!y || !y.lazy || y.loading) return;
+    y.loading = true;
+    http('GET', sp('/syllabi/' + y.id)).then(
+      function (full) {
+        y.loading = false;
+        sylFill(y, full);
+        if (/^syl(set|books):/.test(curKey())) render(true);
+      },
+      function (e) {
+        y.loading = false;
+        say(msg(e));
+      },
+    );
+  };
+  /* Suggested textbooks of a class subject in one medium, in the design's own shape:
+     { why: 'board' | 'medium' } or { L: books }. Empty while the request runs. */
+  BR.sylBooks = function (c, sb, m) {
+    var k = c + '|' + sb + '|' + m;
+    if (SUGG[k]) return SUGG[k];
+    if (!IDS.cls[c] || !IDS.subj[sb] || !m) return { why: 'medium' };
+    SUGG[k] = { L: [] };
+    http(
+      'GET',
+      sp(
+        '/syllabus-suggestions?classId=' +
+          IDS.cls[c] +
+          '&subjectId=' +
+          IDS.subj[sb] +
+          '&schoolMediumId=' +
+          m,
+      ),
+    ).then(
+      function (r) {
+        SUGG[k] =
+          r.reason === 'board_not_supported'
+            ? { why: 'board' }
+            : r.reason === 'no_books_for_medium'
+              ? { why: 'medium' }
+              : { L: (r.items || []).map(sylBook) };
+        if (/^syl(set|books):/.test(curKey())) render(true);
+      },
+      function (e) {
+        delete SUGG[k];
+        say(msg(e));
+      },
+    );
+    return SUGG[k];
+  };
+  BR.book = function (id) {
+    return BOOKS[id] || null;
+  };
+  /* Principal's Academic setup summary: the school's own profile line. */
+  BR.profLine = function () {
+    if (!PROF.board) return 'Not set';
+    return (
+      esc(boardLine()) +
+      (MEDS.length ? ' · <span data-i18n-medium>' + MEDS.map(medName).join(', ') + '</span>' : '')
+    );
+  };
+  /* The open syllabus on the server: created on its first change. */
+  function sylEnsure(cur) {
+    var y = cur.y;
+    if (y.id) return Promise.resolve(y);
+    var q = cur.key.split('|'),
+      c = +q[0],
+      sb = q[2],
+      m = q[3];
+    return http('POST', sp('/syllabi'), {
+      academicYearId: IDS.year,
+      classId: IDS.cls[c],
+      subjectId: IDS.subj[sb],
+      schoolMediumId: m,
+    }).then(function (full) {
+      sylFill(y, full);
+      sylKeys(c, sb, m).forEach(function (k) {
+        SYLB[k] = y;
+      });
+      return y;
+    });
+  }
+  /* An academic setup change goes to the API as a request (setup_change or academic_year). Resolves
+     true when it applied at once (the Principal's own), false when it waits for approval; the
+     school is loaded again after an applied change. A refused request shows the API's message. */
+  function setupReq(type, payload, title, scope) {
+    busy(true);
+    return http('POST', sp('/approvals'), {
+      type: type,
+      title: title,
+      scope: scope || 'Academic setup',
+      detail: '',
+      payload: payload,
+    }).then(
+      function (r) {
+        busy(false);
+        MINE[r.request.id] = true;
+        apMerge([r.request], []);
+        if (r.applied) {
+          return BR.hydrate().then(function () {
+            render(true);
+            toast(title + ' saved');
+            return true;
+          });
+        }
+        toast(
+          title +
+            (type === 'academic_year'
+              ? ' sent to the Principal for approval'
+              : ' sent to the Principal or Vice Principal for approval'),
+        );
+        return false;
+      },
+      function (e) {
+        busy(false);
+        say(msg(e));
+        throw e;
+      },
+    );
+  }
+  function quiet() {}
+  /* Lets the design check and apply an edit on its own copy (its messages and validation), then
+     puts the copy back and sends the edit as a request: nothing changes until it is approved. */
+  function viaDesign(take, put, send) {
+    var before = JSON.stringify(take());
+    setTimeout(function () {
+      var now = take();
+      put(JSON.parse(before));
+      render(true);
+      if (JSON.stringify(now) !== before) send(now);
+    }, 0);
+    return false;
+  }
+  function write(p, done) {
+    busy(true);
+    return p.then(
+      function (v) {
+        busy(false);
+        return done(v);
+      },
+      function (e) {
+        busy(false);
+        say(msg(e));
+      },
+    );
+  }
+  /* Chapter order after a drag: shown at once, saved, put back if the API refuses. */
+  BR.sylOrder = function (y, ord) {
+    if (y.lazy) return true;
+    var before = y.ch;
+    y.ch = ord.map(function (i) {
+      return before[i];
+    });
+    render(true);
+    busy(true);
+    http('PUT', sp('/syllabi/' + y.id + '/chapters/order'), {
+      chapterIds: y.ch.map(function (x) {
+        return x.id;
+      }),
+    }).then(
+      function (full) {
+        busy(false);
+        sylFill(y, full);
+        render(true);
+        toast('Chapter order saved');
+      },
+      function (e) {
+        busy(false);
+        y.ch = before;
+        render(true);
+        say(msg(e));
+      },
+    );
+    return true;
+  };
+  /* Returns true when the action was handled here (live and valid); false lets the design run
+     (its validation messages, confirm sheets, or the API-off sample behaviour). */
+  function sylAct1(a) {
+    var x, y, cur, i;
+    if (a === 'prSave') {
+      var P = S.prf || PROF;
+      prKeep(P);
+      if (!P.board || (P.board === 'other' && !P.bother.trim()) || !P.min || !MEDS.length)
+        return false;
+      var body = {
+        board: P.board,
+        boardState: P.board === 'state_board' ? 'Maharashtra' : null,
+        boardOther: P.board === 'other' ? P.bother.trim() : null,
+        minorityStatus: P.min,
+        minorityDetail: P.min === 'none' ? null : P.mdet.trim() || null,
+      };
+      setupReq('setup_change', Object.assign({ change: 'profile' }, body), 'School profile').then(
+        function (applied) {
+          if (applied) return;
+          delete S.prf;
+          fsMark('prof');
+          S.stack.pop();
+          render();
+        },
+        quiet,
+      );
+      return true;
+    }
+    if (a === 'medAddOk') {
+      var sel = document.getElementById('mdL'),
+        l = sel && sel.value,
+        se = !!document.getElementById('mdSe').checked && l !== 'english';
+      if (
+        !l ||
+        MEDS.some(function (m) {
+          return m.l === l && !!m.se === se;
+        })
+      )
+        return false;
+      setupReq(
+        'setup_change',
+        { change: 'medium.add', languageCode: l, semiEnglish: se },
+        'New medium: ' + medName({ l: l, se: se }),
+        'School profile · mediums',
+      ).then(function () {
+        closeSheet();
+        render(true);
+      }, quiet);
+      return true;
+    }
+    if (a.indexOf('medDel:') === 0) {
+      var id = a.slice(7),
+        md = medById(id);
+      if (!md || (MEDS.length > 1 && medUse(id)) || sylUse(id)) return false;
+      if (
+        MEDS.length === 1 &&
+        CLS12.some(function (c) {
+          return SEC(c).length;
+        })
+      )
+        return false;
+      setupReq(
+        'setup_change',
+        { change: 'medium.remove', mediumId: id },
+        'Remove medium: ' + medName(md),
+        'School profile · mediums',
+      ).then(function () {
+        render(true);
+      }, quiet);
+      return true;
+    }
+    if (a.indexOf('secMedSet:') === 0) {
+      var z = a.slice(10).split('~'),
+        q = z[0].split('-'),
+        cs = q[0] + '|' + q.slice(1).join('-'),
+        sid = IDS.sec[cs];
+      if (!sid) return false;
+      setupReq(
+        'setup_change',
+        {
+          change: 'section.update',
+          sectionId: sid,
+          schoolMediumId: z[1],
+          cls: CLN(+q[0]) + '-' + cs.split('|')[1],
+        },
+        'Section medium: ' + CLN(+q[0]) + '-' + cs.split('|')[1],
+        'Academic setup · sections',
+      ).then(function () {
+        S.stack.pop();
+        render(true);
+      }, quiet);
+      return true;
+    }
+    if (!/^(sylUse|chAddOk$|chEdOk:|chDelOk:|sylPub:)/.test(a)) return false;
+    cur = sylCur();
+    if (!cur) return false;
+    y = cur.y;
+    if (y.lazy) return true; /* its chapters are still loading */
+    if (a.indexOf('sylUse:') === 0) {
+      if (y.ch.length) return false; /* the design asks before replacing chapters */
+      a = 'sylUseOk:' + a.slice(7);
+    }
+    if (a.indexOf('sylUseOk:') === 0) {
+      var bid = a.slice(9),
+        replace = y.ch.length > 0;
+      write(
+        sylEnsure(cur).then(function () {
+          return http('POST', sp('/syllabi/' + y.id + '/import'), {
+            bookId: bid,
+            replace: replace,
+          });
+        }),
+        function (full) {
+          sylFill(y, full);
+          closeSheet();
+          if (curKey().indexOf('sylbooks:') === 0) S.stack.pop();
+          render();
+          if (y.ch.length) toast(y.ch.length + ' chapters copied');
+        },
+      );
+      return true;
+    }
+    if (a === 'chAddOk' || a.indexOf('chEdOk:') === 0) {
+      x = chRead();
+      if (!x) return true; /* chRead showed what is missing */
+      var data = { title: x.t, chapterNo: x.no || null, section: x.sc || null, topics: x.tp };
+      if (a === 'chAddOk') {
+        write(
+          sylEnsure(cur).then(function () {
+            return http('POST', sp('/syllabi/' + y.id + '/chapters'), data);
+          }),
+          function (c) {
+            y.ch.push(sylChapter(c));
+            closeSheet();
+            render(true);
+            toast('Chapter added');
+          },
+        );
+      } else {
+        i = +a.slice(7);
+        write(
+          http('PATCH', sp('/syllabi/' + y.id + '/chapters/' + y.ch[i].id), data),
+          function (c) {
+            y.ch[i] = sylChapter(c);
+            closeSheet();
+            render(true);
+            toast('Chapter saved');
+          },
+        );
+      }
+      return true;
+    }
+    if (a.indexOf('chDelOk:') === 0) {
+      i = +a.slice(8);
+      var gone = y.ch[i];
+      write(
+        http('DELETE', sp('/syllabi/' + y.id + '/chapters/' + gone.id)).then(function () {
+          y.ch.splice(i, 1);
+          /* a published syllabus with no chapters left goes back to draft (the API does it too) */
+          if (!y.ch.length && y.st === 'pub') y.st = 'draft';
+        }),
+        function () {
+          closeSheet();
+          render(true);
+          toast('Chapter deleted');
+        },
+      );
+      return true;
+    }
+    if (a.indexOf('sylPub:') === 0) {
+      var on = a === 'sylPub:1';
+      if (on && !y.ch.length) return false;
+      /* drafts are the Admin's own; publishing and unpublishing are approved like setup changes */
+      setupReq(
+        'setup_change',
+        { change: on ? 'syllabus.publish' : 'syllabus.unpublish', syllabusId: y.id },
+        (on ? 'Publish syllabus' : 'Unpublish syllabus') + (y.sub ? ': ' + y.sub : ''),
+        'Syllabus',
+      ).then(function () {
+        render(true);
+      }, quiet);
+      return true;
+    }
+    return false;
+  }
+
+  /* Academic setup actions the design applies on its own: sent as requests instead. */
+  function setupAct1(a) {
+    var x;
+    /* the prototype's "Approve now (prototype bypass)": only the Principal or VP approve */
+    if (a.indexOf('chgBypass:') === 0) {
+      toast('Waiting for the Principal or Vice Principal to approve');
+      return true;
+    }
+    /* withdraw: the request is cancelled in the API too */
+    if (a.indexOf('chgDrop:') === 0) {
+      x = (window.CHG || []).find(function (y) {
+        return y.id === a.slice(8);
+      });
+      if (x && x.sid && x.status === 'pending')
+        http('POST', sp('/approvals/' + x.sid + '/cancel')).then(quiet, function (e) {
+          say(msg(e));
+        });
+      return false;
+    }
+    if (a === 'fssave') {
+      toast('Fee structures are not part of this version');
+      return true;
+    }
+    if (a === 'setYearSave') {
+      var D = syDraft(),
+        ys = D.s,
+        ye = D.e;
+      /* the design's own checks and messages */
+      if (!ys || !ye || ye <= ys || ye < todayIso()) return false;
+      var len = (new Date(ye + 'T00:00:00') - new Date(ys + 'T00:00:00')) / 864e5;
+      if (len < 180 || len > 400) return false;
+      var name = IDS.yearName || ys.slice(0, 4) + '–' + ye.slice(2, 4);
+      var yr = IDS.year
+        ? { yearId: IDS.year, name: name, startsOn: ys, endsOn: ye }
+        : { name: name, startsOn: ys, endsOn: ye, status: 'active' };
+      setupReq(
+        'academic_year',
+        Object.assign({ cls: 'All classes', docs: '—' }, yr),
+        (IDS.year ? 'Academic year dates ' : 'Academic year ') + name,
+        'Whole school',
+      ).then(function (applied) {
+        if (applied) return;
+        FS.year = true;
+        fsSave();
+        S.stack.pop();
+        render();
+      }, quiet);
+      return true;
+    }
+    if (a === 'setDaysSave') {
+      if (!IDS.year) return false;
+      var keys = ['days', 'from', 'to', 'tim', 'stf', 'slots', 'sat2', 'sat4'];
+      return viaDesign(
+        function () {
+          var o = {};
+          keys.forEach(function (k) {
+            o[k] = SETUP[k];
+          });
+          return JSON.parse(JSON.stringify(o));
+        },
+        function (o) {
+          keys.forEach(function (k) {
+            SETUP[k] = o[k];
+          });
+        },
+        function (now) {
+          var m = function (t) {
+              var q = String(t).split(':');
+              return +q[0] * 60 + +q[1];
+            },
+            span = m(now.to) - m(now.from),
+            pm = 45,
+            pc = Math.min(15, Math.floor(span / 45));
+          if (pc < 1) {
+            pm = Math.max(10, Math.min(120, span));
+            pc = 1;
+          }
+          setupReq(
+            'setup_change',
+            {
+              change: 'timings',
+              academicYearId: IDS.year,
+              workingDays: DAY3.map(function (d, i) {
+                return now.days[d] ? i + 1 : 0;
+              }).filter(Boolean),
+              dayStart: now.from,
+              dayEnd: now.to,
+              periodMinutes: pm,
+              periodCount: pc,
+              cls: 'All classes',
+            },
+            'Working days and timings',
+          ).then(quiet, quiet);
+        },
+      );
+    }
+    if (a.indexOf('subAddOk:') === 0 || a.indexOf('subRm:') === 0) {
+      var c = +a.slice(a.indexOf(':') + 1).split('~')[0],
+        cid = IDS.cls[c];
+      if (!cid) return false;
+      return viaDesign(
+        function () {
+          return {
+            names: subjFor(c).slice(),
+            c: CSUBJ[c] || null,
+            s: CSUBJS[c] || null,
+            sub: SUBJ.slice(),
+            cust: SUBJ_CUSTOM.slice(),
+          };
+        },
+        function (o) {
+          if (o.c) CSUBJ[c] = o.c;
+          else delete CSUBJ[c];
+          if (o.s) CSUBJS[c] = o.s;
+          else delete CSUBJS[c];
+          SUBJ.length = 0;
+          [].push.apply(SUBJ, o.sub);
+          SUBJ_CUSTOM.length = 0;
+          [].push.apply(SUBJ_CUSTOM, o.cust);
+        },
+        function (now) {
+          setupReq(
+            'setup_change',
+            { change: 'class.subjects', classId: cid, subjectNames: now.names, cls: CLN(c) },
+            'Subjects of ' + CLN(c),
+          ).then(quiet, quiet);
+        },
+      );
+    }
+    return false;
+  }
+
   BR.act1 = function (a) {
     if (!S.role) return false;
+    if (sylAct1(a)) return true;
+    if (setupAct1(a)) return true;
+    if (/^(chgDrop:|setDaysSave$|subAddOk:|subRm:)/.test(a)) return false;
+    if (a === 'brSecOk') {
+      nsCreate();
+      return true;
+    }
+    if (a === 'brSecNo') {
+      LV.h.closeSheet();
+      render(true);
+      return true;
+    }
+    if (a === 'nAllRead' || a.indexOf('nOpen:') === 0) lvRead(a);
+    if (/^lv[A-Z]/.test(a) && lvAct(a)) return true;
+    if (/^(at[A-Z]|ath[A-Z]|allP$|submitAtt$)/.test(a) && atAct(a)) return true;
+    if (a.indexOf('sndel:') === 0 && snDel(a)) return true;
+    if (a.indexOf('rmDo:hol:') === 0 && holRemove(a)) return true;
+    if (a === 'saveEv' && evSave()) return true;
     if (a.indexOf('approve:') === 0 || a.indexOf('reject:') === 0) return apDecide(a, 1);
     /* Download credentials (Login details, right after adding a student or staff member) */
     if (a === 'rqdl') {
@@ -2527,8 +6691,12 @@
   BR.act2 = function (a) {
     var P2 = window.__P2;
     if (!P2) return false;
+    if (/^lv[A-Z]/.test(a) && lvAct(a)) return true;
     /* approve: opens the "Are you sure" sheet (prototype); approveY: and reject: decide */
     if (a.indexOf('approveY:') === 0 || a.indexOf('reject:') === 0) return apDecide(a, 2);
+    if (a === 'publish' && ntPublish()) return true;
+    if (a.indexOf('ntRm:') === 0) return ntRemove(a.slice(5));
+    if (a === 'saveEv' && evSave()) return true;
     if (a === 'roles') {
       BR.rolesSheet();
       return true;
@@ -2752,7 +6920,7 @@
   };
   /* For API text only (already escaped by htmlSafe): its entities stay, anything else is escaped. */
   function escH(v) {
-    return String(v).replace(/&(?!(?:lt|gt|quot);)|[<>"]/g, escChar);
+    return String(v).replace(/&(?!(?:lt|gt|quot|#38|#39);)|[<>"']/g, escChar);
   }
   /* Sheet rows for the school switcher (Principal with Admin workspaces). */
   function schoolRows() {
@@ -2857,4 +7025,185 @@
       },
     );
   };
+
+  /* --- Principal and VP side, registration included: date boxes open the app's calendar (as on the
+     Admin side) instead of the browser's (user's request 2026-12-08). The box keeps its value, min
+     and max, and the usual input and change events fire. --- */
+  var DP = null;
+  var DPM =
+    'January February March April May June July August September October November December'.split(
+      ' ',
+    );
+  function dpClose() {
+    if (DP) DP.el.remove();
+    DP = null;
+  }
+  function dpBtn(k, text, off, cls) {
+    return (
+      '<button type="button" data-dp="' +
+      k +
+      '"' +
+      (off ? ' disabled' : '') +
+      (cls ? ' class="' + cls + '"' : '') +
+      '>' +
+      text +
+      '</button>'
+    );
+  }
+  function dpDraw() {
+    var d = DP,
+      y = d.y,
+      m = d.m,
+      ym = y * 12 + m,
+      lo = +d.min.slice(0, 4) * 12 + +d.min.slice(5, 7) - 1,
+      hi = +d.max.slice(0, 4) * 12 + +d.max.slice(5, 7) - 1,
+      iso = function (day) {
+        return y + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + day).slice(-2);
+      },
+      h = '',
+      i;
+    if (d.view === 'y') {
+      for (i = Math.floor(lo / 12); i <= Math.floor(hi / 12); i++)
+        h += dpBtn('y:' + i, i, false, i === y ? 'on' : '');
+      h =
+        '<div class="calh" style="justify-content:center"><b>Choose year</b></div><div class="calm tpg" style="max-height:340px;overflow:auto">' +
+        h +
+        '</div>';
+    } else if (d.view === 'm') {
+      for (i = 0; i < 12; i++)
+        h += dpBtn(
+          'm:' + i,
+          DPM[i].slice(0, 3),
+          y * 12 + i < lo || y * 12 + i > hi,
+          i === m ? 'on' : '',
+        );
+      h =
+        '<div class="calh" style="justify-content:center">' +
+        dpBtn('years', y + ' ▾', false) +
+        '</div><div class="calm">' +
+        h +
+        '</div>';
+    } else {
+      for (i = new Date(y, m, 1).getDay(); i > 0; i--) h += '<span></span>';
+      for (i = 1; i <= new Date(y, m + 1, 0).getDate(); i++)
+        h += dpBtn(
+          'd:' + iso(i),
+          i,
+          iso(i) < d.min || iso(i) > d.max,
+          iso(i) === d.input.value ? 'on' : iso(i) === atToday() ? 'td' : '',
+        );
+      h =
+        '<div class="calh">' +
+        dpBtn('nav:-1', '‹', ym <= lo) +
+        dpBtn('years', DPM[m] + ' ' + y + ' ▾', false) +
+        dpBtn('nav:1', '›', ym >= hi) +
+        '</div><div class="calg">' +
+        ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+          .map(function (w) {
+            return '<i>' + w + '</i>';
+          })
+          .join('') +
+        h +
+        '</div><div class="calf">' +
+        dpBtn('d:', 'Clear', false) +
+        (atToday() < d.min || atToday() > d.max ? '' : dpBtn('d:' + atToday(), 'Today')) +
+        '</div>';
+    }
+    d.el.innerHTML =
+      '<div class="calp" role="dialog" aria-modal="true" aria-label="Choose date">' + h + '</div>';
+    /* The wide "Month Year" and "Year" buttons need more room than the arrows. */
+    var wide = d.el.querySelector('.calh [data-dp="years"]');
+    if (wide) wide.style.cssText = 'width:auto;padding:0 10px;font-size:15px;font-weight:700';
+  }
+  function dpOpen(input) {
+    dpClose();
+    var min = input.min || '1940-01-01',
+      max = input.max || +atToday().slice(0, 4) + 6 + '-12-31',
+      at = input.value || atToday();
+    if (at < min) at = min;
+    if (at > max) at = max;
+    var el = document.createElement('div');
+    el.className = 'calov';
+    DP = { input: input, el: el, min: min, max: max, y: +at.slice(0, 4), m: +at.slice(5, 7) - 1 };
+    /* An empty box far in the past (date of birth) starts at the year list. */
+    if (!input.value && max < atToday()) DP.view = 'y';
+    el.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.target === el) return dpClose();
+      var b = ev.target.closest('[data-dp]');
+      if (!b) return;
+      var k = b.getAttribute('data-dp'),
+        c = k.split(':')[0],
+        v = k.slice(c.length + 1);
+      if (c === 'd') {
+        var box = DP.input;
+        dpClose();
+        box.value = v;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      if (c === 'years') DP.view = 'y';
+      if (c === 'y') {
+        DP.y = +v;
+        DP.view = 'm';
+      }
+      if (c === 'm') {
+        DP.m = +v;
+        DP.view = '';
+      }
+      if (c === 'nav') {
+        var n = new Date(DP.y, DP.m + +v, 1);
+        DP.y = n.getFullYear();
+        DP.m = n.getMonth();
+      }
+      dpDraw();
+    });
+    input.parentNode.appendChild(el);
+    dpDraw();
+  }
+  function dpBox(ev) {
+    var t = ev.target,
+      role = typeof S !== 'undefined' && S && S.role;
+    if (!t || t.tagName !== 'INPUT' || t.type !== 'date') return null;
+    return !role || role === 'principal' || role === 'vp' ? t : null;
+  }
+  /* The unit tests run the bridge with a window that takes no listeners. */
+  if (window.addEventListener) {
+    /* A read-only date box opens no browser calendar; it has to be set before the click. */
+    ['pointerdown', 'focusin'].forEach(function (type) {
+      window.addEventListener(
+        type,
+        function (ev) {
+          var t = dpBox(ev);
+          if (t) t.readOnly = true;
+        },
+        true,
+      );
+    });
+    window.addEventListener(
+      'click',
+      function (ev) {
+        var t = dpBox(ev);
+        if (!t || t.disabled) return;
+        ev.preventDefault();
+        t.readOnly = true;
+        dpOpen(t);
+      },
+      true,
+    );
+    window.addEventListener(
+      'keydown',
+      function (ev) {
+        if (DP && ev.key === 'Escape') return dpClose();
+        var t = dpBox(ev);
+        if (t && (ev.key === 'Enter' || ev.key === ' ')) {
+          ev.preventDefault();
+          dpOpen(t);
+        }
+      },
+      true,
+    );
+  }
 })();

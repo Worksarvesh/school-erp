@@ -20,8 +20,11 @@ const W = 412,
   H = 915;
 const OUT = join(here, 'out', mode);
 const DESIGN_URL = 'http://localhost:5181/original.html';
+// PROOF_APP_URL: the live app elsewhere, when :5180 is already taken by another server.
 const APP_URL =
-  mode === 'off' ? 'http://localhost:5181/index.html' : 'http://localhost:5180/index.html';
+  mode === 'off'
+    ? 'http://localhost:5181/index.html'
+    : (process.env.PROOF_APP_URL ?? 'http://localhost:5180/index.html');
 const THEMES = mode === 'off' ? ['dark', 'light'] : ['dark'];
 const ROLES = ['principal', 'vp', 'admin', 'teacher', 'staff'];
 
@@ -226,7 +229,9 @@ async function capture(group, screen, nav) {
   );
   await Promise.all([settle(da), settle(aa)]);
   const [sd, sa] = await Promise.all([da.eval(SNAP), aa.eval(SNAP)]);
-  const rec = { group, screen, errors: err, segments: [] };
+  // CSP refusals in the app page (any frame) since the last screen.
+  const csp = aa.csp.splice(0).map((t) => t.slice(0, 200));
+  const rec = { group, screen, errors: err, segments: [], csp };
   if (mode === 'off') {
     rec.domEqual = sd.dom === sa.dom;
     if (!rec.domEqual) {
@@ -272,7 +277,7 @@ async function capture(group, screen, nav) {
         ? 'struct-same'
         : 'STRUCT-DIFF';
   console.log(
-    `${group.padEnd(16)} ${screen.padEnd(26)} ${flag} ${rec.diffPixels}px${err[0] || err[1] ? ' ERR ' + JSON.stringify(err) : ''}`,
+    `${group.padEnd(16)} ${screen.padEnd(26)} ${flag} ${rec.diffPixels}px${err[0] || err[1] ? ' ERR ' + JSON.stringify(err) : ''}${csp.length ? ' CSP ' + JSON.stringify(csp) : ''}`,
   );
 }
 
@@ -328,6 +333,8 @@ const summary = {
   segments: results.reduce((s, r) => s + r.segments.length, 0),
   differing: bad.length,
   pageErrors: { design: design.errors.length, app: appB.errors.length },
+  cspViolations: results.reduce((n, r) => n + r.csp.length, 0),
+  cspSample: [...new Set(results.flatMap((r) => r.csp))].slice(0, 10),
   errorsSample: { design: design.errors.slice(0, 10), app: appB.errors.slice(0, 10) },
 };
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ summary, results }, null, 1));

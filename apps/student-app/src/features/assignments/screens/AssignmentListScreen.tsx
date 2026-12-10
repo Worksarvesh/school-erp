@@ -14,7 +14,7 @@ import {
   scaled,
   MAX_FONT_SCALE,
 } from '@school-erp/ui';
-import { mockAssignments, type MockAssignment } from '@/mock/assignments';
+import type { MockAssignment } from '@/mock/assignments';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
 import {
@@ -23,7 +23,8 @@ import {
   OptionSheet,
   type FilterKind,
 } from '../components/AssignmentSheets';
-import { assignmentTab, sameDay, useSubmissions, type AssignmentTab } from '../submissions';
+import { assignmentTab, sameDay, type AssignmentTab } from '../submissions';
+import { useAssignments } from '../useAssignments';
 
 const TABS: readonly AssignmentTab[] = ['upcoming', 'past', 'submitted'];
 const LINK_BLUE = '#2563EB';
@@ -74,8 +75,15 @@ export function AssignmentListScreen() {
   const { colors } = theme;
 
   const today = useMemo(() => new Date(), []);
-  const all = useMemo(() => mockAssignments(today), [today]);
-  const submissions = useSubmissions((s) => s.submissions);
+  const {
+    live,
+    loading,
+    failed,
+    retry,
+    assignments: all,
+    submissions,
+    marks,
+  } = useAssignments(today);
 
   const [tab, setTab] = useState<AssignmentTab>('upcoming');
   const [query, setQuery] = useState('');
@@ -208,17 +216,21 @@ export function AssignmentListScreen() {
               style={[styles.tab, active && styles.tabActive]}
             >
               <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                {t(`tabs.${key}`)}
+                {live && key === 'submitted' ? t('tabs.done') : t(`tabs.${key}`)}
               </Text>
             </Pressable>
           );
         })}
       </View>
 
-      {visible.length === 0 ? (
+      {loading ? (
+        <StateView state="loading" />
+      ) : failed ? (
+        <StateView state="error" actionLabel={t('common:actions.retry')} onAction={retry} />
+      ) : visible.length === 0 ? (
         <StateView
           state="empty"
-          title={tab === 'submitted' ? t('empty.submitted') : t('empty.none')}
+          title={tab === 'submitted' && !live ? t('empty.submitted') : t('empty.none')}
           description={query || filter ? t('empty.tryAnother') : undefined}
         />
       ) : (
@@ -265,7 +277,9 @@ export function AssignmentListScreen() {
                     {submission ? (
                       <View style={[styles.status, styles.statusDone]}>
                         <Text style={[styles.statusText, styles.statusTextDone]}>
-                          {t('card.submittedOn', { date: dayMonth(submission.submittedOn) })}
+                          {!live
+                            ? t('card.submittedOn', { date: dayMonth(submission.submittedOn) })
+                            : t('card.doneOn', { date: dayMonth(submission.submittedOn) })}
                         </Text>
                       </View>
                     ) : tab === 'past' ? (
@@ -277,6 +291,11 @@ export function AssignmentListScreen() {
                     ) : null}
                   </View>
                   <Text style={styles.chapter}>{a.chapter}</Text>
+                  {marks[a.id] != null ? (
+                    <Text style={styles.chapter}>
+                      {t('card.marksGot', { marks: marks[a.id], total: a.totalMarks })}
+                    </Text>
+                  ) : null}
                 </Pressable>
                 <View style={styles.descriptionRow}>
                   <Text style={styles.description} numberOfLines={open ? undefined : 2}>

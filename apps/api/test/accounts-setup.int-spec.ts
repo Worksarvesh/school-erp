@@ -3,7 +3,7 @@
  * - usernames SCH<school><code><number> per school and role code, never repeated, even in parallel
  * - 6-character temporary passwords: shown once, must be replaced at first sign-in
  * - Principal-only Admin / Vice Principal accounts; Admin adds teachers, staff and students
- * - every new Admin gets a school of their own (Admin workspace) that starts empty
+ * - a new Admin joins the Principal's school (no Admin workspace since 2026-12-09)
  * - academic years, timings, classes, sections, subjects; students enrolled in sections
  * - password resets; deactivation removes school access; nothing crosses schools
  */
@@ -43,10 +43,8 @@ const as = (auth: string) => ({
   patch: (path: string, body: object) => http().patch(path).set('Authorization', auth).send(body),
   put: (path: string, body: object) => http().put(path).set('Authorization', auth).send(body),
 });
-// Admin workspace codes come from school_code_seq; beforeAll starts it at 9100.
-const WS_CODE = 'sch9100';
-/** The school the Admin works in: the main school A until the first Admin (workspace) exists. */
-let HOME = SCHOOL_A;
+/** The school the Admin works in: the Principal's school (decisions 2026-12-09). */
+const HOME = SCHOOL_A;
 const a = (path: string) => `/v1/schools/${HOME}${path}`;
 const main = (path: string) => `/v1/schools/${SCHOOL_A}${path}`;
 const login = (identifier: string, password: string) =>
@@ -66,7 +64,6 @@ async function activate(username: string, temporaryPassword: string): Promise<st
 
 let adminAuth: string;
 let admin2Auth: string;
-let WS_2: string;
 let yearId: string;
 let sectionA8: string;
 
@@ -100,49 +97,52 @@ afterAll(async () => {
 });
 
 describe('Admin and Vice Principal accounts (Principal only)', () => {
-  it('gives each new Admin a school of their own: SCH9100A0001, then SCH9101A0001', async () => {
+  it("adds each new Admin to the Principal's school: SCH9001A0001, then SCH9001A0002", async () => {
     const first = await as(principalA)
       .post(main('/staff'), { fullName: 'Kavita Joshi', staffType: 'admin', mobile: '9876500001' })
       .expect(201);
-    expect(first.body.credentials.username).toBe('SCH9100A0001');
-    expect(first.body.schoolId).not.toBe(SCHOOL_A);
+    expect(first.body.credentials.username).toBe('SCH9001A0001');
+    expect(first.body.schoolId).toBe(SCHOOL_A);
     expect(first.body.credentials.temporaryPassword).toEqual(TEMP);
     expect(first.body.staff).toMatchObject({
       fullName: 'Kavita Joshi',
       staffType: 'admin',
       mobile: '+919876500001',
-      username: 'SCH9100A0001',
+      username: 'SCH9001A0001',
       status: 'active',
     });
-    const { rows: ws } = await owner.query<{ code: string; parent: string; name: string }>(
-      `SELECT code, parent_school_id AS parent, name FROM schools WHERE id = $1`,
-      [first.body.schoolId],
+    // No Admin workspace: the membership and staff record are in school A.
+    const { rows: ws } = await owner.query(
+      `SELECT id FROM schools WHERE parent_school_id IS NOT NULL`,
     );
-    expect(ws[0]).toEqual({ code: WS_CODE, parent: SCHOOL_A, name: 'School A · Kavita Joshi' });
+    expect(ws).toEqual([]);
+    const { rows: m } = await owner.query<{ school_id: string; role: string }>(
+      `SELECT m.school_id, m.role FROM school_memberships m JOIN users u ON u.id = m.user_id
+       WHERE u.username = 'sch9001a0001'`,
+    );
+    expect(m).toEqual([{ school_id: SCHOOL_A, role: 'school_admin' }]);
     // The password is never stored in plain text.
     const { rows } = await owner.query<{ password_hash: string; must_change_password: boolean }>(
       `SELECT c.password_hash, c.must_change_password FROM credentials c
-       JOIN users u ON u.id = c.user_id WHERE u.username = 'sch9100a0001'`,
+       JOIN users u ON u.id = c.user_id WHERE u.username = 'sch9001a0001'`,
     );
     expect(rows[0]!.password_hash).toMatch(/^\$argon2id\$/);
     expect(rows[0]!.must_change_password).toBe(true);
 
-    adminAuth = await activate('sch9100a0001', first.body.credentials.temporaryPassword);
+    adminAuth = await activate('sch9001a0001', first.body.credentials.temporaryPassword);
 
     const second = await as(principalA)
       .post(main('/staff'), { fullName: 'Second Admin', staffType: 'admin' })
       .expect(201);
-    expect(second.body.credentials.username).toBe('SCH9101A0001');
-    WS_2 = second.body.schoolId as string;
-    admin2Auth = await activate('sch9101a0001', second.body.credentials.temporaryPassword);
+    expect(second.body.credentials.username).toBe('SCH9001A0002');
+    expect(second.body.schoolId).toBe(SCHOOL_A);
+    admin2Auth = await activate('sch9001a0002', second.body.credentials.temporaryPassword);
     // A Vice Principal stays in the school the Principal adds them to.
     const vp = await as(principalA)
       .post(main('/staff'), { fullName: 'Meera Kulkarni', staffType: 'vice_principal' })
       .expect(201);
     expect(vp.body.credentials.username).toBe('SCH9001VP0001');
     expect(vp.body.schoolId).toBe(SCHOOL_A);
-    // From here on the Admin works in their own school.
-    HOME = first.body.schoolId as string;
   });
 
   it('refuses an Admin who tries to add an Admin or a Vice Principal', async () => {
@@ -158,7 +158,7 @@ describe('Admin and Vice Principal accounts (Principal only)', () => {
     const res = await as(principalB)
       .post(`/v1/schools/${SCHOOL_B}/staff`, { fullName: 'Admin B', staffType: 'admin' })
       .expect(201);
-    expect(res.body.credentials.username).toBe('SCH9102A0001');
+    expect(res.body.credentials.username).toBe('SCH9002A0001');
     const vp = await as(principalB)
       .post(`/v1/schools/${SCHOOL_B}/staff`, { fullName: 'VP B', staffType: 'vice_principal' })
       .expect(201);
@@ -213,7 +213,11 @@ describe('first sign-in with a temporary password', () => {
 
 describe('academic setup', () => {
   it('creates a year, its timings, classes with sections, and subjects', async () => {
-    const year = await as(adminAuth)
+    // Since 2026-12-09 the Admin asks through approvals (setup_change); the Principal writes.
+    await as(adminAuth)
+      .post(a('/academic-years'), { name: 'X', startsOn: '2026-04-01', endsOn: '2027-03-31' })
+      .expect(403);
+    const year = await as(principalA)
       .post(a('/academic-years'), {
         name: '2026–27',
         startsOn: '2026-04-01',
@@ -223,11 +227,11 @@ describe('academic setup', () => {
       .expect(201);
     yearId = year.body.id;
     expect(year.body).toMatchObject({ startsOn: '2026-04-01', status: 'active' });
-    await as(adminAuth)
+    await as(principalA)
       .post(a('/academic-years'), { name: 'Bad', startsOn: '2027-03-31', endsOn: '2026-04-01' })
       .expect(400);
 
-    const tooLong = await as(adminAuth)
+    const tooLong = await as(principalA)
       .put(a(`/academic-years/${yearId}/timings`), {
         workingDays: [1, 2, 3, 4, 5, 6],
         dayStart: '08:00',
@@ -237,7 +241,7 @@ describe('academic setup', () => {
       })
       .expect(400);
     expect(tooLong.body.error.code).toBe('periods_do_not_fit');
-    const timings = await as(adminAuth)
+    const timings = await as(principalA)
       .put(a(`/academic-years/${yearId}/timings`), {
         workingDays: [6, 1, 2, 3, 4, 5],
         dayStart: '08:10',
@@ -248,7 +252,7 @@ describe('academic setup', () => {
       .expect(200);
     expect(timings.body).toMatchObject({ workingDays: [1, 2, 3, 4, 5, 6], dayStart: '08:10' });
 
-    const bulk = await as(adminAuth)
+    const bulk = await as(principalA)
       .post(a('/classes/bulk'), {
         academicYearId: yearId,
         classes: [
@@ -260,7 +264,7 @@ describe('academic setup', () => {
       .expect(201);
     expect(bulk.body).toEqual({ classesCreated: 2, sectionsCreated: 4 });
     // Running it again creates nothing twice.
-    const again = await as(adminAuth)
+    const again = await as(principalA)
       .post(a('/classes/bulk'), {
         academicYearId: yearId,
         classes: [{ name: 'Class 8', grade: 8 }],
@@ -269,7 +273,7 @@ describe('academic setup', () => {
       .expect(201);
     expect(again.body).toEqual({ classesCreated: 0, sectionsCreated: 1 });
 
-    const sections = await as(adminAuth)
+    const sections = await as(principalA)
       .get(a(`/sections?academicYearId=${yearId}`))
       .expect(200);
     expect(
@@ -279,24 +283,24 @@ describe('academic setup', () => {
     ).toEqual(['Class 8-A', 'Class 8-B', 'Class 8-C', 'Class 9-A', 'Class 9-B']);
     sectionA8 = sections.body.items[0].id;
 
-    const math = await as(adminAuth)
+    const math = await as(principalA)
       .post(a('/subjects'), { name: 'Mathematics', code: 'MATH' })
       .expect(201);
-    await as(adminAuth).post(a('/subjects'), { name: 'Maths again', code: 'MATH' }).expect(409);
-    const classes = await as(adminAuth).get(a('/classes')).expect(200);
+    await as(principalA).post(a('/subjects'), { name: 'Maths again', code: 'MATH' }).expect(409);
+    const classes = await as(principalA).get(a('/classes')).expect(200);
     const class8 = classes.body.items[0].id;
-    const set = await as(adminAuth)
+    const set = await as(principalA)
       .put(a(`/classes/${class8}/subjects`), { subjectIds: [math.body.id] })
       .expect(200);
     expect(set.body.items).toEqual([expect.objectContaining({ code: 'MATH' })]);
   });
 
-  it('lets every staff member read the setup but only Principal and Admin change it', async () => {
+  it('lets every staff member read the setup but only the Principal change it', async () => {
     const teacher = await as(adminAuth)
       .post(a('/staff'), { fullName: 'Rahul Deshmukh', staffType: 'teaching' })
       .expect(201);
-    expect(teacher.body.credentials.username).toBe('SCH9100TS0001');
-    const teacherAuth = await activate('SCH9100TS0001', teacher.body.credentials.temporaryPassword);
+    expect(teacher.body.credentials.username).toBe('SCH9001TS0001');
+    const teacherAuth = await activate('SCH9001TS0001', teacher.body.credentials.temporaryPassword);
     await as(teacherAuth).get(a('/classes')).expect(200);
     await as(teacherAuth).post(a('/classes'), { name: 'Class 10', grade: 10 }).expect(403);
     await as(teacherAuth).get(a('/staff')).expect(403);
@@ -317,7 +321,7 @@ describe('academic setup', () => {
     const mine = await as(teacherAuth).get(a('/staff/me')).expect(200);
     expect(mine.body.staff).toMatchObject({
       fullName: 'Rahul Deshmukh',
-      username: 'SCH9100TS0001',
+      username: 'SCH9001TS0001',
     });
   });
 });
@@ -347,13 +351,13 @@ describe('non-teaching staff and designations', () => {
         designationId: lab.body.id,
       })
       .expect(201);
-    expect(res.body.credentials.username).toBe('SCH9100NTS0001');
+    expect(res.body.credentials.username).toBe('SCH9001NTS0001');
     expect(res.body.staff.designation).toEqual({ id: lab.body.id, name: 'Lab assistant' });
   });
 });
 
 describe('students', () => {
-  it('admits and enrols a student; the first username is SCH9100S0001', async () => {
+  it('admits and enrols a student; the first username is SCH9001S0001', async () => {
     const res = await as(adminAuth)
       .post(a('/students'), {
         fullName: 'Aarav Bhoyar',
@@ -365,7 +369,7 @@ describe('students', () => {
         rollNumber: 1,
       })
       .expect(201);
-    expect(res.body.credentials.username).toBe('SCH9100S0001');
+    expect(res.body.credentials.username).toBe('SCH9001S0001');
     expect(res.body.student).toMatchObject({
       status: 'active',
       dateOfBirth: '2013-05-14',
@@ -385,7 +389,7 @@ describe('students', () => {
       .expect(409);
     // A failed admission leaves no account behind.
     const { rows } = await owner.query(
-      `SELECT count(*)::int AS n FROM users WHERE username LIKE 'sch9100s%'`,
+      `SELECT count(*)::int AS n FROM users WHERE username LIKE 'sch9001s%'`,
     );
     expect(rows[0].n).toBe(1);
   });
@@ -401,7 +405,7 @@ describe('students', () => {
     const names = results.map((r) => r.body.credentials.username as string);
     expect(new Set(names).size).toBe(6);
     for (const name of names) {
-      expect(name).toMatch(/^SCH9100S\d{4}$/);
+      expect(name).toMatch(/^SCH9001S\d{4}$/);
     }
   });
 
@@ -451,11 +455,11 @@ describe('password reset and deactivation', () => {
       .post(a(`/staff/${teacher.id}/reset-password`), { reason: 'Forgot it' })
       .expect(201);
     expect(res.body.credentials).toEqual({
-      username: 'SCH9100TS0001',
+      username: 'SCH9001TS0001',
       temporaryPassword: TEMP,
     });
-    await login('SCH9100TS0001', NEW_PASSWORD).expect(401);
-    const signedIn = await login('SCH9100TS0001', res.body.credentials.temporaryPassword).expect(
+    await login('SCH9001TS0001', NEW_PASSWORD).expect(401);
+    const signedIn = await login('SCH9001TS0001', res.body.credentials.temporaryPassword).expect(
       200,
     );
     expect(signedIn.body.mustChangePassword).toBe(true);
@@ -574,7 +578,6 @@ describe('mandatory password change at first sign-in', () => {
         fullName: 'First Login VP',
         staffType: 'vice_principal',
       }),
-      // Admins are added from the main school (each gets a workspace of their own).
       await as(principalA).post(main('/staff'), {
         fullName: 'First Login Admin',
         staffType: 'admin',
@@ -595,7 +598,6 @@ describe('mandatory password change at first sign-in', () => {
     ];
     for (const res of created) {
       expect(res.status).toBe(201);
-      // The school the account belongs to (a new Admin's is their own workspace).
       const own = (path: string) =>
         `/v1/schools/${(res.body.schoolId as string | undefined) ?? HOME}${path}`;
       const { username, temporaryPassword } = res.body.credentials;
@@ -680,81 +682,68 @@ describe('database guards on account issuing', () => {
   });
 });
 
-describe('Admin workspaces: one Admin, one school', () => {
-  it('starts a new Admin at zero, whatever the other Admin has added', async () => {
-    const mine = await as(adminAuth).get(a('/students')).expect(200);
-    expect(mine.body.items.length).toBeGreaterThan(0);
-    const w2 = (path: string) => `/v1/schools/${WS_2}${path}`;
-    expect((await as(admin2Auth).get(w2('/students')).expect(200)).body.items).toEqual([]);
-    expect((await as(admin2Auth).get(w2('/classes')).expect(200)).body.items).toEqual([]);
-    expect((await as(admin2Auth).get(w2('/academic-years')).expect(200)).body.items).toEqual([]);
-    const staff = await as(admin2Auth).get(w2('/staff')).expect(200);
-    expect(staff.body.items.map((x: { staffType: string }) => x.staffType)).toEqual(['admin']);
-
-    // What Admin 2 adds is counted in Admin 2's school only.
-    const t = await as(admin2Auth)
-      .post(w2('/staff'), { fullName: 'Teacher Two', staffType: 'teaching' })
-      .expect(201);
-    expect(t.body.schoolId).toBe(WS_2);
-    expect(t.body.credentials.username).toBe('SCH9101TS0001');
-    const mineStaff = await as(adminAuth).get(a('/staff?staffType=teaching')).expect(200);
-    expect(mineStaff.body.items.map((x: { fullName: string }) => x.fullName)).not.toContain(
-      'Teacher Two',
-    );
+/** An Admin workspace as the 2026-12-03 code opened it (existing ones stay), in school A's context. */
+async function legacyWorkspace(name: string): Promise<string> {
+  const ws = (await owner.query<{ id: string }>(`SELECT gen_random_uuid() AS id`)).rows[0]!.id;
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.school_id', ${SCHOOL_A}, true)`;
+    await tx.$queryRaw`SELECT school_open_admin_workspace(${ws}::uuid, ${name},
+      ${PRINCIPAL_A}::uuid, ARRAY[${PRINCIPAL_A}::uuid], ARRAY[gen_random_uuid()])`;
   });
+  return ws;
+}
 
-  it("never lets one Admin reach another Admin's school or the main school", async () => {
-    const list = await as(adminAuth).get(a('/students')).expect(200);
-    const studentId = list.body.items[0].id as string;
-    await as(admin2Auth).get(a('/students')).expect(404);
-    await as(admin2Auth)
-      .get(a(`/students/${studentId}`))
-      .expect(404);
-    await as(admin2Auth)
-      .patch(a(`/students/${studentId}`), { fullName: 'Changed' })
-      .expect(404);
-    await as(adminAuth).get(`/v1/schools/${WS_2}/staff`).expect(404);
-    await as(adminAuth).get(main('/students')).expect(404);
-    // Through the database too: Admin 2's school context sees none of Admin 1's rows.
+describe("Admins share the Principal's school", () => {
+  it('both Admins see the same school data; nothing reaches school B', async () => {
+    const one = await as(adminAuth).get(a('/students')).expect(200);
+    expect(one.body.items.length).toBeGreaterThan(0);
+    const two = await as(admin2Auth).get(a('/students')).expect(200);
+    expect(two.body.items).toEqual(one.body.items);
+    const studentId = one.body.items[0].id as string;
+    await as(principalB).get(`/v1/schools/${SCHOOL_B}/students/${studentId}`).expect(404);
+    await as(adminAuth).get(`/v1/schools/${SCHOOL_B}/students`).expect(404);
     const seen = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.school_id', ${WS_2}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.school_id', ${SCHOOL_B}, true)`;
       return tx.student.count({ where: { id: studentId } });
     });
     expect(seen).toBe(0);
   });
 
-  it("lists every Admin's school for the Principal, linked to the main school", async () => {
+  it('lists only school A for the Admin and the Principal', async () => {
     const me = await as(principalA).get('/v1/me').expect(200);
-    const schools = me.body.schools as { schoolId: string; parentSchoolId: string | null }[];
-    expect(schools.find((x) => x.schoolId === SCHOOL_A)?.parentSchoolId).toBeNull();
-    for (const ws of [HOME, WS_2]) {
-      expect(schools.find((x) => x.schoolId === ws)?.parentSchoolId).toBe(SCHOOL_A);
-    }
+    expect(me.body.schools.map((x: { schoolId: string }) => x.schoolId)).toEqual([SCHOOL_A]);
     const admin = await as(adminAuth).get('/v1/me').expect(200);
-    expect(admin.body.schools.map((x: { schoolId: string }) => x.schoolId)).toEqual([HOME]);
+    expect(admin.body.schools.map((x: { schoolId: string }) => x.schoolId)).toEqual([SCHOOL_A]);
   });
 
-  it('adds Admins only from the main school', async () => {
+  it('adds no Admin inside an older Admin workspace', async () => {
+    const ws = await legacyWorkspace('Old workspace');
     const res = await as(principalA)
-      .post(a('/staff'), { fullName: 'Nested Admin', staffType: 'admin' })
+      .post(`/v1/schools/${ws}/staff`, { fullName: 'Nested Admin', staffType: 'admin' })
       .expect(409);
     expect(res.body.error.code).toBe('main_school_only');
+    // The Principal still opens it (school switcher).
+    const me = await as(principalA).get('/v1/me').expect(200);
+    const schools = me.body.schools as { schoolId: string; parentSchoolId: string | null }[];
+    expect(schools.find((x) => x.schoolId === ws)?.parentSchoolId).toBe(SCHOOL_A);
+    await as(principalA).get(`/v1/schools/${ws}/staff`).expect(200);
   });
 
   it('refuses school_open_admin_workspace() for anyone but a principal of the main school', async () => {
     const { rows } = await owner.query<{ id: string }>(
-      `SELECT user_id AS id FROM staff WHERE school_id = $1 AND staff_type = 'admin'`,
-      [HOME],
+      `SELECT user_id AS id FROM staff WHERE school_id = $1 AND staff_type = 'admin' LIMIT 1`,
+      [SCHOOL_A],
     );
     const adminUser = rows[0]!.id;
+    const ws = await legacyWorkspace('Another workspace');
     const open = (school: string, actor: string) =>
       prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT set_config('app.school_id', ${school}, true)`;
         await tx.$queryRaw`SELECT school_open_admin_workspace(gen_random_uuid(), 'Sneaky',
           ${actor}::uuid, ARRAY[${actor}::uuid], ARRAY[gen_random_uuid()])`;
       });
-    await expect(open(HOME, adminUser)).rejects.toThrow(/may not add Admin workspaces/);
-    await expect(open(HOME, PRINCIPAL_A)).rejects.toThrow(/added from the main school/);
+    await expect(open(SCHOOL_A, adminUser)).rejects.toThrow(/may not add Admin workspaces/);
+    await expect(open(ws, PRINCIPAL_A)).rejects.toThrow(/added from the main school/);
     await expect(open(SCHOOL_B, PRINCIPAL_A)).rejects.toThrow(/may not add Admin workspaces/);
     await expect(
       prisma.$queryRaw`SELECT school_open_admin_workspace(gen_random_uuid(), 'Sneaky',

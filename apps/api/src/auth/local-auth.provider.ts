@@ -1,6 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AuditService } from '../audit/audit.service.js';
+import { type AuditEntry, AuditService } from '../audit/audit.service.js';
 import { ApiException } from '../common/errors.js';
+import { uuidv7 } from '../common/uuid.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { withUserContext } from '../database/school-context.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { UsersService } from '../users/users.service.js';
 import { ACCESS_TOKEN_TTL_SECONDS, AccessTokenService } from './access-token.service.js';
 import {
@@ -12,7 +16,7 @@ import {
   type RequestMeta,
   type TokenPair,
 } from './auth-provider.js';
-import { CredentialsService } from './credentials.service.js';
+import { CredentialsService, type PasswordCheck } from './credentials.service.js';
 import { normalizeIdentifier, normalizePhone } from './identifier.js';
 import type { Identity } from './identity.js';
 import { LoginFailureLimiter } from './login-failure-limiter.js';
@@ -63,6 +67,7 @@ export class LocalAuthProvider extends AuthProvider {
     private readonly audit: AuditService,
     private readonly otp: OtpService,
     private readonly otpLimiter: OtpRequestLimiter,
+    private readonly prisma: PrismaService,
   ) {
     super();
   }
@@ -108,25 +113,31 @@ export class LocalAuthProvider extends AuthProvider {
       });
       throw invalidOtp();
     }
-    const userId = existing ? existing.userId : await this.users.createVerifiedPhoneUser(phone);
-    if (existing) {
-      await this.users.recordPhoneLogin(userId);
-    }
-
-    const session = await this.sessions.create(userId, input.deviceName, 'school_app');
-    await this.audit.record({
-      action: 'auth.otp_verified',
-      actorUserId: userId,
-      targetType: 'session',
-      targetId: session.sessionId,
-      sessionId: session.sessionId,
-      ip: meta.ip,
-      metadata: { newUser: !existing },
-    });
-    const profile = await this.users.getOwnProfile(userId);
+    const userId = existing ? existing.userId : uuidv7();
+    const { session, fullName } = await this.startSession(
+      userId,
+      async (tx) => {
+        if (existing) {
+          return this.users.recordLoginIn(tx, userId, 'phone');
+        }
+        await this.users.createVerifiedPhoneUserIn(tx, userId, phone);
+        return '';
+      },
+      input.deviceName,
+      'school_app',
+      (sessionId) => ({
+        action: 'auth.otp_verified',
+        actorUserId: userId,
+        targetType: 'session',
+        targetId: sessionId,
+        sessionId,
+        ip: meta.ip,
+        metadata: { newUser: !existing },
+      }),
+    );
     return {
       ...(await this.tokens(userId, session.sessionId, session.refreshToken, session.expiresAt)),
-      user: { id: userId, fullName: profile?.fullName ?? '' },
+      user: { id: userId, fullName },
       mustChangePassword: false,
       isNewUser: !existing,
     };
@@ -142,7 +153,7 @@ export class LocalAuthProvider extends AuthProvider {
     }
 
     const user = identifier ? await this.users.findLoginUser(identifier) : null;
-    let check: 'ok' | 'wrong' | 'expired' = 'wrong';
+    let check: PasswordCheck = 'wrong';
     if (user?.status === 'active') {
       check = await this.credentials.verifyPassword(user.userId, input.password);
     } else {
@@ -151,7 +162,7 @@ export class LocalAuthProvider extends AuthProvider {
 
     // An expired temporary password gets the same answer as a wrong one (no enumeration); the
     // audit entry says why, for the Admin who issues a new one.
-    if (!user || check !== 'ok') {
+    if (!user || (check !== 'ok' && check !== 'ok_temporary')) {
       this.limiter.recordFailure(limitKey);
       await this.audit.record({
         action: 'auth.login_failed',
@@ -163,16 +174,19 @@ export class LocalAuthProvider extends AuthProvider {
     }
 
     this.limiter.reset(limitKey);
-    const session = await this.sessions.create(user.userId, input.deviceName);
-    await this.audit.record({
-      action: 'auth.login_succeeded',
-      actorUserId: user.userId,
-      targetType: 'session',
-      targetId: session.sessionId,
-      ip: meta.ip,
-    });
-    await this.users.recordLogin(user.userId);
-    const profile = await this.users.getOwnProfile(user.userId);
+    const { session, fullName } = await this.startSession(
+      user.userId,
+      (tx) => this.users.recordLoginIn(tx, user.userId, 'password'),
+      input.deviceName,
+      undefined,
+      (sessionId) => ({
+        action: 'auth.login_succeeded',
+        actorUserId: user.userId,
+        targetType: 'session',
+        targetId: sessionId,
+        ip: meta.ip,
+      }),
+    );
     return {
       ...(await this.tokens(
         user.userId,
@@ -180,8 +194,8 @@ export class LocalAuthProvider extends AuthProvider {
         session.refreshToken,
         session.expiresAt,
       )),
-      user: { id: user.userId, fullName: profile?.fullName ?? '' },
-      mustChangePassword: await this.credentials.mustChangePassword(user.userId),
+      user: { id: user.userId, fullName },
+      mustChangePassword: check === 'ok_temporary',
     };
   }
 
@@ -248,6 +262,26 @@ export class LocalAuthProvider extends AuthProvider {
       });
     }
     return revoked;
+  }
+
+  /**
+   * After a successful sign-in: the user's own row (`recordUser`, returns the display name), the new
+   * session and its audit entry in one user-context transaction, so they commit together in one
+   * round trip each.
+   */
+  private startSession(
+    userId: string,
+    recordUser: (tx: Prisma.TransactionClient) => Promise<string>,
+    deviceName: string | undefined,
+    clientApp: 'school_app' | undefined,
+    auditEntry: (sessionId: string) => AuditEntry,
+  ) {
+    return withUserContext(this.prisma, userId, async (tx) => {
+      const fullName = await recordUser(tx);
+      const session = await this.sessions.createIn(tx, userId, deviceName, clientApp);
+      await this.audit.recordIn(tx, auditEntry(session.sessionId));
+      return { session, fullName };
+    });
   }
 
   private async tokens(

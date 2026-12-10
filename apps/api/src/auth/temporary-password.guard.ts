@@ -8,7 +8,6 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ApiException } from '../common/errors.js';
-import { CredentialsService } from './credentials.service.js';
 import { IdentityResolver } from './identity.js';
 
 const ALLOW_TEMPORARY_PASSWORD = 'allowTemporaryPassword';
@@ -27,7 +26,6 @@ export class TemporaryPasswordGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly identity: IdentityResolver,
-    private readonly credentials: CredentialsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -40,7 +38,7 @@ export class TemporaryPasswordGuard implements CanActivate {
       return true;
     }
     const identity = await this.identity.resolve(context.switchToHttp().getRequest<Request>());
-    if (identity && (await this.credentials.mustChangePassword(identity.userId))) {
+    if (identity?.mustChangePassword) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,
         'password_change_required',

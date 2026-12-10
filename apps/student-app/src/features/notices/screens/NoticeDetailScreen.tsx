@@ -6,7 +6,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, Card, Badge, StateView, useTheme, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { fonts } from '@/theme/fonts';
 import type { NoticeDto } from '@school-erp/api-client';
-import { MockStudentServices } from '../../../core/mocks/mock-services.js';
+import { StudentData } from '@/core/api/student-data';
 import { useFormat } from '@/i18n';
 
 const DATE_TIME = { dateStyle: 'medium', timeStyle: 'short' } as const;
@@ -24,8 +24,8 @@ export function NoticeDetailScreen() {
 
   useEffect(() => {
     if (params.id) {
-      MockStudentServices.getNoticeDetail(params.id)
-        .then(setNotice)
+      StudentData.notice(params.id)
+        .then(setNotice, () => undefined)
         .finally(() => setLoading(false));
     }
   }, [params.id]);

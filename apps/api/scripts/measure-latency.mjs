@@ -171,27 +171,28 @@ async function main() {
   const results = [];
   const only = process.env.PERF_ONLY; // 'login': just the password sign-in rows
   // OTP: at most one request per 40 s and five per 15 min per phone, so 3 warm + 2 cold here.
-  if (only !== 'login') results.push(
-    await measure(
-      'POST /auth/otp/verify',
-      async (tag) => {
-        await call('POST', '/auth/otp/request', {
-          body: { phone: PRINCIPAL_PHONE },
-          tag: 'otpreq',
-        });
-        if (tag === 'cold') {
-          await sleep(16_000);
-        }
-        const r = await call('POST', '/auth/otp/verify', {
-          body: { phone: PRINCIPAL_PHONE, code: OTP_CODE },
-          tag,
-        });
-        await sleep(41_000);
-        return r;
-      },
-      { warm: 2, cold: 2 },
-    ),
-  );
+  if (only !== 'login')
+    results.push(
+      await measure(
+        'POST /auth/otp/verify',
+        async (tag) => {
+          await call('POST', '/auth/otp/request', {
+            body: { phone: PRINCIPAL_PHONE },
+            tag: 'otpreq',
+          });
+          if (tag === 'cold') {
+            await sleep(16_000);
+          }
+          const r = await call('POST', '/auth/otp/verify', {
+            body: { phone: PRINCIPAL_PHONE, code: OTP_CODE },
+            tag,
+          });
+          await sleep(41_000);
+          return r;
+        },
+        { warm: 2, cold: 2 },
+      ),
+    );
   results.push(
     await measure('POST /auth/login (password)', (tag) =>
       call('POST', '/auth/login', {

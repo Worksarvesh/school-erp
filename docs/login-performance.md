@@ -6,14 +6,14 @@ Reported: password sign-in takes about 10 s on Render free (0.1 CPU shared, 512 
 
 A successful `POST /v1/auth/login` is: lookup, read credential, **argon2id verify**, write session, sign JWT.
 
-| Item | Measured / counted | Cost on Render free (estimate) |
-|---|---|---|
-| DB round trips before (`LOG_REQUEST_TIMING`, `scripts/measure-latency.mjs`) | 11 | 11 x 20-80 ms = 0.2-0.9 s |
-| DB round trips after | 6 | 0.1-0.5 s |
-| argon2id verify (m=19456 KiB, t=2, p=1, unchanged), median of 6, ms | host 50 | see next rows |
-| same, Docker `--cpus=1` / `0.5` / `0.25` / `0.1` | 60-110 / 100-170 / 190-400 / 300-500 | 0.1 CPU: 0.3-0.5 s on this fast desktop CPU; a Render core is slower, so plan on 0.5-1 s |
-| Local request, warm (no network latency) | 226 ms before, 50 ms after | not representative of Render |
-| API boot to first answer, full CPU | about 5 s | CPU-bound, so about 10x slower at 0.1 CPU (30-50 s, plus the free tier's wake-up after 15 min idle) |
+| Item                                                                        | Measured / counted                   | Cost on Render free (estimate)                                                                      |
+| --------------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| DB round trips before (`LOG_REQUEST_TIMING`, `scripts/measure-latency.mjs`) | 11                                   | 11 x 20-80 ms = 0.2-0.9 s                                                                           |
+| DB round trips after                                                        | 6                                    | 0.1-0.5 s                                                                                           |
+| argon2id verify (m=19456 KiB, t=2, p=1, unchanged), median of 6, ms         | host 50                              | see next rows                                                                                       |
+| same, Docker `--cpus=1` / `0.5` / `0.25` / `0.1`                            | 60-110 / 100-170 / 190-400 / 300-500 | 0.1 CPU: 0.3-0.5 s on this fast desktop CPU; a Render core is slower, so plan on 0.5-1 s            |
+| Local request, warm (no network latency)                                    | 226 ms before, 50 ms after           | not representative of Render                                                                        |
+| API boot to first answer, full CPU                                          | about 5 s                            | CPU-bound, so about 10x slower at 0.1 CPU (30-50 s, plus the free tier's wake-up after 15 min idle) |
 
 The old path (11 round trips): `auth_find_login_user` (1) + credential read in a transaction (BEGIN, set_config, SELECT, COMMIT = 4) + session transaction (BEGIN, set_config, UPDATE users, INSERT session, INSERT audit, COMMIT = 6).
 
@@ -32,11 +32,11 @@ Tests: `test/login-fast-path.int-spec.ts` (RLS still hides other users' rows, no
 
 Plan by CPU-ms per sign-in: about 80-100 ms argon2 plus 20-30 ms for the rest on one full core (Docker `--cpus=1`: 60-110 ms).
 
-| Plan (Render pricing page, checked 2026-12-10 through third-party summaries; confirm on render.com) | CPU | Sign-in estimate (6 round trips at 60 ms = 0.36 s) |
-|---|---|---|
-| Free | 0.1 | 1.5-2.5 s warm, 10 s after sleep or idle pool, 30-60 s cold boot |
-| Starter, $7/month | 0.5 | about 0.7-0.9 s, always on, pool stays warm |
-| Standard, $25/month, 2 GB | 1 | about 0.6 s |
+| Plan (Render pricing page, checked 2026-12-10 through third-party summaries; confirm on render.com) | CPU | Sign-in estimate (6 round trips at 60 ms = 0.36 s)               |
+| --------------------------------------------------------------------------------------------------- | --- | ---------------------------------------------------------------- |
+| Free                                                                                                | 0.1 | 1.5-2.5 s warm, 10 s after sleep or idle pool, 30-60 s cold boot |
+| Starter, $7/month                                                                                   | 0.5 | about 0.7-0.9 s, always on, pool stays warm                      |
+| Standard, $25/month, 2 GB                                                                           | 1   | about 0.6 s                                                      |
 
 **Recommendation: Starter (0.5 CPU, 512 MB).** It removes the sleep and cold boot, keeps the pool warm, and puts argon2 at roughly 0.1-0.2 s. Standard buys only about 0.1 s more for login, so it is not needed for this bug. Memory: argon2 uses 19 MiB per concurrent verify; 512 MB is enough for a few concurrent sign-ins. On Free, expect about 2 s at best, no matter the code.
 

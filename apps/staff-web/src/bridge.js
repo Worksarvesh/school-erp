@@ -3078,7 +3078,11 @@
           return atLoad();
         },
         function (e) {
-          say(e.code === 'daily_not_taken' ? 'The class teacher has not taken attendance yet' : msg(e));
+          say(
+            e.code === 'daily_not_taken'
+              ? 'The class teacher has not taken attendance yet'
+              : msg(e),
+          );
         },
       )
       .then(function () {

@@ -94,13 +94,13 @@ export class CreateClassDto {
   name!: string;
 
   @IsInt()
-  @Min(1)
+  @Min(-2) // Nursery -2, LKG -1, UKG 0
   @Max(12)
   grade!: number;
 
   @IsOptional()
   @IsInt()
-  @Min(0)
+  @Min(-2)
   @Max(100)
   displayOrder?: number;
 }
@@ -113,7 +113,7 @@ export class UpdateClassDto {
 
   @IsOptional()
   @IsInt()
-  @Min(0)
+  @Min(-2)
   @Max(100)
   displayOrder?: number;
 
@@ -128,7 +128,7 @@ export class BulkClassItemDto {
   name!: string;
 
   @IsInt()
-  @Min(1)
+  @Min(-2) // Nursery -2, LKG -1, UKG 0
   @Max(12)
   grade!: number;
 }

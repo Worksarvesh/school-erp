@@ -1,4 +1,9 @@
 {
+  "preprimary": {
+    "nursery": "नर्सरी",
+    "lkg": "एलकेजी",
+    "ukg": "यूकेजी"
+  },
   "actions": {
     "save": "सेव्ह करा",
     "cancel": "रद्द करा",

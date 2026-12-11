@@ -664,7 +664,7 @@ model SchoolTiming {
   @@map("school_timings")
 }
 
-/// Classes 1 to 12, school-wide (not per year).
+/// Classes school-wide (not per year): grade -2 Nursery, -1 LKG, 0 UKG, 1 to 12.
 model Class {
   id           String       @id @default(uuid(7)) @db.Uuid
   schoolId     String       @map("school_id") @db.Uuid

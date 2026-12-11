@@ -64,6 +64,7 @@ const SELECT = {
   decisionNote: true,
   rejectReason: true,
   appliedRef: true,
+  credentialsIssuedAt: true,
   createdAt: true,
   updatedAt: true,
   requestedBy: PERSON,
@@ -144,7 +145,11 @@ export class ApprovalsService {
             if (applied.ref) {
               await tx.approvalRequest.update({
                 where: { id: created.id },
-                data: { appliedRef: applied.ref },
+                // A direct request returns its sign-in details right here: nothing left to collect.
+                data: {
+                  appliedRef: applied.ref,
+                  ...(credentials && { credentialsIssuedAt: new Date() }),
+                },
                 select: { id: true },
               });
             }
@@ -682,6 +687,12 @@ function payloadOf(valid: ValidPayload): Record<string, unknown> {
   return valid.kind === 'record' || valid.kind === 'holiday' ? { ...valid.data } : { ...valid.dto };
 }
 
+const CREDENTIAL_TYPES = new Set<string>([
+  'student_admission',
+  'teacher_addition',
+  'non_teaching_staff_addition',
+]);
+
 /** API shape of a request. */
 function present(row: Row) {
   const person = (p: Row['requestedBy'] | null) =>
@@ -703,6 +714,13 @@ function present(row: Row) {
     decisionNote: row.decisionNote,
     rejectReason: row.rejectReason,
     appliedRef: row.appliedRef,
+    // True until the requester collects the sign-in details of the account this request created
+    // (POST /approvals/:id/credentials); lets the app say where to find them.
+    credentialsPending:
+      row.status === 'approved' &&
+      !!row.appliedRef &&
+      row.credentialsIssuedAt === null &&
+      CREDENTIAL_TYPES.has(row.type),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -6,6 +6,7 @@
   "notRecorded": "नोंद नाही",
   "summary": {
     "class": "इयत्ता : {{className}} {{section}}",
+    "classPre": "{{className}} {{section}}",
     "roll": "हजेरी: {{roll}}"
   },
   "gender": {

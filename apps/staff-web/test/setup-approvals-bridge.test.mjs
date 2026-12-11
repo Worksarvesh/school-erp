@@ -212,16 +212,3 @@ test('Vice Principal: reads the inbox, sees the workspace, decides in its school
   await tick();
   assert.deepEqual(sent(t), [[`/v1/schools/w1/approvals/${item.id}/approve`, {}]]);
 });
-
-test('pre-primary classes go to the API with grades below 1; other names are refused', async () => {
-  const t = await load('admin', {});
-  const grade = (nm) => {
-    const p = t.ctx.BR.chgPayload({ op: 'addClass', d: { nm, sl: ['A'] } });
-    return p.err ? p.err : p.classes[0].grade;
-  };
-  assert.deepEqual(
-    ['Nursery', 'LKG', 'KG 1', 'UKG', 'KG2', 'Class 3'].map(grade),
-    [-2, -1, -1, 0, 0, 3],
-  );
-  assert.match(grade('Playgroup'), /Only Nursery, LKG, UKG/);
-});

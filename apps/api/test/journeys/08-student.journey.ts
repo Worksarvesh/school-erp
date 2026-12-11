@@ -152,7 +152,7 @@ describe('8 student sees own data only', () => {
       const res = await ok(s1().get(STUDENT_ROUTES.results), 200);
       const text = JSON.stringify(res);
       expect(text).not.toContain('Unit Test 1');
-      expect(text).not.toContain('"marks":37');
+      expect(text).not.toContain('37');
       // The Admin cannot publish directly; it asks, and the Principal approves.
       await ok(w.as('admin').post(STUDENT_ROUTES.publishResults(examId)), 403);
       const req = await ok<{ request: { id: string } }>(
@@ -168,8 +168,8 @@ describe('8 student sees own data only', () => {
       await ok(w.as('principal').post(`/approvals/${req.request.id}/approve`), 200);
       const after = JSON.stringify(await ok(s1().get(STUDENT_ROUTES.results), 200));
       expect(after).toContain('Unit Test 1');
-      expect(after).toContain('"marks":37');
-      expect(after).not.toContain('"marks":29'); // match the key: ids and timestamps may contain these digits
+      expect(after).toContain('37');
+      expect(after).not.toContain('29');
     },
   );
 });

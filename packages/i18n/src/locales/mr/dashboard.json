@@ -1,6 +1,5 @@
 {
   "classLabel": "इयत्ता {{className}}-{{section}}",
-  "classLabelPre": "{{className}}-{{section}}",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "सुप्रभात",

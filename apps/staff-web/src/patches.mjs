@@ -51,22 +51,6 @@ const TT_APP_CSS = [
 const HOL_RED = 'color-mix(in srgb,var(--bad) 40%,#ff2b2b)';
 
 export const JS_PATCHES = [
-  {
-    // Admin home: the setup was sent and waits for the Principal; it is not asked for again after
-    // signing in again (live app only).
-    name: 'admin home: academic setup waiting for Principal approval',
-    find: '\'\'+(FS.pending?\'<button class="flag" style="width:100%;text-align:left;border-left-color:var(--c4);margin-bottom:14px" data-go="setup">\'',
-    replace:
-      '\'\'+(BR.live&&FS.waiting?\'<button class="flag info" style="width:100%;text-align:left;margin-bottom:14px" data-go="myreq">\'+ic(\'clock\',\'s\')+\'<div><b>Waiting for Principal approval.</b><br>Your academic setup was sent. It will appear here once it is approved. Tap to see your requests.</div></button>\':FS.pending?\'<button class="flag" style="width:100%;text-align:left;border-left-color:var(--c4);margin-bottom:14px" data-go="setup">\'',
-  },
-  {
-    // The Admin's request page: once an addition is approved, the login details of the new account
-    // (shown once), the button that gets them, or where to ask when they are gone (live app only).
-    name: 'approval detail: login details of an approved addition (the requester)',
-    find: "  +sec('Approval history')+'<div class=\"card\"><ol class=\"tl\">'+steps+'</ol></div>'\n  +(a.status==='pending'&&dec?field('Comment'",
-    replace:
-      "  +(BR.live&&BR.credCard?BR.credCard(a):'')+sec('Approval history')+'<div class=\"card\"><ol class=\"tl\">'+steps+'</ol></div>'\n  +(a.status==='pending'&&dec?field('Comment'",
-  },
   // Teacher homework: open one to see who submitted it, sample data (user's request 2026-12-08).
   {
     name: 'teacher homework: submitted students inside each homework',
@@ -134,26 +118,7 @@ return {title:'Exam timetable',sub:'2026–27',body:seg+dd+sc+'<p class="note" s
     name: 'teacher: messages page is Community',
     find: "V['teacher.msgs']=function(){return {title:'Messages',sub:'Class and staff groups',",
     replace:
-      "V['teacher.msgs']=function(){if(BR.live)return {title:'Community',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};return {title:'Messages',sub:'Class and staff groups',",
-  },
-  // Messaging and groups are not in V1 (no backend): in live mode every role shows a design-styled
-  // "Coming soon" instead of the prototype's sample groups and chats; API-off build unchanged.
-  {
-    name: 'principal and vice principal: Messages page is Coming soon',
-    find: "V['comm']=function(){var D2=GROUPS.filter(function(g){return g.def})",
-    replace:
-      "V['comm']=function(){if(BR.live)return {title:'Messages',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};var D2=GROUPS.filter(function(g){return g.def})",
-  },
-  {
-    name: 'non-teaching staff: Messages page is Coming soon',
-    find: "V['smsgs']=function(){return {title:'Messages',sub:'Internal only',body:'<button",
-    replace:
-      "V['smsgs']=function(){if(BR.live)return {title:'Messages',sub:'Coming soon',body:'<div class=\"card empty\">Messages and groups are coming soon.</div>'};return {title:'Messages',sub:'Internal only',body:'<button",
-  },
-  {
-    name: 'admin: no sample Messages groups row on the Communication page',
-    find: "  row({ico:'msg',t:'Messages',d:'Text-only groups with staff'",
-    replace: "  BR.live?'':row({ico:'msg',t:'Messages',d:'Text-only groups with staff'",
+      "V['teacher.msgs']=function(){return {title:BR.live?'Community':'Messages',sub:'Class and staff groups',",
   },
   // Teacher home: nothing repeats. Attendance is only on the top card; Marks, Homework and Community
   // are only in the nav bar (user's request 2026-12-08).
@@ -247,7 +212,7 @@ V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework'
     name: 'part 2: hand its own data to the bridge, then boot',
     find: '__unpatchEL();\nrender();\n\n})();',
     replace:
-      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,NOTICES:NOTICES,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,aPrincipalLogin:aPrincipalLogin,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
+      'window.__P2={ADM:ADM,ROLES:ROLES,SCHOOL:SCHOOL,NOTICES:NOTICES,A:A,A_ADD:A_ADD,NA:NA,ago:ago,renderAuth:renderAuth,aEnter:aEnter,toast:toast,sheet:sheet,closeSheet:closeSheet,getCR:function(){return CR},setCR:function(v){CR=v},AS:AS,aHead:aHead,aField:aField,aIn:aIn,aBtn:aBtn,aRoleName:aRoleName};\n__unpatchEL();\nBR.boot(render);\n\n})();',
   },
 
   // ---------- actions: the bridge gets the first look at every button action
@@ -983,32 +948,6 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
   // esc() leaves exactly those two entities as they are, so "D'Souza" or "Arts & Crafts" never shows
   // as an entity; every other "&" (and < > ") is escaped as before. The embedded pages esc() puts
   // into srcdoc contain neither entity, so they reach their frames byte for byte as before.
-  // Round 1 (bugs 6, 8): once the Principal decides, the Admin's "Request pending" screen (redrawn by
-  // the approvals poll) says so: heading, steps, the real requester, no "until approved" notes.
-  {
-    name: 'request pending screen: approved / rejected heading',
-    find: "'<div class=\"hero warn\">'+ic('clock')+'</div><h1 class=\"gt\">Request pending</h1>",
-    replace:
-      "(BR.live&&a.status!=='pending'?'<div class=\"hero'+(a.status==='approved'?' ok\">'+ic('tick')+'</div><h1 class=\"gt\">Request approved':'\">'+ic('clock')+'</div><h1 class=\"gt\">Request rejected')+'</h1>':'<div class=\"hero warn\">'+ic('clock')+'</div><h1 class=\"gt\">Request pending</h1>')+'",
-  },
-  {
-    name: 'request pending screen: real requester and decided steps',
-    find: "<h3>Submitted by Kavita Joshi</h3><p>'+(a.date||'')+'</p></li>'\n +'<li class=\"now\"><h3>Waiting for Principal or Vice Principal</h3><p>Either can approve</p></li>'\n +'<li><h3>'+(r.fin||",
-    replace:
-      "<h3>'+(BR.live?(a.by?'Submitted by '+esc(a.by):'Submitted'):'Submitted by Kavita Joshi')+'</h3><p>'+(a.date||'')+'</p></li>'\n +(BR.live&&a.status!=='pending'?'<li class=\"done\"><h3>'+(a.status==='approved'?'Approved':'Rejected')+'</h3><p>'+esc(a.decidedBy||'')+'</p></li>':'<li class=\"now\"><h3>Waiting for Principal or Vice Principal</h3><p>Either can approve</p></li>')\n +'<li'+(BR.live&&a.status==='approved'?' class=\"done\"':'')+'><h3>'+(r.fin||",
-  },
-  {
-    name: 'request pending screen: no "until approved" notes once decided',
-    find: "+'<p class=\"note\">'+esc(r.n)+' is listed with a Pending tag until the request is approved.</p>'",
-    replace:
-      "+(BR.live&&a.status!=='pending'?'':'<p class=\"note\">'+esc(r.n)+' is listed with a Pending tag until the request is approved.</p>')",
-  },
-  {
-    name: 'request pending screen: login details note once approved',
-    find: "'. They can sign in once the request is approved.</p>'",
-    replace:
-      "(BR.live&&a.status==='approved'?'. They can sign in now.':'. They can sign in once the request is approved.')+'</p>'",
-  },
   {
     name: "esc(): API text's &#38; and &#39; stay as they are",
     find: 'function esc(s){return String(s).replace(/[&<>"]/g,',

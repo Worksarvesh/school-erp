@@ -44,10 +44,7 @@ export function profileSummary(card: StudentCard, t: TFunction<'profile'>) {
     fullName: card.fullName,
     academicYear: c.academicYear,
     classLabel: c.className
-      ? t(c.pre ? 'summary.classPre' : 'summary.class', {
-          className: c.className,
-          section: c.section,
-        })
+      ? t('summary.class', { className: c.className, section: c.section })
       : '',
     rollLabel: c.rollNumber !== null ? t('summary.roll', { roll: c.rollNumber }) : '',
   };

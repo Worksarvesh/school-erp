@@ -6,7 +6,6 @@
   "notRecorded": "Not recorded",
   "summary": {
     "class": "Class : {{className}} {{section}}",
-    "classPre": "{{className}} {{section}}",
     "roll": "Roll: {{roll}}"
   },
   "gender": {

@@ -1,8 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client.js';
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { readAsUser, withUserContext } from '../database/school-context.js';
+import { withUserContext } from '../database/school-context.js';
 import { PasswordService } from './password.service.js';
 
 export type TemporaryPasswordChange = 'changed' | 'wrong_password' | 'not_temporary';
@@ -27,16 +26,11 @@ export class CredentialsService {
    * expires); the Principal or Admin then issues a new one.
    */
   async verifyPassword(userId: string, password: string): Promise<PasswordCheck> {
-    const [credential] = await readAsUser<{
-      passwordHash: string;
-      mustChangePassword: boolean;
-      tempPasswordIssuedAt: Date | null;
-    }>(
-      this.prisma,
-      userId,
-      Prisma.sql`SELECT password_hash AS "passwordHash", must_change_password AS "mustChangePassword",
-          temp_password_issued_at AS "tempPasswordIssuedAt"
-        FROM credentials WHERE user_id = c.uid`,
+    const credential = await withUserContext(this.prisma, userId, (tx) =>
+      tx.credential.findUnique({
+        where: { userId },
+        select: { passwordHash: true, mustChangePassword: true, tempPasswordIssuedAt: true },
+      }),
     );
     if (!credential) {
       await this.passwords.verifyDummy(password);

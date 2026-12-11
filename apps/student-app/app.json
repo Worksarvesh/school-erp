@@ -23,27 +23,9 @@
     "web": {
       "bundler": "metro"
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/421cb83d-9903-47ce-b77c-50aba3e10776"
-    },
-    "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
-      "eas": {
-        "projectId": "421cb83d-9903-47ce-b77c-50aba3e10776"
-      }
-    },
-    "owner": "tenseitechpvtltds-team",
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-updates",
       [
         "expo-image-picker",
         {

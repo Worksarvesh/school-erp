@@ -24,19 +24,6 @@ All commands are PowerShell, from the repo folder unless a step says otherwise.
 cd C:\school-erp\school-erp
 ```
 
-## How changes reach testers
-
-| Change                                                                                            | What happens                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Merge to `main`                                                                                   | Render auto-deploys on every commit: api, staff-web, platform-web and student-web (the Student App on the web, `school-erp-student-web`).                                                                                       |
-| Student App, JavaScript/asset-only change                                                         | After the merge: `eas update --branch preview --message "what changed"` (run in `apps/student-app`). Installed preview APKs pick it up on the next launch (they match by `runtimeVersion` = app version and channel `preview`). |
-| Native dependency or `app.json` native change (new Expo module, permission, plugin, version bump) | A new APK: `eas build -p android --profile preview`. An update is ignored by APKs with a different app version.                                                                                                                 |
-| Migration                                                                                         | Apply it on Supabase BEFORE merging a PR that needs it (the deploy never runs migrations; the new API would fail against the old schema).                                                                                       |
-
-First time with EAS Update: `expo-updates` and `expo-image-picker`/`expo-file-system` are native, so one new APK build is needed once; the old APK cannot receive updates. After that, JS-only changes need only `eas update`.
-
-The student web site needs its https origin in the API's `CORS_ORIGINS` (Render dashboard, comma-separated) once it is created.
-
 ## 1. New secrets for staging
 
 Never reuse your local `.env` values. Make two 48-byte secrets (run the line twice, one value each):

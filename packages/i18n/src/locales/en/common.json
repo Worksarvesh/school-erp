@@ -1,9 +1,4 @@
 {
-  "preprimary": {
-    "nursery": "Nursery",
-    "lkg": "LKG",
-    "ukg": "UKG"
-  },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",

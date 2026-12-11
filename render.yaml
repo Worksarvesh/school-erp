@@ -1,5 +1,5 @@
 # Staging on Render (free plan, Singapore), for device testing: docs/device-testing.md.
-# Web services plus one static site from this pnpm monorepo. No Dockerfile. The deploy never runs migrations
+# Two web services from this pnpm monorepo. No Dockerfile. The deploy never runs migrations
 # (prisma migrate deploy is run by hand, docs/device-testing.md step 4).
 # Every secret is `sync: false`: Render asks for the value when the Blueprint is created; nothing
 # secret is in this file. Variables and their values: docs/environments.md "Staging on Render".
@@ -15,16 +15,14 @@ services:
     buildCommand: npx -y pnpm@12.16.1 install --frozen-lockfile --filter api... && npx -y pnpm@12.16.1 run build
     startCommand: NODE_ENV=production node dist/main
     healthCheckPath: /v1
-    branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: NODE_VERSION
         value: '24'
       - key: APP_ENV
         value: staging
-      # Set in the dashboard (disabled / fixed); sync:false so a Blueprint sync never resets it.
       - key: OTP_PROVIDER
-        sync: false
+        value: disabled
       # Render's own proxy is the only hop in front of the API (see docs/environments.md).
       - key: TRUST_PROXY
         value: '1'
@@ -58,8 +56,7 @@ services:
     buildCommand: npx -y pnpm@12.16.1 install --frozen-lockfile --filter staff-web... && node scripts/build.mjs
     startCommand: node scripts/serve.mjs
     healthCheckPath: /
-    branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: NODE_VERSION
         value: '24'
@@ -80,31 +77,10 @@ services:
     buildCommand: echo "no build step"
     startCommand: node scripts/serve.mjs
     healthCheckPath: /
-    branch: main
-    autoDeployTrigger: commit
+    autoDeployTrigger: off
     envVars:
       - key: NODE_VERSION
         value: '24'
       # The API service's https URL, e.g. https://school-erp-api.onrender.com
       - key: API_URL
         sync: false
-
-  # Student App on the web (Expo web export). Add its https origin to the API's CORS_ORIGINS.
-  - type: web
-    name: school-erp-student-web
-    runtime: static
-    plan: free
-    rootDir: .
-    branch: main
-    autoDeployTrigger: commit
-    buildCommand: npx -y pnpm@12.16.1 install --frozen-lockfile --filter student-app... && cd apps/student-app && npx expo export -p web
-    staticPublishPath: apps/student-app/dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: NODE_VERSION
-        value: '24'
-      - key: EXPO_PUBLIC_API_URL
-        value: https://school-erp-api-h9in.onrender.com

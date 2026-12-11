@@ -6,7 +6,6 @@
   "notRecorded": "दर्ज नहीं",
   "summary": {
     "class": "कक्षा : {{className}} {{section}}",
-    "classPre": "{{className}} {{section}}",
     "roll": "रोल: {{roll}}"
   },
   "gender": {

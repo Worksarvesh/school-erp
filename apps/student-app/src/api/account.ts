@@ -1,4 +1,3 @@
-import { i18n } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { studentApi } from './studentApi';
 import type { StudentCard } from './types';
@@ -50,22 +49,10 @@ export function useMySyllabi() {
   };
 }
 
-const PRE_PRIMARY: Record<string, 'nursery' | 'lkg' | 'ukg'> = {
-  nursery: 'nursery',
-  lkg: 'lkg',
-  kg1: 'lkg',
-  ukg: 'ukg',
-  kg2: 'ukg',
-};
-
 /** "Class 8 A" style parts of a card; empty strings before the first enrollment. */
 export function classParts(card: StudentCard | undefined) {
-  const raw = card?.enrollment?.className?.replace(/^Class\s+/i, '') ?? '';
-  const pre = PRE_PRIMARY[raw.replace(/\s+/g, '').toLowerCase()] ?? null;
   return {
-    // Pre-primary classes show their translated name and no "Class" word (see `pre`).
-    className: pre ? i18n.t(`preprimary.${pre}`) : raw,
-    pre,
+    className: card?.enrollment?.className?.replace(/^Class\s+/i, '') ?? '',
     section: card?.enrollment?.sectionName ?? '',
     rollNumber: card?.enrollment?.rollNumber ?? null,
     academicYear: card?.enrollment?.academicYearName ?? '',

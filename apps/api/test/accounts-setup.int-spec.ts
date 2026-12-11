@@ -751,25 +751,3 @@ describe("Admins share the Principal's school", () => {
     ).rejects.toThrow(/no school context/);
   });
 });
-
-describe('pre-primary classes', () => {
-  it('accepts Nursery, LKG and UKG, lists them before Class 1', async () => {
-    const bulk = await as(principalA)
-      .post(a('/classes/bulk'), {
-        academicYearId: yearId,
-        classes: [
-          { name: 'UKG', grade: 0 },
-          { name: 'Nursery', grade: -2 },
-          { name: 'LKG', grade: -1 },
-          { name: 'Class 1', grade: 1 },
-        ],
-        sectionNames: ['A'],
-      })
-      .expect(201);
-    expect(bulk.body.classesCreated).toBe(4);
-    const list = await as(principalA).get(a('/classes')).expect(200);
-    const names = list.body.items.map((c: { name: string }) => c.name);
-    expect(names.slice(0, 4)).toEqual(['Nursery', 'LKG', 'UKG', 'Class 1']);
-    await as(principalA).post(a('/classes'), { name: 'Bad', grade: -3 }).expect(400);
-  });
-});

@@ -80,7 +80,7 @@ export function HomeScreen() {
   const name = firstName(s.fullName);
   const c = classParts(s);
   const classLabel = c.className
-    ? t(c.pre ? 'classLabelPre' : 'classLabel', { className: c.className, section: c.section })
+    ? t('classLabel', { className: c.className, section: c.section })
     : '';
   const now = new Date();
 

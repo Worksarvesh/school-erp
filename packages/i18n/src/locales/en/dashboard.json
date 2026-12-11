@@ -1,6 +1,5 @@
 {
   "classLabel": "Class {{className}}-{{section}}",
-  "classLabelPre": "{{className}}-{{section}}",
   "greetingLine": "{{greeting}}, {{name}}!",
   "greeting": {
     "morning": "Good Morning",

@@ -42,9 +42,3 @@ PONYTAIL.md
 # Local screenshots and notes (never committed)
 scratch/
 apps/api/test/journeys/last-run.md
-
-# Stray agent/skill folders (added by a Prisma prompt by mistake)
-apps/api/.agents/
-apps/api/.claude/
-apps/api/.windsurf/
-apps/api/skills-lock.json

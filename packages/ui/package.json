@@ -23,13 +23,13 @@
     "@school-erp/config": "workspace:*",
     "@school-erp/i18n": "workspace:*",
     "@types/node": "^24.0.0",
-    "@types/react": "^19.1.1",
+    "@types/react": "^19.3.3",
     "i18next": "^27.2.11",
     "react": "^19.3.0",
     "react-i18next": "^18.0.3",
-    "react-native": "0.88.1",
+    "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "typescript": "^6.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

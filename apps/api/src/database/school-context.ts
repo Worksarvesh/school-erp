@@ -1,5 +1,5 @@
 import { isUuid } from '../common/uuid.js';
-import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import { PlatformRole } from '../generated/prisma/enums.js';
 
 type Setting = 'app.school_id' | 'app.user_id';
@@ -45,6 +45,28 @@ export function withUserContext<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return withSetting(prisma, 'app.user_id', userId, fn);
+}
+
+/**
+ * One read as `app.user_id` in a single round trip, instead of BEGIN + set_config + SELECT + COMMIT.
+ * The setting is made in the same statement (transaction-local, so it ends with it) and the
+ * LATERAL join runs `query` only after that setting exists, so RLS sees it. `query` must use the
+ * user id as `c.uid` in a WHERE or JOIN condition that also names one of its own columns (for
+ * example `WHERE user_id = c.uid`): that data dependency is what orders the two. A condition on
+ * `c` alone gets pushed down and loses the ordering (the query then runs first and sees no user).
+ * Reads only; writes use withUserContext.
+ */
+export function readAsUser<T>(
+  prisma: PrismaClient,
+  userId: string,
+  query: Prisma.Sql,
+): Promise<T[]> {
+  if (!isUuid(userId)) {
+    throw new Error('app.user_id must be a UUID');
+  }
+  return prisma.$queryRaw<T[]>`
+    SELECT q.* FROM (SELECT set_config('app.user_id', ${userId}, true)::uuid AS uid OFFSET 0) c
+    CROSS JOIN LATERAL (${query}) q`;
 }
 
 /**

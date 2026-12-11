@@ -24,7 +24,12 @@ import type { OtpPurpose } from './otp.js';
 import { OtpRequestLimiter } from './otp-request-limiter.js';
 import { OTP_TTL_SECONDS, OtpService } from './otp.service.js';
 import { PasswordService } from './password.service.js';
-import { parseRefreshToken } from './refresh-token.js';
+import {
+  formatRefreshToken,
+  newRefreshSecret,
+  parseRefreshToken,
+  REFRESH_TOKEN_TTL_MS,
+} from './refresh-token.js';
 import { SessionsService } from './sessions.service.js';
 
 // One answer for unknown account, disabled account and wrong password: no account enumeration.
@@ -174,18 +179,10 @@ export class LocalAuthProvider extends AuthProvider {
     }
 
     this.limiter.reset(limitKey);
-    const { session, fullName } = await this.startSession(
+    const { session, fullName } = await this.startPasswordSession(
       user.userId,
-      (tx) => this.users.recordLoginIn(tx, user.userId, 'password'),
       input.deviceName,
-      undefined,
-      (sessionId) => ({
-        action: 'auth.login_succeeded',
-        actorUserId: user.userId,
-        targetType: 'session',
-        targetId: sessionId,
-        ip: meta.ip,
-      }),
+      meta.ip,
     );
     return {
       ...(await this.tokens(
@@ -281,6 +278,39 @@ export class LocalAuthProvider extends AuthProvider {
       const session = await this.sessions.createIn(tx, userId, deviceName, clientApp);
       await this.audit.recordIn(tx, auditEntry(session.sessionId));
       return { session, fullName };
+    });
+  }
+
+  /**
+   * Password sign-in writes: login time, new session and its audit entry in ONE statement (the
+   * same three rows startSession writes, 3 round trips fewer on a remote database), in one
+   * user-context transaction so they still commit together.
+   */
+  private startPasswordSession(userId: string, deviceName: string | undefined, ip: string | null) {
+    const { secret, hash } = newRefreshSecret();
+    const sessionId = uuidv7();
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    return withUserContext(this.prisma, userId, async (tx) => {
+      const rows = await tx.$queryRaw<{ full_name: string }[]>`
+        WITH u AS (
+          UPDATE users SET last_login_at = now(), updated_at = now()
+          WHERE id = ${userId}::uuid RETURNING full_name
+        ), s AS (
+          INSERT INTO sessions (id, user_id, token_hash, device_name, expires_at)
+          VALUES (${sessionId}::uuid, ${userId}::uuid, ${hash}, ${deviceName ?? null}, ${expiresAt})
+        ), a AS (
+          INSERT INTO audit_logs (id, actor_user_id, module, action, target_type, target_id, ip)
+          VALUES (${uuidv7()}::uuid, ${userId}::uuid, 'auth', 'auth.login_succeeded', 'session',
+                  ${sessionId}::uuid, ${ip})
+        )
+        SELECT full_name FROM u`;
+      if (rows.length !== 1) {
+        throw new Error('sign-in user row missing');
+      }
+      return {
+        fullName: rows[0]!.full_name,
+        session: { sessionId, refreshToken: formatRefreshToken(sessionId, secret), expiresAt },
+      };
     });
   }
 

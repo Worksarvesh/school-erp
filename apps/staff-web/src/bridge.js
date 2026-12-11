@@ -336,42 +336,65 @@
   function plainBody(k, v) {
     return typeof v === 'string' && !SECRET_KEY.test(k) ? plainText(v) : v;
   }
+  var HTTP_TIMEOUT_MS = 20000;
   function http(method, path, body, opt) {
     opt = opt || {};
     var h = { accept: 'application/json' };
     if (body !== undefined) h['content-type'] = 'application/json';
     if (!opt.anon && sess && sess.at) h.authorization = 'Bearer ' + sess.at;
+    /* Every call ends within 20 s, so a screen never waits for ever (OTP "Verifying...", lists). */
+    var ac = typeof AbortController === 'function' ? new AbortController() : null,
+      timedOut = false,
+      timer =
+        typeof clearTimeout === 'function' &&
+        setTimeout(function () {
+          timedOut = true;
+          if (ac) ac.abort();
+        }, HTTP_TIMEOUT_MS),
+      unlock = function () {
+        if (timer) clearTimeout(timer);
+      };
     return fetch('/v1' + path, {
       method: method,
       headers: h,
       body: body === undefined ? undefined : JSON.stringify(body, plainBody),
-    }).then(
-      function (r) {
-        if (r.status === 401 && !opt.anon && !opt.retried && sess && sess.rt) {
-          return refresh().then(function (ok) {
-            if (!ok) {
-              expired();
-              throw fail(401, { error: { message: 'Your session has ended. Sign in again.' } });
-            }
-            return http(method, path, body, { retried: true });
-          });
-        }
-        if (r.status === 204) return null;
-        return r.text().then(function (t) {
-          var j;
-          try {
-            j = t ? JSON.parse(t, htmlSafe) : null;
-          } catch (_) {
-            j = null;
+      signal: ac ? ac.signal : undefined,
+    }).then(function (r) {
+      if (r.status === 401 && !opt.anon && !opt.retried && sess && sess.rt) {
+        unlock();
+        return refresh().then(function (ok) {
+          if (!ok) {
+            expired();
+            throw fail(401, { error: { message: 'Your session has ended. Sign in again.' } });
           }
-          if (!r.ok) throw fail(r.status, j);
-          return j;
+          return http(method, path, body, { retried: true });
         });
-      },
-      function () {
-        throw new Error('The server can’t be reached. Check your connection and try again.');
-      },
-    );
+      }
+      if (r.status === 204) {
+        unlock();
+        return null;
+      }
+      return r.text().then(function (t) {
+        unlock();
+        var j;
+        try {
+          j = t ? JSON.parse(t, htmlSafe) : null;
+        } catch (_) {
+          j = null;
+        }
+        if (!r.ok) throw fail(r.status, j);
+        return j;
+      }, netError);
+    }, netError);
+    function netError(e) {
+      unlock();
+      if (e && e.status) throw e;
+      throw new Error(
+        timedOut
+          ? 'The server is taking too long to respond. Check your connection and try again.'
+          : 'The server can’t be reached. Check your connection and try again.',
+      );
+    }
   }
   function refresh() {
     if (refreshing) return refreshing;
@@ -740,9 +763,20 @@
       { anon: true },
     )
       .catch(function (e) {
-        throw e.status === 429 ? msg(e) : 'That code is incorrect. Check the SMS and try again.';
+        /* Only a refused code is "incorrect"; a timeout or a server error says what happened. */
+        throw e.status === 400 || e.status === 401 || e.status === 403
+          ? 'That code is incorrect. Check the SMS and try again.'
+          : msg(e);
       })
-      .then(function (t) {
+      .then(afterOtp)
+      .catch(function (e) {
+        throw typeof e === 'string' ? e : msg(e);
+      });
+  };
+  /* The signed-in account after OTP: the school is live, or the registration is waiting / refused. */
+  function afterOtp(t) {
+    {
+      {
         sess = { at: t.accessToken, rt: t.refreshToken };
         saveSess();
         return http('GET', '/me').then(function (me) {
@@ -780,8 +814,38 @@
             };
           });
         });
-      });
-  };
+      }
+    }
+  }
+  /* "Pending verification": looks again every 20 s and when the app is opened again, and moves on
+     as soon as the school is verified (no sign-out needed). */
+  var pvTimer = null;
+  function pvWaiting() {
+    return !!(window.__P2 && __P2.A && __P2.A.scr === 'pending' && sess && sess.at && !sess.school);
+  }
+  function pvCheck() {
+    if (!pvWaiting() || pvTimer === 'busy') return;
+    pvTimer = 'busy';
+    afterOtp({ accessToken: sess.at, refreshToken: sess.rt }).then(
+      function (r) {
+        pvTimer = null;
+        if (r && r.status !== 'pending' && pvWaiting()) __P2.aPrincipalLogin(r);
+      },
+      function () {
+        pvTimer = null;
+      },
+    );
+  }
+  var pvStarted = false;
+  function pvStart() {
+    if (pvStarted || typeof setInterval !== 'function') return;
+    pvStarted = true;
+    setInterval(pvCheck, 20000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) pvCheck();
+    });
+    window.addEventListener('focus', pvCheck);
+  }
   /* ---------- principal registration: the national UDISE school directory ----------
      "Where is your school?" takes State and District from the API and Taluka from the district's
      UDISE blocks. City and Village have no UDISE data, so they stay empty (disabled, with the
@@ -1194,6 +1258,7 @@
     __P2.AS.setpw = setPwView;
     BR._render2 = render;
     apPoll();
+    pvStart();
     var first = function () {
       try {
         render();
@@ -1609,15 +1674,25 @@
 
     /* setup checklist: done once the school has an academic year and classes */
     var done = !!R.year && CLS12.length > 0;
-    window.FS = done
-      ? { pending: false, year: true, days: true, cls: true, onb: true }
-      : {
-          pending: true,
-          prof: !!PROF.board && MEDS.length > 0,
-          year: !!R.year,
-          days: !!R.timings,
-          cls: CLS12.length > 0,
-        };
+    /* An Admin's setup that the Principal has not decided yet: it is not asked for again */
+    var waiting =
+      !done &&
+      sess.role === 'admin' &&
+      !!R.appr &&
+      R.appr.mine.some(function (x) {
+        return x.status === 'pending' && (x.type === 'setup_change' || x.type === 'academic_year');
+      });
+    window.FS = waiting
+      ? { pending: false, waiting: true, year: true, days: true, cls: true, onb: true }
+      : done
+        ? { pending: false, year: true, days: true, cls: true, onb: true }
+        : {
+            pending: true,
+            prof: !!PROF.board && MEDS.length > 0,
+            year: !!R.year,
+            days: !!R.timings,
+            cls: CLS12.length > 0,
+          };
     window.ADM_FRESH = false;
 
     /* approvals come from the API (slice 3 rest): never the prototype's sample requests */
@@ -3003,7 +3078,11 @@
           return atLoad();
         },
         function (e) {
-          say(e.code === 'daily_not_taken' ? 'Class teacher ne abhi attendance nahi li' : msg(e));
+          say(
+            e.code === 'daily_not_taken'
+              ? 'The class teacher has not taken attendance yet'
+              : msg(e),
+          );
         },
       )
       .then(function () {
@@ -3688,6 +3767,7 @@
       comment: r.rejectReason || r.decisionNote || '',
       mine: !!(sess && sess.me && r.requestedBy && r.requestedBy.name && isMine(r)),
       atype: r.type,
+      credp: !!r.credentialsPending,
       _t: r.createdAt,
     };
   }
@@ -3705,9 +3785,44 @@
   }
   /* Puts API requests into the prototype's APPROVALS list. Items made on this page keep their own
      id and record link; cancelled requests are left out (the prototype has no such status). */
+  /* A class or section request that is still waiting (or was refused) comes back after a reload as
+     the design's own request row (CHG), so the setup screens list it as waiting for approval. */
+  function chgRebuild(r) {
+    var pl = r.payload || {},
+      d = null,
+      op = '';
+    if (pl.change === 'classes.bulk' && pl.classes && pl.classes[0]) {
+      op = 'addClass';
+      d = { nm: pl.classes[0].name, cn: pl.classes[0].grade, sl: pl.sectionNames || [] };
+    } else if (pl.change === 'section.create' && IDS.clsOf[pl.classId]) {
+      op = 'addSec';
+      d = { c: IDS.clsOf[pl.classId], v: pl.name, m: pl.schoolMediumId };
+    }
+    if (!op || !window.CHG) return;
+    CHG.push({
+      id: 'CH' + r.id.replace(/-/g, '').slice(-8),
+      op: op,
+      d: d,
+      fresh: false,
+      sid: r.id,
+      status: r.status,
+      reason: r.rejectReason || '',
+      by2: '',
+      role2: '',
+      at2: '',
+      apr: 'APR-' + r.id.replace(/-/g, '').slice(-8).toUpperCase(),
+      at: apDate(r.createdAt),
+    });
+  }
   function apMerge(mine, queue) {
     (mine || []).forEach(function (r) {
       MINE[r.id] = true;
+      if (
+        r.type === 'setup_change' &&
+        (r.status === 'pending' || r.status === 'rejected') &&
+        !chgOf(r.id)
+      )
+        chgRebuild(r);
     });
     var seen = {};
     (mine || []).concat(queue || []).forEach(function (r) {
@@ -3768,6 +3883,23 @@
       return { mine: (v[0] && v[0].items) || [], queue: (v[1] && v[1].items) || [] };
     });
   }
+  function sidOfReq(id) {
+    var it = APPROVALS.find(function (x) {
+      return x.id === id;
+    });
+    return it && it.sid;
+  }
+  /* One toast per decision, in plain words. */
+  function apTell(r) {
+    var ok = r.status === 'approved';
+    say(
+      (ok ? 'Approved: ' : 'Rejected: ') +
+        r.title +
+        (ok && r.credentialsPending
+          ? '. Open it in My approval requests to get the login details.'
+          : ''),
+    );
+  }
   BR.loadApprovals = function () {
     if (!sess || !sess.school) return Promise.resolve(false);
     var before = JSON.stringify(
@@ -3775,12 +3907,31 @@
         return [x.sid || x.id, x.status];
       }),
     );
+    /* my requests that were waiting: told when the Principal or Vice Principal decides */
+    var waiting = {};
+    APPROVALS.forEach(function (x) {
+      if (x.sid && x.mine && x.status === 'pending') waiting[x.sid] = x;
+    });
     return apFetch().then(function (r) {
       apMerge(r.mine, r.queue);
+      var decided = (r.mine || []).filter(function (x) {
+        return waiting[x.id] && (x.status === 'approved' || x.status === 'rejected');
+      });
+      decided.forEach(apTell);
       apCredentials();
-      if (SETUP_DONE) {
+      if (SETUP_DONE || decided.length) {
         SETUP_DONE = false;
+        /* the school's lists (staff, students, classes) now include what was approved; the Request
+           pending screen of the same request keeps working under its new id */
+        var rs = S.req && sidOfReq(S.req.id);
         return BR.hydrate().then(function () {
+          if (rs) {
+            var again = APPROVALS.find(function (x) {
+              return x.sid === rs;
+            });
+            if (again) S.req.id = again.id;
+          }
+          apCredentials();
           return true;
         });
       }
@@ -3805,6 +3956,12 @@
     };
     return http('POST', sp('/approvals'), body).then(function (r) {
       MINE[r.request.id] = true;
+      /* the Principal's own addition applies at once: the sign-in details come back here, once */
+      if (r.credentials && it.rec) {
+        it.rec.u = r.credentials.username;
+        it.rec.pw = r.credentials.temporaryPassword;
+        CRED_ASKED[r.request.id] = true;
+      }
       return r.request.id;
     });
   }
@@ -3874,7 +4031,11 @@
     if (!IDS.year) return { err: 'Save the academic year first' };
     if (x.op === 'addClass') {
       var g = +(d.cn || (/^class\s+(\d{1,2})$/i.exec(d.nm || '') || [])[1] || 0);
-      if (!(g >= 1 && g <= 12)) return { err: 'Only Classes 1 to 12 can be added for now' };
+      /* pre-primary grades: Nursery -2, LKG / KG1 -1, UKG / KG2 0 (before Class 1) */
+      var pp = /^(nursery|(lkg|kg\s*1)|(ukg|kg\s*2))$/i.exec(String(d.nm || '').trim());
+      if (pp) g = pp[1].toLowerCase() === 'nursery' ? -2 : pp[2] ? -1 : 0;
+      if (!pp && !(g >= 1 && g <= 12))
+        return { err: 'Only Nursery, LKG, UKG and Classes 1 to 12 can be added for now' };
       return {
         change: 'classes.bulk',
         academicYearId: IDS.year,
@@ -3903,6 +4064,7 @@
     if (x.op === 'delSec') return { change: 'section.delete', sectionId: sec(d.s) };
     return { err: 'Unknown change' };
   }
+  BR.chgPayload = chgPayload; /* for tests */
   /* Every request the prototype adds goes to the API. Staff and student additions were sent before
      the prototype adds them (BR._nextSid); the rest are sent here. */
   function apSend(it) {
@@ -4004,7 +4166,31 @@
   /* Login details for an approved staff or student addition: asked once, for the Request pending
      screen of the person who sent it (the approval never shows a password to the approver). The
      API gives them out once per request; after that the temporary password is not shown again. */
-  var CRED_ASKED = {};
+  var CRED_ASKED = {},
+    CREDS = {};
+  /* Asks the API for the sign-in details of one approved request (once), keeps them on screen. */
+  function credClaim(it, then) {
+    if (!it || !it.sid || CRED_ASKED[it.sid]) return;
+    CRED_ASKED[it.sid] = true;
+    http('POST', sp('/approvals/' + it.sid + '/credentials')).then(
+      function (c) {
+        CREDS[it.sid] = { u: c.credentials.username, pw: c.credentials.temporaryPassword };
+        it.credp = false;
+        if (then) then(CREDS[it.sid]);
+        redrawCred();
+      },
+      function (e) {
+        // Given out once only (409 after that, e.g. after a reload): asking again cannot help.
+        CRED_ASKED[it.sid] = !!e && (e.status === 409 || e.status === 403);
+        if (e && e.status === 409) it.credp = false;
+        redrawCred();
+      },
+    );
+  }
+  function redrawCred() {
+    var key = S.stack.length ? S.stack[S.stack.length - 1] : '';
+    if (key === 'reqpend' || key.indexOf('appr') === 0) render(true);
+  }
   function apCredentials() {
     var r = S.req,
       it =
@@ -4012,47 +4198,136 @@
         APPROVALS.find(function (x) {
           return x.id === r.id;
         });
-    if (!it || !it.sid || it.status !== 'approved' || !it.rec || it.rec.pw) return;
-    if (
-      ['student_admission', 'teacher_addition', 'non_teaching_staff_addition'].indexOf(it.atype) < 0
-    )
-      return;
-    if (CRED_ASKED[it.sid]) return;
-    CRED_ASKED[it.sid] = true;
-    http('POST', sp('/approvals/' + it.sid + '/credentials')).then(
-      function (c) {
-        it.rec.u = c.credentials.username;
-        it.rec.pw = c.credentials.temporaryPassword;
-        if (S.req === r && curKey() === 'reqpend') render(true);
-      },
-      function (e) {
-        // Given out once only (409 after that, e.g. after a reload): asking again cannot help.
-        CRED_ASKED[it.sid] = !!e && (e.status === 409 || e.status === 403);
-      },
-    );
+    if (!it || !it.sid || it.status !== 'approved' || !r.rec || r.rec.pw) return;
+    if (CRED_TYPES.indexOf(it.atype) < 0) return;
+    credClaim(it, function (c) {
+      r.rec.u = c.u;
+      r.rec.pw = c.pw;
+    });
   }
-  /* New requests and decisions from other devices show up within half a minute. Screens are only
+  var CRED_TYPES = ['student_admission', 'teacher_addition', 'non_teaching_staff_addition'];
+  /* The request's page (Admin: My approval requests): the one-time login details of the account an
+     approved request created, or the button that gets them, or where to ask if they are gone. */
+  BR.credCard = function (a) {
+    if (!a || !a.sid || a.status !== 'approved' || CRED_TYPES.indexOf(a.atype) < 0 || !a.mine)
+      return '';
+    var c = CREDS[a.sid];
+    var row = function (l, v, k) {
+      return (
+        '<div class="row"><div class="rm"><p style="margin:0 0 2px">' +
+        l +
+        '</p><h3 class="crv">' +
+        v +
+        '</h3></div><button class="lk" data-act="apcp:' +
+        a.sid +
+        ':' +
+        k +
+        '">Copy</button></div>'
+      );
+    };
+    if (c)
+      return (
+        '<span class="lbl">Login details</span><div class="card">' +
+        row('Username', esc(c.u), 'u') +
+        row('Password', esc(c.pw), 'p') +
+        '</div><div class="btns" style="margin:-4px 0 6px">' +
+        '<button class="bt ol" data-act="apcp:' +
+        a.sid +
+        ':all">' +
+        ic('attach', 's') +
+        'Copy login details</button><button class="bt ol" data-act="apdl:' +
+        a.sid +
+        '">' +
+        ic('upload', 's dl') +
+        'Download credentials</button></div>' +
+        '<p class="note">Shown once. Copy or download them now; they cannot be shown again.</p>'
+      );
+    if (a.credp)
+      return (
+        '<span class="lbl">Login details</span><div class="btns" style="margin:0 0 6px"><button class="bt" data-act="apget:' +
+        a.sid +
+        '">' +
+        ic('key', 's') +
+        'Get login details</button></div>' +
+        '<p class="note">Approved. The username and temporary password are shown once.</p>'
+      );
+    return '<p class="note">Login details were already given out. If they are lost, ask the Principal to reset the password.</p>';
+  };
+  /* copy / download / get, for the buttons of BR.credCard */
+  function credAct(a) {
+    var m = /^(apcp|apdl|apget):([^:]+)(?::(u|p|all))?$/.exec(a);
+    if (!m) return false;
+    var it = APPROVALS.find(function (x) {
+        return x.sid === m[2];
+      }),
+      c = CREDS[m[2]];
+    if (m[1] === 'apget') {
+      credClaim(it);
+      return true;
+    }
+    if (!it || !c) return true;
+    if (m[1] === 'apdl') {
+      downloadCredentials({
+        n: it.who,
+        role: it.atype === 'student_admission' ? 'Student' : 'Staff',
+        u: c.u,
+        pw: c.pw,
+      });
+      return true;
+    }
+    copyText(
+      m[3] === 'u'
+        ? c.u
+        : m[3] === 'p'
+          ? c.pw
+          : BRAND.name +
+            ' login for ' +
+            it.who +
+            '\nSchool: ' +
+            SCHOOL.name +
+            '\nUsername: ' +
+            c.u +
+            '\nPassword: ' +
+            c.pw,
+      m[3] === 'u' ? 'Username copied' : m[3] === 'p' ? 'Password copied' : 'Login details copied',
+    );
+    return true;
+  }
+  /* New requests and decisions from other devices show up within 15 seconds (and on focus). Screens are only
      redrawn where nothing is being typed: lists of requests, Request pending, and tab roots. */
   var apTimer = null;
   function apPoll() {
     if (apTimer || typeof setInterval !== 'function') return;
     apTimer = setInterval(function () {
-      if (!sess || !S.role || document.hidden) return;
-      BR.loadApprovals().then(
-        function (changed) {
-          if (!changed) return;
-          var sh = document.getElementById('bk');
-          if (sh && !sh.hidden) return;
-          var key = S.stack.length ? S.stack[S.stack.length - 1] : '';
-          if (!key || key === 'reqpend' || key === 'myreq' || key.indexOf('appr') === 0) {
-            if ((S.role === 'principal' || S.role === 'vp') && BR._render2) BR._render2(true);
-            else render(true);
-          }
-        },
-        function () {},
-      );
-    }, 30000);
+      apRefresh();
+    }, 15000);
+    /* and as soon as the app is opened again */
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) apRefresh();
+    });
+    window.addEventListener('focus', apRefresh);
   }
+  function apRefresh() {
+    if (!sess || !sess.school || !S.role || document.hidden || apBusy) return;
+    apBusy = true;
+    BR.loadApprovals().then(
+      function (changed) {
+        apBusy = false;
+        if (!changed) return;
+        var sh = document.getElementById('bk');
+        if (sh && !sh.hidden) return;
+        var key = S.stack.length ? S.stack[S.stack.length - 1] : '';
+        if (!key || key === 'reqpend' || key === 'myreq' || key.indexOf('appr') === 0) {
+          if ((S.role === 'principal' || S.role === 'vp') && BR._render2) BR._render2(true);
+          else render(true);
+        }
+      },
+      function () {
+        apBusy = false;
+      },
+    );
+  }
+  var apBusy = false;
 
   /* ---------- timetable, teacher leave and substitutes (Prompt 14) ---------- */
   var LV = { h: null, c: {}, form: {}, tab: 'pending', day: null, marks: null, R: null, tt: null };
@@ -6306,6 +6581,7 @@
     if (a.indexOf('rmDo:hol:') === 0 && holRemove(a)) return true;
     if (a === 'saveEv' && evSave()) return true;
     if (a.indexOf('approve:') === 0 || a.indexOf('reject:') === 0) return apDecide(a, 1);
+    if (/^ap(cp|dl|get):/.test(a) && credAct(a)) return true;
     /* Download credentials (Login details, right after adding a student or staff member) */
     if (a === 'rqdl') {
       var dr = S.req;

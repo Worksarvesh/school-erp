@@ -22,7 +22,7 @@
   "devDependencies": {
     "@school-erp/config": "workspace:*",
     "@school-erp/i18n": "workspace:*",
-    "@types/node": "^24.0.0",
+    "@types/node": "^25.9.12",
     "@types/react": "^19.1.1",
     "i18next": "^27.2.11",
     "react": "^19.3.0",

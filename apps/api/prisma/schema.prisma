@@ -214,14 +214,15 @@ model User {
   createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships   SchoolMembership[]
-  credential    Credential?
-  sessions      Session[]
-  platformStaff PlatformStaff?
-  verifications SchoolVerificationRequest[]
-  staffRecords  Staff[]
-  studentRecord Student?
-  grants        UserPermissionGrant[]
+  memberships      SchoolMembership[]
+  credential       Credential?
+  sessions         Session[]
+  platformStaff    PlatformStaff?
+  verifications    SchoolVerificationRequest[]
+  staffRecords     Staff[]
+  studentRecord    Student?
+  grants           UserPermissionGrant[]
+  deletionRequests AccountDeletionRequest[]
 
   @@map("users")
 }
@@ -315,6 +316,29 @@ model OtpChallenge {
 
   @@index([phone, purpose, createdAt])
   @@map("otp_challenges")
+}
+
+/// A request to delete an account (Play Store account deletion). Owned by the platform module.
+/// Global (no school_id). source 'app': the signed-in user's own request (user_id set). source
+/// 'web': the public form (user_id null, contact as typed; no account lookup). RLS: own rows; web
+/// inserts only without a user context; Super Admins read and close them. Completing a request
+/// clears contact and note. CHECKs on source/status/lengths are in the migration.
+model AccountDeletionRequest {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String?   @map("user_id") @db.Uuid
+  source      String
+  contact     String?
+  note        String?
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  completedAt DateTime? @map("completed_at") @db.Timestamptz
+  completedBy String?   @map("completed_by") @db.Uuid
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status, createdAt])
+  @@map("account_deletion_requests")
 }
 
 /// New principal registration: a school picked from the directory (school_id) or "not listed"

@@ -76,6 +76,31 @@ async function auditActions(targetId: string): Promise<string[]> {
   );
   return rows.map((r) => r.action);
 }
+async function userOf(username: string): Promise<string> {
+  const { rows } = await owner.query<{ id: string }>(
+    `SELECT id FROM users WHERE upper(username) = upper($1)`,
+    [username],
+  );
+  return rows[0]!.id;
+}
+/** Signs in with issued credentials and replaces the temporary password; returns a bearer. */
+async function ownLogin(c: { username: string; temporaryPassword: string }): Promise<string> {
+  const first = await http()
+    .post('/v1/auth/login')
+    .send({ identifier: c.username, password: c.temporaryPassword })
+    .expect(200);
+  expect(first.body.mustChangePassword).toBe(true);
+  await http()
+    .post('/v1/me/password')
+    .set('Authorization', `Bearer ${first.body.accessToken as string}`)
+    .send({ currentPassword: c.temporaryPassword, newPassword: 'Own-Password-2026' })
+    .expect(204);
+  const next = await http()
+    .post('/v1/auth/login')
+    .send({ identifier: c.username, password: 'Own-Password-2026' })
+    .expect(200);
+  return `Bearer ${next.body.accessToken as string}`;
+}
 async function statusOf(requestId: string): Promise<string> {
   const { rows } = await owner.query<{ status: string }>(
     `SELECT status FROM approval_requests WHERE id = $1`,
@@ -314,42 +339,78 @@ describe('rules on every request', () => {
 });
 
 describe('applying an approval', () => {
-  it('an approved teacher addition creates the teacher; the requester gets the sign-in details once', async () => {
-    const rid = await send(
-      'admin',
-      teacher('Sneha Wankhede', { classTeacherOfSectionId: SECTION_8B }),
-    );
+  it('a teacher addition gives its login when sent; the school opens to it only on approval', async () => {
+    const sent = await as('admin')
+      .post('', teacher('Sneha Wankhede', { classTeacherOfSectionId: SECTION_8B }))
+      .expect(201);
+    const rid = sent.body.request.id as string;
+    expect(sent.body.credentials.username).toMatch(/^SCH9301TS\d{4}$/);
+    expect(sent.body.credentials.temporaryPassword).toMatch(TEMP);
+    expect(sent.body.request.payload).not.toHaveProperty('pendingUserId');
+    expect(sent.body.request.credentialsPending).toBe(false);
     const { rows: none } = await owner.query(
       `SELECT 1 FROM staff WHERE full_name = 'Sneha Wankhede'`,
     );
-    expect(none).toHaveLength(0); // nothing is created before approval
+    expect(none).toHaveLength(0); // no staff record before approval
+
+    // The new teacher signs in but sees only "verification pending": no school access.
+    const userId = await userOf(sent.body.credentials.username as string);
+    const t = await ownLogin(sent.body.credentials);
+    const before = await http().get('/v1/me').set('Authorization', t).expect(200);
+    expect(before.body.schools).toEqual([]);
+    expect(before.body.pendingSchools).toMatchObject([
+      { schoolId: SCHOOL_A, name: 'School A', role: 'teacher', status: 'pending' },
+    ]);
+    await http().get(`/v1/schools/${SCHOOL_A}/approvals/mine`).set('Authorization', t).expect(404);
+
+    // Given out once, when sent: nothing more to collect, before or after approval.
+    const early = await as('admin').post(`/${rid}/credentials`).expect(409);
+    expect(early.body.error.code).toBe('not_approved');
 
     const res = await as('vp').post(`/${rid}/approve`).expect(200);
     expect(res.body.appliedRef).toBeTruthy();
     expect(res.body).not.toHaveProperty('credentials');
-    const { rows } = await owner.query<{ id: string; section: string }>(
-      `SELECT id, class_teacher_section_id AS section FROM staff WHERE full_name = 'Sneha Wankhede'`,
+    const { rows } = await owner.query<{ id: string; section: string; user: string }>(
+      `SELECT id, class_teacher_section_id AS section, user_id AS user FROM staff
+       WHERE full_name = 'Sneha Wankhede'`,
     );
-    expect(rows).toEqual([{ id: res.body.appliedRef, section: SECTION_8B }]);
-
-    await as('vp').post(`/${rid}/credentials`).expect(403);
-    const cred = await as('admin').post(`/${rid}/credentials`).expect(200);
-    expect(cred.body.credentials.username).toMatch(/^SCH9301TS\d{4}$/);
-    expect(cred.body.credentials.temporaryPassword).toMatch(TEMP);
-    expect(await auditActions(rid)).toEqual(['approvals.approved', 'approvals.created']);
-    expect(await auditActions(res.body.appliedRef)).toEqual([
-      'staff.created',
-      'staff.password_reset',
-    ]);
-
-    // L1: once only. A second call neither shows nor resets anything.
+    expect(rows).toEqual([{ id: res.body.appliedRef, section: SECTION_8B, user: userId }]);
+    const after = await http().get('/v1/me').set('Authorization', t).expect(200);
+    expect(after.body.pendingSchools).toEqual([]);
+    expect(after.body.schools).toMatchObject([{ schoolId: SCHOOL_A, roles: ['teacher'] }]);
+    await http().get(`/v1/schools/${SCHOOL_A}/approvals/mine`).set('Authorization', t).expect(200);
     const again = await as('admin').post(`/${rid}/credentials`).expect(409);
     expect(again.body.error.code).toBe('already_issued');
-    expect(again.body).not.toHaveProperty('credentials');
-    expect(await auditActions(res.body.appliedRef)).toEqual([
-      'staff.created',
-      'staff.password_reset',
-    ]);
+    expect(await auditActions(rid)).toEqual(['approvals.approved', 'approvals.created']);
+    expect(await auditActions(res.body.appliedRef)).toEqual(['staff.created']);
+  });
+
+  it('a refused or cancelled staff request leaves its login with no school', async () => {
+    const check = async (credentials: { username: string; temporaryPassword: string }) => {
+      const t = await ownLogin(credentials);
+      const me = await http().get('/v1/me').set('Authorization', t).expect(200);
+      expect(me.body.schools).toEqual([]);
+      expect(me.body.pendingSchools).toMatchObject([{ schoolId: SCHOOL_A, status: 'rejected' }]);
+      await http()
+        .get(`/v1/schools/${SCHOOL_A}/approvals/mine`)
+        .set('Authorization', t)
+        .expect(404);
+    };
+    const refused = await as('admin').post('', teacher('Refused Teacher')).expect(201);
+    await as('principal')
+      .post(`/${refused.body.request.id}/reject`, { reason: 'Not needed' })
+      .expect(200);
+    await check(refused.body.credentials);
+
+    const cancelled = await as('admin').post('', teacher('Cancelled Teacher')).expect(201);
+    await as('admin').post(`/${cancelled.body.request.id}/cancel`).expect(200);
+    await check(cancelled.body.credentials);
+  });
+
+  it('a client cannot name the pending account itself', async () => {
+    await as('admin')
+      .post('', teacher('Sneaky', { pendingUserId: U.teacher }))
+      .expect(400);
   });
 
   it('a requester who no longer holds credentials.reset gets 403, not 500, and nothing is used up', async () => {

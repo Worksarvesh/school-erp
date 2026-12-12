@@ -283,7 +283,8 @@ export class StaffService {
     const [staff] = await this.withUsernames({ ...tenant, schoolId: result.schoolId }, [
       result.staff,
     ]);
-    return { staff: staff!, credentials: result.credentials, schoolId: result.schoolId };
+    // Always set here: no pendingUserId, so insertStaff issued a new account.
+    return { staff: staff!, credentials: result.credentials!, schoolId: result.schoolId };
   }
 
   /**
@@ -295,21 +296,79 @@ export class StaffService {
     tx: Tx,
     tenant: TenantContext,
     dto: CreateStaffDto,
-    prepared: PreparedPassword,
+    prepared: PreparedPassword | undefined,
     approvalRequestId?: string,
-  ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
-    if (dto.staffType !== 'teaching' && dto.staffType !== 'non_teaching') {
-      throw forbidden();
-    }
-    const designationId = this.checkDesignation(dto.staffType, dto.designationId);
-    this.checkTeaching(dto.staffType, dto);
-    const mobile = this.mobile(dto.mobile);
+    pendingUserId?: string,
+  ): Promise<{ staffId: string; credentials?: IssuedCredentials }> {
+    const { designationId, mobile } = this.checkApprovalDto(dto);
     return this.insertStaff(tx, tenant, tenant.schoolId, dto, {
       designationId,
       mobile,
       prepared,
       approvalRequestId,
+      pendingUserId,
     });
+  }
+
+  /**
+   * The account of a teaching or non-teaching staff request, made when the request is sent: an
+   * invited membership signs in but has no school access until approval (createForApproval with
+   * pendingUserId activates it). Returns the user id and the one-time credentials for the Admin.
+   */
+  async issuePendingAccount(
+    tx: Tx,
+    tenant: TenantContext,
+    dto: CreateStaffDto,
+    prepared: PreparedPassword,
+  ): Promise<{ userId: string; credentials: IssuedCredentials }> {
+    const { designationId } = this.checkApprovalDto(dto);
+    if (designationId) {
+      await this.assertActiveDesignation(tx, designationId);
+    }
+    const type = TYPE[dto.staffType];
+    const account = await this.accounts.issue(tx, {
+      schoolId: tenant.schoolId,
+      actorUserId: tenant.userId,
+      kind: type.kind,
+      fullName: dto.fullName,
+      permission: type.permission,
+      prepared,
+    });
+    await this.tenancy.addMembership(
+      tx,
+      {
+        schoolId: tenant.schoolId,
+        userId: account.userId,
+        role: type.role,
+        createdBy: tenant.userId,
+      },
+      'invited',
+    );
+    return account;
+  }
+
+  /** The approved request's staff account is refused: it keeps no access to the school. */
+  async revokePendingAccount(
+    tx: Tx,
+    tenant: TenantContext,
+    staffType: StaffTypeKey,
+    userId: string,
+  ) {
+    await this.tenancy.setMembershipStatus(tx, {
+      schoolId: tenant.schoolId,
+      userId,
+      role: TYPE[staffType].role,
+      status: 'revoked',
+    });
+  }
+
+  private checkApprovalDto(dto: CreateStaffDto) {
+    if (dto.staffType !== 'teaching' && dto.staffType !== 'non_teaching') {
+      throw forbidden();
+    }
+    const designationId = this.checkDesignation(dto.staffType, dto.designationId);
+    this.checkTeaching(dto.staffType, dto);
+    return { designationId, mobile: this.mobile(dto.mobile) };
   }
 
   /** Account, membership, staff row and subjects, in the given school's context. */
@@ -321,33 +380,49 @@ export class StaffService {
     opts: {
       designationId: string | null;
       mobile: string | null;
-      prepared: PreparedPassword;
+      prepared?: PreparedPassword;
       approvalRequestId?: string;
+      /** The account made when the request was sent (issuePendingAccount): activate it. */
+      pendingUserId?: string;
     },
-  ): Promise<{ staffId: string; credentials: IssuedCredentials }> {
+  ): Promise<{ staffId: string; credentials?: IssuedCredentials }> {
     const type = TYPE[dto.staffType];
     const { designationId, mobile, prepared } = opts;
     if (designationId) {
       await this.assertActiveDesignation(tx, designationId);
     }
-    const account = await this.accounts.issue(tx, {
-      schoolId,
-      actorUserId: tenant.userId,
-      kind: type.kind,
-      fullName: dto.fullName,
-      permission: type.permission,
-      prepared,
-    });
-    await this.tenancy.addMembership(tx, {
-      schoolId,
-      userId: account.userId,
-      role: type.role,
-      createdBy: tenant.userId,
-    });
+    let userId: string;
+    let credentials: IssuedCredentials | undefined;
+    if (opts.pendingUserId) {
+      userId = opts.pendingUserId;
+      await this.tenancy.setMembershipStatus(tx, {
+        schoolId,
+        userId,
+        role: type.role,
+        status: 'active',
+      });
+    } else {
+      const account = await this.accounts.issue(tx, {
+        schoolId,
+        actorUserId: tenant.userId,
+        kind: type.kind,
+        fullName: dto.fullName,
+        permission: type.permission,
+        prepared: prepared!,
+      });
+      userId = account.userId;
+      credentials = account.credentials;
+      await this.tenancy.addMembership(tx, {
+        schoolId,
+        userId,
+        role: type.role,
+        createdBy: tenant.userId,
+      });
+    }
     const staff = await tx.staff.create({
       data: {
         schoolId,
-        userId: account.userId,
+        userId,
         fullName: dto.fullName.trim(),
         staffType: dto.staffType,
         designationId,
@@ -372,7 +447,7 @@ export class StaffService {
         opts.approvalRequestId,
       );
     }
-    return { staffId: staff.id, credentials: account.credentials };
+    return { staffId: staff.id, credentials };
   }
 
   async update(tenant: TenantContext, staffId: string, dto: UpdateStaffDto) {

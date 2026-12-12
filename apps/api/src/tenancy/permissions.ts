@@ -46,6 +46,7 @@ export const PERMISSIONS = [
   'notifications.read',
   'syllabus.view_own',
   'syllabus.edit',
+  'audit.read',
 ] as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[number];

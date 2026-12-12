@@ -84,6 +84,7 @@ export function ExamResultScreen() {
         rollNumber: own.rollNumber ?? '-',
         className: own.className,
         section: own.section,
+        schoolName: card?.school?.name ?? '',
       }
     : mockStudent;
   // Live: only the exams the school has published, once loaded.

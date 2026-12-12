@@ -3,14 +3,15 @@ import { Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Text, scaled } from '@school-erp/ui';
-import { useValidationText } from '@/i18n';
-import { AUTH, AuthButton, AuthField, AuthShell } from '../components/AuthKit';
-import { completePasswordChange, usePendingSignIn } from '../signIn';
+import { useFormat, useValidationText } from '@/i18n';
+import { AUTH, AuthButton, AuthField, AuthLink, AuthShell } from '../components/AuthKit';
+import { completePasswordChange, skipPasswordChange, usePendingSignIn } from '../signIn';
 import { fieldErrors, newPasswordSchema, PASSWORD_MIN_LENGTH } from '../validation';
 
 /**
- * First sign-in with a temporary password: the student must choose a new one before the session
- * is stored (POST /v1/auth/password/change). Back, or a failure, returns to the sign-in screen.
+ * First sign-in with a temporary password: the student chooses their own (POST /v1/me/password) or,
+ * while the temporary one has not expired, skips that for now (POST /v1/me/password/skip); either
+ * stores the session. Back returns to the sign-in screen.
  */
 export function ChangePasswordScreen() {
   const { t } = useTranslation('auth');
@@ -21,6 +22,9 @@ export function ChangePasswordScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const f = useFormat();
+  const expiresAt = usePendingSignIn((s) => s.pending?.expiresAt ?? null);
+  const canSkip = expiresAt !== null && new Date(expiresAt).getTime() > Date.now();
 
   const back = () => {
     usePendingSignIn.getState().set(null);
@@ -38,6 +42,18 @@ export function ChangePasswordScreen() {
     setLoading(true);
     try {
       await completePasswordChange(result.data.password); // the root guard then leaves (auth)
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onSkip = async () => {
+    setFailed(false);
+    setLoading(true);
+    try {
+      await skipPasswordChange(); // the root guard then leaves (auth)
     } catch {
       setFailed(true);
     } finally {
@@ -85,6 +101,20 @@ export function ChangePasswordScreen() {
         loading={loading}
         onPress={() => void onSubmit()}
       />
+      {canSkip ? (
+        <>
+          <Text testID="skip-note" style={{ color: AUTH.subtitle, fontSize: 13, marginTop: 16 }}>
+            {t('password.skipNote', {
+              date: f.date(expiresAt, { day: 'numeric', month: 'long', year: 'numeric' }),
+            })}
+          </Text>
+          <AuthLink
+            testID="skip-password"
+            label={t('password.skip')}
+            onPress={() => void (loading ? undefined : onSkip())}
+          />
+        </>
+      ) : null}
     </AuthShell>
   );
 }

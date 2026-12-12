@@ -80,5 +80,10 @@
     "noUpcoming": "No upcoming events.",
     "noPast": "No past events.",
     "at": "{{time}} · {{venue}}"
+  },
+  "tempPassword": {
+    "title": "You are still using a temporary password.",
+    "body": "Set your own password when you next sign in, before {{date}}, or ask your school Admin to reset it.",
+    "dismiss": "Dismiss"
   }
 }

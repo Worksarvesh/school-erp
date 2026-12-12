@@ -62,3 +62,11 @@ export function restoreSessionScript(saved: string | null, appOrigin: string, ke
   } catch (e) {}
 })(); true;`;
 }
+
+/**
+ * WebView onHttpError: a 5xx for the staff app's own page (the host waking up, or down) shows the
+ * app's "Try again" screen instead of the host's error page. Other errors and other origins stay.
+ */
+export function showsTryAgain(e: { statusCode: number; url: string }, appOrigin: string): boolean {
+  return e.statusCode >= 500 && isSameOrigin(e.url, appOrigin);
+}

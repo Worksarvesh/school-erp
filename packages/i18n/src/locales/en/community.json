@@ -10,5 +10,7 @@
   "noMessages": "No messages yet.",
   "downloadA11y": "Download {{name}}",
   "like": "Like",
-  "unlike": "Remove like"
+  "unlike": "Remove like",
+  "liveEmptyTitle": "Your school's groups will appear here",
+  "liveEmptyBody": "When your school starts sharing updates in groups, you will see them here."
 }

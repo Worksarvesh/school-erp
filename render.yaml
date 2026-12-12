@@ -40,8 +40,9 @@ services:
         sync: false
       - key: OTP_HASH_SECRET
         sync: false
-      # Pilot: OTP_PROVIDER=fixed needs ALLOW_FIXED_OTP_ON_STAGING=true and an OTP_FIXED_CODE of
-      # your own (not 999999), set in the dashboard. School logos: all three SUPABASE_* (private bucket).
+      # Store review: OTP_PROVIDER=fixed needs OTP_FIXED_PHONES (only the demo number, +919146324098)
+      # and an OTP_FIXED_CODE of your own (not 999999), set in the dashboard. Never a fixed code for
+      # every number (the API refuses to start). School logos: all three SUPABASE_* (private bucket).
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY

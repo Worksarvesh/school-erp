@@ -35,10 +35,11 @@ const admission = (name: string, n: number, sectionId: string) =>
 
 journey('9a accounts: sign-in details for staff and students (bugs 6, 7, 8)', (step) => {
   let teacherReq: string;
+  let teacherCreds: Creds;
   const classReqs: string[] = [];
 
-  step('Admin asks for a teacher: pending, nothing to collect yet', async () => {
-    const res = await ok<{ request: Req; applied: boolean }>(
+  step('Admin asks for a teacher: the login is shown at once, while still pending', async () => {
+    const res = await ok<{ request: Req; applied: boolean; credentials: Creds }>(
       w.as('admin').post('/approvals', {
         type: 'teacher_addition',
         title: 'Teacher addition',
@@ -48,26 +49,20 @@ journey('9a accounts: sign-in details for staff and students (bugs 6, 7, 8)', (s
     );
     expect(res.applied).toBe(false);
     teacherReq = res.request.id;
+    teacherCreds = res.credentials;
+    expect(teacherCreds.username).toMatch(/^SCH\d{4}TS\d{4}$/);
+    expect(teacherCreds.temporaryPassword.length).toBeGreaterThanOrEqual(6);
     const [it] = await mine('admin');
     expect(it).toMatchObject({ id: teacherReq, status: 'pending', credentialsPending: false });
     await ok(w.as('admin').post(`/approvals/${teacherReq}/credentials`), 409);
   });
 
-  step('after approval the Admin sees "Approved" and that details are waiting', async () => {
+  step('after approval the teacher signs in with that login; nothing more to collect', async () => {
     await ok(w.as('principal').post(`/approvals/${teacherReq}/approve`), 200);
     const it = (await mine('admin')).find((r) => r.id === teacherReq)!;
-    expect(it).toMatchObject({ status: 'approved', credentialsPending: true });
-    // The approver cannot take the details; only the requester can.
+    expect(it).toMatchObject({ status: 'approved', credentialsPending: false });
     await ok(w.as('principal').post(`/approvals/${teacherReq}/credentials`), 403);
-    const body = await ok<{ credentials: Creds }>(
-      w.as('admin').post(`/approvals/${teacherReq}/credentials`),
-      200,
-    );
-    expect(body.credentials.username).toMatch(/^SCH\d{4}TS\d{4}$/);
-    expect(body.credentials.temporaryPassword.length).toBeGreaterThanOrEqual(6);
-    await firstSignIn(w, body.credentials, 'Pooja-pass-2026');
-    const after = (await mine('admin')).find((r) => r.id === teacherReq)!;
-    expect(after.credentialsPending).toBe(false);
+    await firstSignIn(w, teacherCreds, 'Pooja-pass-2026');
     await ok(w.as('admin').post(`/approvals/${teacherReq}/credentials`), 409);
   });
 

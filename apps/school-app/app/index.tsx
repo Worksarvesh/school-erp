@@ -1,12 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Linking,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 import { STAFF_WEB_URL } from '../src/config';
-import { decideNavigation, isSameOrigin, originOf, restoreSessionScript } from '../src/navigation';
+import {
+  decideNavigation,
+  isSameOrigin,
+  originOf,
+  restoreSessionScript,
+  showsTryAgain,
+} from '../src/navigation';
 
 /**
  * The staff app on phones: the same page as the web (apps/staff-web, built from
@@ -59,7 +75,7 @@ export default function StaffApp() {
   const onMessage = useCallback((e: WebViewMessageEvent) => {
     // Only the staff web app may save or clear the session (never another page or frame).
     if (!isSameOrigin(e.nativeEvent.url, APP_ORIGIN)) return;
-    let m: { type?: string; value?: unknown; header?: string };
+    let m: { type?: string; value?: unknown; header?: string; title?: unknown; text?: unknown };
     try {
       m = JSON.parse(e.nativeEvent.data);
     } catch {
@@ -70,6 +86,10 @@ export default function StaffApp() {
       else void SecureStore.deleteItemAsync(SESSION_KEY);
     } else if (m.type === 'chrome') {
       if (m.header) setHeader(m.header);
+    } else if (m.type === 'share' && typeof m.text === 'string') {
+      // Login details from the page: the WebView can neither download blob: files nor share.
+      const title = typeof m.title === 'string' ? m.title.slice(0, 100) : undefined;
+      void Share.share({ message: m.text.slice(0, 5000), title }).catch(() => {});
     }
   }, []);
 
@@ -124,6 +144,21 @@ export default function StaffApp() {
           return decision === 'load';
         }}
         onError={() => setFailed(true)}
+        // A 5xx from the host (cold start or down) shows "Try again", not the host's error page.
+        onHttpError={(e) => {
+          if (showsTryAgain(e.nativeEvent, APP_ORIGIN)) setFailed(true);
+        }}
+        // Until the page draws: a spinner on the header colour (a cold start takes up to a minute).
+        startInLoadingState
+        renderLoading={() => (
+          <View
+            testID="loading"
+            style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: header }]}
+          >
+            <ActivityIndicator size="large" color="#ECE8E1" />
+            <Text style={styles.msg}>Connecting to your school… this can take a minute</Text>
+          </View>
+        )}
         domStorageEnabled
         javaScriptEnabled
         allowFileAccess={false}

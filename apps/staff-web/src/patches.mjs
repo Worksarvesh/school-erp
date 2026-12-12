@@ -50,7 +50,67 @@ const TT_APP_CSS = [
 // Holiday dots in the date picker: a clearer red than the theme's soft --bad (user's request 2026-12-04).
 const HOL_RED = 'color-mix(in srgb,var(--bad) 40%,#ff2b2b)';
 
+// Google Play (2026-12-11, user's request): every profile links to the public privacy policy, terms
+// and account-deletion pages (static files in apps/student-app/public, served by the Student App
+// web site). The School App's WebView opens them in the phone's browser (external https link).
+// LEGAL_URL (build time) moves them, e.g. to the company domain; the Student App reads
+// EXPO_PUBLIC_LEGAL_URL. Live only (the proof build matches the design). "Delete account" opens the
+// in-app request (bridge lvDelAcct, POST /v1/me/deletion-request; AUDIT.md finding 8).
+const LEGAL_BASE = (process.env.LEGAL_URL || 'https://school-erp-student-web.onrender.com').replace(
+  /\/$/,
+  '',
+);
+const LEGAL_LINKS =
+  `(BR.live?'<p class="note" style="text-align:center;margin:16px 2px 4px">` +
+  `<a href="${LEGAL_BASE}/privacy-policy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a> · ` +
+  `<a href="${LEGAL_BASE}/terms.html" target="_blank" rel="noopener" style="color:inherit">Terms &amp; conditions</a> · ` +
+  `<a role="button" tabindex="0" data-act="lvDelAcct" style="color:inherit;text-decoration:underline;cursor:pointer">Delete account</a></p>':'')`;
+
 export const JS_PATCHES = [
+  // Play Store (docs/play-store/AUDIT.md finding 4, user's decision 2026-12-12): no design sample
+  // data in live mode for the Principal and Vice Principal either. BR.lv2 (src/bridge.js) gives the
+  // sample-only screens the design's own "Coming soon" card; My profile shows the account's own
+  // details; Classes and sections drops the invented exam and attendance figures.
+  {
+    name: 'principal and vice principal: live hooks for honest screens',
+    find: 'function v2render(keep){',
+    replace: 'if(BR.live)BR.lv2({V:V,NOTIFS:NOTIFS});\nfunction v2render(keep){',
+  },
+  {
+    name: 'my profile: the signed-in role, not always the Principal',
+    find: "V['pprofile']=function(){var r=ROLES.principal;",
+    replace: "V['pprofile']=function(){var r=ROLES[BR.live&&ROLES[S.role]?S.role:'principal'];",
+  },
+  {
+    name: "my profile: only the account's own details",
+    find: "+kv({'Employee ID':'EMP-PR-0001','Designation':'Principal',",
+    replace:
+      "+kv(BR.live?BR.myKv(r.name,SCHOOL.code):{'Employee ID':'EMP-PR-0001','Designation':'Principal',",
+  },
+  {
+    name: 'classes and sections: no invented pass rate per section',
+    find: "end:'<span class=\"'+(st2.pass<85?'warn':'')+'\">'+st2.pass+'%</span><small>pass rate</small>',",
+    replace:
+      "end:BR.live?'':'<span class=\"'+(st2.pass<85?'warn':'')+'\">'+st2.pass+'%</span><small>pass rate</small>',",
+  },
+  {
+    name: 'classes and sections: section sheet without invented results',
+    find: "{'Students':st2.n+'<small>'+st2.b+' boys, '+st2.g+' girls</small>','Attendance':",
+    replace:
+      "BR.live?{'Students':st2.n+'<small>'+st2.b+' boys, '+st2.g+' girls</small>','Subjects':subjOf(c,s).join(', ')}:{'Students':st2.n+'<small>'+st2.b+' boys, '+st2.g+' girls</small>','Attendance':",
+  },
+  {
+    name: 'classes and sections: class row without an invented pass rate',
+    find: '+cn+\' students · pass rate \'+(cn?Math.round(cp/cn):0)+\'%</p></div><span class="lk" style="font-size:12px">Ranking</span>',
+    replace:
+      "+cn+' students'+(BR.live?'':' · pass rate '+(cn?Math.round(cp/cn):0)+'%')+'</p></div>'+(BR.live?'':'<span class=\"lk\" style=\"font-size:12px\">Ranking</span>')+'",
+  },
+  {
+    name: 'classes and sections: real attendance today, no exam name',
+    find: "return {title:'Classes and sections',sub:SCHOOL.year+' · Unit Test 2',body:\n  ms([[String(CLS12.length),'Classes'],[all.length,'Sections'],[tot.toLocaleString('en-IN'),'Students'],[(tot?Math.round(ta/tot):0)+'%','Attendance']])",
+    replace:
+      "return {title:'Classes and sections',sub:SCHOOL.year+(BR.live?'':' · Unit Test 2'),body:\n  ms([[String(CLS12.length),'Classes'],[all.length,'Sections'],[tot.toLocaleString('en-IN'),'Students'],[BR.live?(BR.today().stuPct===null?'—':BR.today().stuPct+'%'):(tot?Math.round(ta/tot):0)+'%','Attendance']])",
+  },
   {
     // Admin home: the setup was sent and waits for the Principal; it is not asked for again after
     // signing in again (live app only).
@@ -270,8 +330,8 @@ V['hwnew']=function(){if(BR.live)return hwLive();return {title:'Assign homework'
       "if(!BR.live){setTimeout(function(){A.busy=false;window.__admNew=A.role==='admin'&&String(A.user||'').toLowerCase()===A_ADM_NEW;aEnter(A.role)},700);return}BR.signIn(A.role,A.user,pw).then(function(go){A.busy=false;if(go!==false)aEnter(A.role)},function(m){A.busy=false;A.err={login:m};renderAuth()});return}break;",
   },
   {
-    // A temporary password must be replaced before anything else: the bridge's "Set your password"
-    // sign-in step (built from the design's own sign-in parts) takes the sign-in "next" button.
+    // A temporary password first shows the bridge's "Set your password" sign-in step (built from
+    // the design's own sign-in parts, skippable until it expires); it takes the sign-in "next" button.
     // Part 1 keeps an unused copy of the sign-in code, hence 2.
     name: 'sign-in next: the bridge first (set your password)',
     find: 'function aNext(){',
@@ -1007,12 +1067,109 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
     name: 'request pending screen: login details note once approved',
     find: "'. They can sign in once the request is approved.</p>'",
     replace:
-      "(BR.live&&a.status==='approved'?'. They can sign in now.':'. They can sign in once the request is approved.')+'</p>'",
+      // A staff login works as soon as the request is sent (2026-12-11): it opens after approval.
+      "(BR.live&&a.status==='approved'?'. They can sign in now.':BR.live&&r.role!=='Student'?'. They can sign in now; the app opens for them once the request is approved.':'. They can sign in once the request is approved.')+'</p>'",
   },
   {
     name: "esc(): API text's &#38; and &#39; stay as they are",
     find: 'function esc(s){return String(s).replace(/[&<>"]/g,',
     replace: 'function esc(s){return String(s).replace(/&(?!#3[89];)|[<>"]/g,',
     count: 2,
+  },
+
+  // ---------- Staff accounts (user's decisions 2026-12-12), live mode only ----------
+  // The Vice Principal adds no staff: no "Add Vice Principal" on Admin accounts, and resets no
+  // password (no Reset password on an account). Only the Admin adds teachers (its own Add Teacher
+  // flow): no "Add a teacher" in the Principal's or VP's teacher directory.
+  {
+    name: 'vice principal: no Add Vice Principal button',
+    find: "<button class=\"bt ol\" data-go=\"addacct:vp\">'+ic('plus','s')+'Add Vice Principal</button>",
+    replace:
+      "'+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-go=\"addacct:vp\">'+ic('plus','s')+'Add Vice Principal</button>')+'",
+  },
+  {
+    name: 'principal, vice principal: no Add a teacher in the teacher directory',
+    find: "+'<button class=\"bt ol w\" data-act=\"addT\">'+ic('plus','s')+'Add a teacher</button>'",
+    replace:
+      "+(BR.live?'':'<button class=\"bt ol w\" data-act=\"addT\">'+ic('plus','s')+'Add a teacher</button>')",
+  },
+  // The Principal does not deactivate a Vice Principal from the account page (no Deactivate there;
+  // Reactivate stays for an account that is already inactive).
+  {
+    name: 'principal: no Deactivate on a Vice Principal account',
+    find: "<button class=\"bt '+(on?'dg':'ol')+'\" data-act=\"tglA:'+i+'\">'+(on?'Deactivate':'Reactivate')+'</button>",
+    replace:
+      "'+(BR.live&&on&&x.role==='Vice Principal'?'':'<button class=\"bt '+(on?'dg':'ol')+'\" data-act=\"tglA:'+i+'\">'+(on?'Deactivate':'Reactivate')+'</button>')+'",
+  },
+  // A temporary password signs in and asks for the person's own password, which they may skip; it
+  // expires after 7 days (user decisions 2026-12-12). The design's texts said "must set".
+  {
+    name: 'account page: reset note (optional change)',
+    find: "The person must set their own password at next sign-in.</p>'}};",
+    replace:
+      "'+(BR.live?'The person can sign in with it and is asked to set their own password, which they may skip for now; it expires after 7 days.':'The person must set their own password at next sign-in.')+'</p>'}};",
+  },
+  {
+    name: 'shown-once password: optional change',
+    find: "'. They must set a new password at first sign-in.</div></div>'",
+    replace:
+      "(BR.live?'. They can sign in with it and are asked to set their own password, which they may skip for now; it expires after 7 days.':'. They must set a new password at first sign-in.')+'</div></div>'",
+  },
+  {
+    name: 'reset confirm: optional change',
+    find: "The current password stops working immediately, and '+esc(rx.n.split(' ')[0])+' must set a new one at next sign-in. The old password is never shown.</p>",
+    replace:
+      "The current password stops working immediately'+(BR.live?'. '+esc(rx.n.split(' ')[0])+' can sign in with it and is asked to set their own password, which they may skip for now; it expires after 7 days.':', and '+esc(rx.n.split(' ')[0])+' must set a new one at next sign-in.')+' The old password is never shown.</p>",
+  },
+  {
+    name: 'vice principal: no Reset password on an account',
+    find: "<button class=\"bt ol\" data-act=\"rstA:'+i+'\">'+ic('key','s')+'Reset password</button>",
+    replace:
+      "'+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-act=\"rstA:'+i+'\">'+ic('key','s')+'Reset password</button>')+'",
+  },
+  // The Principal: a Reset password section on Admin accounts, one Reset per Admin and Vice
+  // Principal (the design's own confirm sheet and shown-once "New password issued" screen follow).
+  {
+    name: 'principal: Reset password section on Admin accounts',
+    find: "Passwords are never shown here; use Reset password to issue a new one.</p>'}};",
+    replace:
+      "Passwords are never shown here; use Reset password to issue a new one.</p>'+(BR.live&&S.role==='principal'?BR.pwResetSec(ADM,{sec:sec,ini:ini,esc:esc}):'')}};",
+  },
+  // "Set your password" is optional: a reminder on Home while the temporary password is in use,
+  // and in Profile who resets passwords (no self-service change; both apps of the design).
+  {
+    name: 'home: temporary password reminder',
+    find: ":'<div class=\"pt\">'+v.title+'</div>'+(v.sub?'<p class=\"gs\">'+v.sub+'</p>':'')))+v.body+'</main>'",
+    replace:
+      ":'<div class=\"pt\">'+v.title+'</div>'+(v.sub?'<p class=\"gs\">'+v.sub+'</p>':'')))+(BR.live&&!S.stack.length&&S.tab==='home'?BR.pwNote():'')+v.body+'</main>'",
+    count: 2,
+  },
+  {
+    name: 'profile: who resets passwords (Admin, teaching, non-teaching)',
+    find: "+MORE[S.role].map(function(g){return (g[0]?sec(g[0]):'<div style=\"height:14px\"></div>')+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join('')",
+    replace:
+      "+MORE[S.role].map(function(g){return (g[0]?sec(g[0]):'<div style=\"height:14px\"></div>')+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join('')+(BR.live?BR.pwRow({sec:sec,card:card,row:row}):'')",
+  },
+  {
+    name: 'profile: who resets passwords (Principal, Vice Principal)',
+    find: "+(MORE[S.role].map(function(g){return sec(g[0])+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join(''))",
+    replace:
+      "+(MORE[S.role].map(function(g){return sec(g[0])+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join(''))+(BR.live?BR.pwRow({sec:sec,card:card,row:row}):'')",
+  },
+  {
+    name: 'profile (Admin, teaching, non-teaching): privacy, terms and delete-account links',
+    find: "+'<div class=\"btns\"><button class=\"bt dg\" data-act=\"signout\">'+ic('out','s')+'Log out</button></div>'}};",
+    replace:
+      "+'<div class=\"btns\"><button class=\"bt dg\" data-act=\"signout\">'+ic('out','s')+'Log out</button></div>'+" +
+      LEGAL_LINKS +
+      '}};',
+  },
+  {
+    name: 'profile (Principal, Vice Principal): privacy, terms and delete-account links',
+    find: '+\'<div class="btns"><button class="bt ol" data-act="roles">Switch role</button><button class="bt dg" data-act="signout">Log out</button></div>\'}};',
+    replace:
+      '+\'<div class="btns"><button class="bt ol" data-act="roles">Switch role</button><button class="bt dg" data-act="signout">Log out</button></div>\'+' +
+      LEGAL_LINKS +
+      '}};',
   },
 ];

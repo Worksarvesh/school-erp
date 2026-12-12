@@ -101,7 +101,11 @@ export class ApprovalsService {
     private readonly exams: ExamsService,
   ) {}
 
-  /** Sends a request. A Principal's request applies at once and is stored as approved. */
+  /**
+   * Sends a request. A Principal's request applies at once and is stored as approved. A staff
+   * addition sent for approval creates its account at once (invited, no school access) and
+   * returns its sign-in details here, once.
+   */
   async create(tenant: TenantContext, dto: CreateApprovalDto) {
     const valid = validatePayload(dto.type, dto.payload);
     const extra = TYPE_PERMISSION[dto.type];
@@ -139,6 +143,19 @@ export class ApprovalsService {
           });
           await this.log(tx, tenant, me, 'approvals.created', created.id, { type: dto.type });
           let credentials: IssuedCredentials | undefined;
+          if (!direct && valid.kind === 'staff') {
+            // The Admin hands the login over now; it opens the school only after approval.
+            const account = await this.staff.issuePendingAccount(tx, tenant, valid.dto, prepared!);
+            credentials = account.credentials;
+            await tx.approvalRequest.update({
+              where: { id: created.id },
+              data: {
+                payload: { ...payloadOf(valid), [PENDING_USER]: account.userId },
+                credentialsIssuedAt: new Date(),
+              },
+              select: { id: true },
+            });
+          }
           if (direct) {
             const applied = await this.apply(tx, tenant, valid, created.id, prepared);
             credentials = applied.credentials;
@@ -295,6 +312,7 @@ export class ApprovalsService {
       if (done.count === 0) {
         throw await this.alreadyDecided(tx, id);
       }
+      await this.revokePending(tx, tenant, found);
       const me = await this.actor(tx, tenant);
       await this.log(tx, tenant, me, 'approvals.cancelled', id, { type: found.type });
       return tx.approvalRequest.findUniqueOrThrow({ where: { id }, select: SELECT });
@@ -385,11 +403,13 @@ export class ApprovalsService {
     if (!before) {
       throw notFound();
     }
+    const pendingUserId = pendingUserOf(before.payload);
     const valid =
       status === 'approved'
-        ? validatePayload(before.type, before.payload as Record<string, unknown>)
+        ? validatePayload(before.type, withoutPendingUser(before.payload))
         : null;
-    const prepared = valid ? await this.prepareFor(valid) : undefined;
+    // A staff request sent with its account already made needs no new password.
+    const prepared = valid && !pendingUserId ? await this.prepareFor(valid) : undefined;
 
     const row = await dbCall(
       () =>
@@ -428,9 +448,20 @@ export class ApprovalsService {
           if (done.count === 0) {
             throw await this.alreadyDecided(tx, id);
           }
+          if (status === 'rejected') {
+            await this.revokePending(tx, tenant, found);
+          }
           if (valid) {
             const requester = { schoolId: tenant.schoolId, userId: found.requestedBy.userId };
-            const applied = await this.apply(tx, requester, valid, id, prepared, tenant.userId);
+            const applied = await this.apply(
+              tx,
+              requester,
+              valid,
+              id,
+              prepared,
+              tenant.userId,
+              pendingUserOf(found.payload),
+            );
             if (applied.ref) {
               await tx.approvalRequest.update({
                 where: { id },
@@ -490,6 +521,7 @@ export class ApprovalsService {
     requestId: string,
     prepared?: PreparedPassword,
     deciderId: string = tenant.userId,
+    pendingUserId?: string,
   ): Promise<{ ref?: string; credentials?: IssuedCredentials }> {
     if (valid.kind === 'results') {
       return { ref: await this.exams.publishResultsIn(tx, tenant, valid.examId, deciderId) };
@@ -511,7 +543,14 @@ export class ApprovalsService {
       return { ref: await this.calendar.applyHoliday(tx, tenant, valid.data, requestId) };
     }
     if (valid.kind === 'staff') {
-      const r = await this.staff.createForApproval(tx, tenant, valid.dto, prepared!, requestId);
+      const r = await this.staff.createForApproval(
+        tx,
+        tenant,
+        valid.dto,
+        prepared,
+        requestId,
+        pendingUserId,
+      );
       await this.audit.recordIn(tx, {
         action: 'staff.created',
         schoolId: tenant.schoolId,
@@ -620,6 +659,14 @@ export class ApprovalsService {
     }
   }
 
+  /** A refused or cancelled staff request: its already-made account loses the school. */
+  private async revokePending(tx: Tx, tenant: TenantContext, row: Pick<Row, 'type' | 'payload'>) {
+    const userId = pendingUserOf(row.payload);
+    if (!userId) return;
+    const staffType = row.type === 'teacher_addition' ? 'teaching' : 'non_teaching';
+    await this.staff.revokePendingAccount(tx, tenant, staffType, userId);
+  }
+
   private prepareFor(valid: ValidPayload): Promise<PreparedPassword | undefined> {
     return valid.kind === 'staff' || valid.kind === 'student'
       ? this.accounts.prepare()
@@ -687,6 +734,23 @@ function payloadOf(valid: ValidPayload): Record<string, unknown> {
   return valid.kind === 'record' || valid.kind === 'holiday' ? { ...valid.data } : { ...valid.dto };
 }
 
+/**
+ * Payload key (server-written only: the DTO whitelist refuses it from clients) holding the user id
+ * of the account a staff request made when it was sent.
+ */
+const PENDING_USER = 'pendingUserId';
+
+function pendingUserOf(payload: Prisma.JsonValue): string | undefined {
+  const v = (payload as Record<string, unknown> | null)?.[PENDING_USER];
+  return typeof v === 'string' ? v : undefined;
+}
+
+function withoutPendingUser(payload: Prisma.JsonValue): Record<string, unknown> {
+  const copy = { ...(payload as Record<string, unknown>) };
+  delete copy[PENDING_USER];
+  return copy;
+}
+
 const CREDENTIAL_TYPES = new Set<string>([
   'student_admission',
   'teacher_addition',
@@ -703,7 +767,7 @@ function present(row: Row) {
     title: row.title,
     scope: row.scope,
     detail: row.detail,
-    payload: row.payload,
+    payload: withoutPendingUser(row.payload),
     status: row.status,
     requestedBy: person(row.requestedBy),
     requesterRole: row.requesterRole,

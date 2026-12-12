@@ -4,8 +4,9 @@ import { ArrowLeft, BadgeCheck, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled, MAX_FONT_SCALE } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { isLive } from '@/core/api/live';
 import { COMMUNITY_CHATS } from '@/mock/community';
 import { fonts } from '@/theme/fonts';
 import { communityImages } from '@/theme/images';
@@ -16,7 +17,8 @@ const DEEP = '#4B18AA';
 
 /**
  * Community tab (was Messages), built to the approved design: search box and the list of school
- * groups. MOCK data only; the rows have no chat screen behind them yet.
+ * groups. MOCK data only, in sample mode. The live app has no group messaging yet (out of V1), so it
+ * shows an honest empty state and never the sample groups (Families policy, docs/play-store/AUDIT.md 2).
  */
 export function MessagesScreen() {
   const router = useRouter();
@@ -27,6 +29,7 @@ export function MessagesScreen() {
 
   const chats = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (isLive) return [];
     if (!q) return COMMUNITY_CHATS;
     return COMMUNITY_CHATS.filter(
       (c) => c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q),
@@ -54,7 +57,15 @@ export function MessagesScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.search}>
+        {isLive ? (
+          <StateView
+            state="empty"
+            testID="community-live-empty"
+            title={t('liveEmptyTitle')}
+            description={t('liveEmptyBody')}
+          />
+        ) : null}
+        <View style={[styles.search, isLive && { display: 'none' }]}>
           <Search size={scaled(22)} color="#6B7280" />
           <TextInput
             maxFontSizeMultiplier={MAX_FONT_SCALE}
@@ -102,7 +113,7 @@ export function MessagesScreen() {
             </View>
           </Pressable>
         ))}
-        {chats.length === 0 ? <Text style={styles.empty}>{t('noChats')}</Text> : null}
+        {chats.length === 0 && !isLive ? <Text style={styles.empty}>{t('noChats')}</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );

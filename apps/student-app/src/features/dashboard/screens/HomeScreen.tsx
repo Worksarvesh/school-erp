@@ -1,13 +1,19 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- React Native image assets are loaded with require() */
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowRight, Bell, School } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Image, type ImageSourcePropType, Pressable, ScrollView, View } from 'react-native';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { classParts, firstName, useAccount, useSchoolLogo } from '@/api/account';
+import {
+  classParts,
+  firstName,
+  useAccount,
+  useSchoolLogo,
+  useTemporaryPasswordUntil,
+} from '@/api/account';
 import { DefaultAvatar } from '@/components/DefaultAvatar';
 import { mockStudent } from '@/mock/student';
 import { greetingFor, QUICK_ACTIONS } from '../quickActions';
@@ -59,6 +65,9 @@ export function HomeScreen() {
   const router = useRouter();
   const account = useAccount();
   const logo = useSchoolLogo(account.student?.school.logoUrl);
+  // "Skip for now" at first sign-in: a reminder until the password is set; dismissed until reopened.
+  const tempUntil = useTemporaryPasswordUntil();
+  const [pwNoteOff, setPwNoteOff] = useState(false);
 
   const s = account.student;
   if (!s) {
@@ -140,6 +149,25 @@ export function HomeScreen() {
             {unreadNotices > 0 ? <View style={styles.dot} /> : null}
           </Pressable>
         </View>
+
+        {tempUntil && !pwNoteOff ? (
+          <View testID="temp-password-note" style={styles.pwNote} accessibilityRole="alert">
+            <Text style={styles.pwNoteTitle}>{t('tempPassword.title')}</Text>
+            <Text style={styles.pwNoteBody}>
+              {t('tempPassword.body', {
+                date: f.date(tempUntil, { day: 'numeric', month: 'long', year: 'numeric' }),
+              })}
+            </Text>
+            <Pressable
+              testID="temp-password-dismiss"
+              accessibilityRole="button"
+              onPress={() => setPwNoteOff(true)}
+              style={styles.pwNoteDismiss}
+            >
+              <Text style={styles.pwNoteDismissText}>{t('tempPassword.dismiss')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <HeroCarousel />
 
@@ -264,6 +292,17 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 22, rowGap: 18 },
+  pwNote: {
+    backgroundColor: HOME.hero,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 12,
+    marginBottom: 14,
+  },
+  pwNoteTitle: { color: HOME.deep, fontSize: 14, fontWeight: '700' },
+  pwNoteBody: { color: HOME.text, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  pwNoteDismiss: { alignSelf: 'flex-start', paddingVertical: 6, marginTop: 2 },
+  pwNoteDismissText: { color: HOME.deep, fontSize: 13, fontWeight: '600' },
   tile: { width: '25%', alignItems: 'center' },
   iconBox: {
     width: 52,

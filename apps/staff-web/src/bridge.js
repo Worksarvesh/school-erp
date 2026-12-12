@@ -337,8 +337,28 @@
     return typeof v === 'string' && !SECRET_KEY.test(k) ? plainText(v) : v;
   }
   var HTTP_TIMEOUT_MS = 20000;
+  /* Cold start (Play Store finding 6): a sleeping host answers 502/503 or nothing for ~50 s. One
+     retry after 2 s with a 60 s limit, and a calm note instead of an error. 502/503 never reached the
+     API, so any call is retried; after a timeout the API may have run it, so only reads and sign-in. */
+  var COLD = { delayMs: 2000, timeoutMs: 60000, firstMs: HTTP_TIMEOUT_MS };
+  BR.COLD = COLD;
   function http(method, path, body, opt) {
     opt = opt || {};
+    return httpOnce(method, path, body, opt).catch(function (e) {
+      var again =
+        e.status === 502 ||
+        e.status === 503 ||
+        (e.timedOut && (method === 'GET' || path.indexOf('/auth/') === 0));
+      if (opt.cold || !again) throw e;
+      say('Connecting to your school… this can take a minute');
+      return new Promise(function (r) {
+        setTimeout(r, COLD.delayMs);
+      }).then(function () {
+        return httpOnce(method, path, body, Object.assign({}, opt, { cold: true }));
+      });
+    });
+  }
+  function httpOnce(method, path, body, opt) {
     var h = { accept: 'application/json' };
     if (body !== undefined) h['content-type'] = 'application/json';
     if (!opt.anon && sess && sess.at) h.authorization = 'Bearer ' + sess.at;
@@ -347,10 +367,13 @@
       timedOut = false,
       timer =
         typeof clearTimeout === 'function' &&
-        setTimeout(function () {
-          timedOut = true;
-          if (ac) ac.abort();
-        }, HTTP_TIMEOUT_MS),
+        setTimeout(
+          function () {
+            timedOut = true;
+            if (ac) ac.abort();
+          },
+          opt.cold ? COLD.timeoutMs : COLD.firstMs,
+        ),
       unlock = function () {
         if (timer) clearTimeout(timer);
       };
@@ -389,11 +412,13 @@
     function netError(e) {
       unlock();
       if (e && e.status) throw e;
-      throw new Error(
+      var ne = new Error(
         timedOut
           ? 'The server is taking too long to respond. Check your connection and try again.'
           : 'The server can’t be reached. Check your connection and try again.',
       );
+      ne.timedOut = timedOut;
+      throw ne;
     }
   }
   function refresh() {
@@ -538,8 +563,9 @@
   function startSession(t, roleKey) {
     sess = { at: t.accessToken, rt: t.refreshToken, mustChange: !!t.mustChangePassword };
     return loadMe(roleKey).then(function () {
-      /* The API refuses school data until a temporary password is replaced. */
-      return sess.mustChange ? false : BR.hydrate();
+      /* The API refuses school data until a temporary password is replaced, and to an account
+         the Principal or Vice Principal has not verified yet. */
+      return sess.mustChange || sess.pending ? false : BR.hydrate();
     });
   }
   /* Who is signed in, and in which school with which permissions. */
@@ -547,6 +573,9 @@
     return http('GET', '/me').then(function (me) {
       /* UI language: one picked on the sign-in screen in this visit is saved to the account;
          otherwise the account's saved choice wins over the device's (i18n.js). */
+      /* Staff may skip "Set your password" (user decision 2026-12-12): until this date. */
+      if (me.temporaryPasswordExpiresAt) sess.tempUntil = me.temporaryPasswordExpiresAt;
+      else delete sess.tempUntil;
       if (pickedLang) {
         BR.savePreferredLanguage(pickedLang);
         pickedLang = null;
@@ -560,6 +589,21 @@
           mine.filter(function (s) {
             return !s.parentSchoolId;
           })[0] || mine[0];
+      /* A staff account the Admin made that waits for (or was refused) verification: signed in,
+         no school yet; the "Verification pending" screen shows instead (staffPendingView). */
+      var pend = m
+        ? null
+        : (me.pendingSchools || []).filter(function (s) {
+            return s.role === want;
+          })[0];
+      if (pend) {
+        sess.role = roleKey;
+        sess.pending = { school: pend.name, status: pend.status, addedAt: pend.addedAt };
+        sess.me = { id: me.id, name: me.fullName, username: me.username };
+        saveSess();
+        return;
+      }
+      delete sess.pending;
       if (!m) {
         var e = new Error(
           roleKey === 'principal'
@@ -591,9 +635,10 @@
     });
   }
   /* ---------- first sign-in: set your own password ----------
-     A temporary password (new account, or reset by the school) must be replaced before anything
-     else; the API refuses every other route until then. The step is drawn with the design's own
-     sign-in parts (aHead, aField, aIn, aBtn). The temporary password stays in memory only. */
+     A temporary password (new account, or reset by the school) asks for the person's own one;
+     "Skip for now" goes on until it expires, then the API refuses every other route. The step is
+     drawn with the design's own sign-in parts (aHead, aField, aIn, aBtn). The temporary password
+     stays in memory only. */
   var tempPw = null;
   function showSetPw() {
     var A = __P2.A;
@@ -621,13 +666,95 @@
       body:
         P2.aHead(
           'Set your password',
-          'You signed in with a temporary password. Choose your own password to continue.',
+          'You signed in with a temporary password. Choose your own password.',
         ) +
         P2.aField('New password', 'np', pwIn('np', 'At least 10 characters')) +
-        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')),
-      dock: P2.aBtn('Save and continue', 'next') + P2.aBtn('Sign out', 'signout', 'ol'),
+        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')) +
+        (sess.tempUntil
+          ? '<p class="note">You can skip this for now. Your temporary password works until ' +
+            pwDate() +
+            '.</p>'
+          : ''),
+      dock:
+        P2.aBtn('Save and continue', 'next') +
+        (sess.tempUntil ? P2.aBtn('Skip for now', 'pwskip', 'ol') : '') +
+        P2.aBtn('Sign out', 'signout', 'ol'),
     };
   }
+  /* ---------- staff account waiting for verification ----------
+     The Admin's teacher / non-teaching staff request makes the login at once; it opens the school
+     only after the Principal or Vice Principal approves. Until then the account sees this step
+     (the design's sign-in parts, like "Pending verification" for a Principal). It looks again
+     every 20 s and when the app is opened again, and goes in as soon as it is approved. */
+  function showStaffPending() {
+    var A = __P2.A;
+    A.err = {};
+    A.busy = false;
+    A.scr = 'spend';
+    history.replaceState(null, '', '#spend');
+    __P2.renderAuth();
+  }
+  function staffPendingView() {
+    var P2 = __P2,
+      p = sess && sess.pending;
+    if (!p) {
+      P2.A.scr = 'role';
+      history.replaceState(null, '', '#role');
+      return P2.AS.role();
+    }
+    var no = p.status === 'rejected',
+      added = p.addedAt
+        ? new Date(p.addedAt).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : '—';
+    return {
+      title: no ? 'Account not approved' : 'Verification pending',
+      sub: P2.aRoleName(sess.role),
+      body:
+        '<div class="hero warn">' +
+        ic(no ? 'alert' : 'clock') +
+        '</div>' +
+        P2.aHead(no ? 'Account Not Approved' : 'Verification Pending', '') +
+        (no
+          ? '<p class="gs">The Principal or Vice Principal did not approve this account. Please contact your school admin.</p>'
+          : '<p class="lead">Your school admin has created your account.</p><p class="gs">The Principal or Vice Principal has not verified it yet. Please wait; the app opens here as soon as you are verified.</p>') +
+        kv({
+          Name: esc((sess.me && sess.me.name) || '—'),
+          Username: esc((sess.me && sess.me.username) || '—'),
+          Role: ROLE_NAME[sess.role] || '—',
+          School: esc(p.school || '—'),
+          'Account created': added,
+          'Verification status': no ? st('no', 'Not approved') : st('wait', 'Pending'),
+        }) +
+        (no ? '' : '<p class="note">You can close the app; your sign-in is saved.</p>'),
+      dock: P2.aBtn('Sign out', 'signout', 'ol'),
+    };
+  }
+  function spWaiting() {
+    return !!(window.__P2 && __P2.A && __P2.A.scr === 'spend' && sess && sess.pending);
+  }
+  var spBusy = false;
+  function spCheck() {
+    if (!spWaiting() || spBusy) return;
+    spBusy = true;
+    var was = sess.pending.status;
+    loadMe(sess.role)
+      .then(function () {
+        if (!sess.pending)
+          return BR.hydrate().then(function () {
+            __P2.aEnter(sess.role);
+          });
+        if (sess.pending.status !== was) __P2.renderAuth(true);
+      })
+      .catch(function () {})
+      .then(function () {
+        spBusy = false;
+      });
+  }
+
   /* The sign-in "next" button on the Set your password step. */
   BR.aNext = function () {
     var P2 = window.__P2;
@@ -654,11 +781,12 @@
         delete A.np2;
         sess.mustChange = false;
         saveSess();
-        return BR.hydrate();
+        return sess.pending ? 'pending' : BR.hydrate();
       })
       .then(
-        function () {
+        function (r) {
           A.busy = false;
+          if (r === 'pending') return showStaffPending();
           P2.aEnter(A.role);
         },
         function (e) {
@@ -670,9 +798,100 @@
     return true;
   };
 
+  /* ---------- optional password change (user decisions 2026-12-12) ----------
+     "Skip for now" keeps the temporary password until it expires (GET /me
+     temporaryPasswordExpiresAt); the API records the choice. Home shows a reminder that can be
+     dismissed for this sign-in. There is no self-service change: the person sets their own password
+     at the next first sign-in step, or asks the Principal (Admin, VP) or the Admin (everyone else)
+     for a reset; Profile says so. */
+  function pwDate() {
+    var d = new Date(sess.tempUntil);
+    return [d.getDate(), d.getMonth() + 1, d.getFullYear()]
+      .map(function (n) {
+        return String(n).padStart(2, '0');
+      })
+      .join('/');
+  }
+  function pwSkip() {
+    var P2 = __P2,
+      A = P2.A;
+    if (A.busy || !sess) return;
+    A.busy = true;
+    P2.renderAuth(true);
+    http('POST', '/me/password/skip')
+      .then(function () {
+        tempPw = null;
+        delete A.np;
+        delete A.np2;
+        sess.mustChange = false;
+        saveSess();
+        return sess.pending ? 'pending' : BR.hydrate();
+      })
+      .then(
+        function (r) {
+          A.busy = false;
+          if (r === 'pending') return showStaffPending();
+          P2.aEnter(A.role);
+        },
+        function (e) {
+          A.busy = false;
+          A.err = { np: msg(e) };
+          P2.renderAuth(true);
+        },
+      );
+  }
+  /* Home: "still on a temporary password" until it is changed or dismissed. */
+  BR.pwNote = function () {
+    if (!sess || !sess.tempUntil || sess.pwNoteOff) return '';
+    var who = S.role === 'admin' || S.role === 'vp' ? 'the Principal' : 'the Admin';
+    return (
+      '<div class="flag info" style="margin-bottom:14px">' +
+      ic('info', 's') +
+      '<div><b>You are still using a temporary password.</b><br>Set your own password when you next sign in, before ' +
+      pwDate() +
+      ', or ask ' +
+      who +
+      ' to reset it.<div style="margin-top:4px"><button class="lk" data-act="pwNoteOff">Dismiss</button></div></div></div>'
+    );
+  };
+  /* Profile: who resets passwords (no self-service change). */
+  BR.pwRow = function (h) {
+    return (
+      h.sec('Account') +
+      '<p class="note">Passwords are reset only by the Principal (for Admin and Vice Principal) or the Admin (for teaching staff, non-teaching staff and students).</p>'
+    );
+  };
+  document.addEventListener(
+    'click',
+    function (ev) {
+      var b =
+        ev.target &&
+        ev.target.closest &&
+        ev.target.closest('[data-aact="pwskip"],[data-act="pwNoteOff"]');
+      if (!b) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      if (b.dataset.aact === 'pwskip') return pwSkip();
+      sess.pwNoteOff = true;
+      saveSess();
+      ((S.role === 'principal' || S.role === 'vp') && BR._render2 ? BR._render2 : render)();
+    },
+    true,
+  );
+
   /* ---------- credentials file ----------
      Right after an account is created, from what the screen already shows: the plain password
      is never asked of the API again (it only returns it once, in the create response). */
+  /* Inside the School App (Android WebView) there are no blob downloads and no navigator.share:
+     the app opens the phone's share sheet instead (AUDIT.md findings 10 and 11). */
+  function nativeShare(title, text) {
+    var w = window.ReactNativeWebView;
+    if (!w) return false;
+    w.postMessage(JSON.stringify({ type: 'share', title: title, text: text }));
+    return true;
+  }
+  BR.nativeShare = nativeShare;
+
   function downloadCredentials(c) {
     var text =
       [
@@ -685,8 +904,9 @@
         'Username: ' + c.u,
         'Initial password: ' + c.pw,
         '',
-        'Sign in with the username and the initial password, then set your own password.',
+        'Sign in with the username and the initial password. You are asked to set your own password (you may skip that for now); the initial password expires after 7 days.',
       ].join('\r\n') + '\r\n';
+    if (nativeShare(c.u + '-login.txt', text)) return say('Choose where to save the login details');
     var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
       link = document.createElement('a');
     link.href = url;
@@ -713,10 +933,10 @@
     )
       .then(function (t) {
         return startSession(t, roleKey).then(function (go) {
-          if (go === false) {
+          if (go === false && sess.mustChange) {
             tempPw = pw;
             showSetPw();
-          }
+          } else if (go === false) showStaffPending();
           return go;
         });
       })
@@ -840,11 +1060,20 @@
   function pvStart() {
     if (pvStarted || typeof setInterval !== 'function') return;
     pvStarted = true;
-    setInterval(pvCheck, 20000);
+    setInterval(function () {
+      pvCheck();
+      spCheck();
+    }, 20000);
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) pvCheck();
+      if (!document.hidden) {
+        pvCheck();
+        spCheck();
+      }
     });
-    window.addEventListener('focus', pvCheck);
+    window.addEventListener('focus', function () {
+      pvCheck();
+      spCheck();
+    });
   }
   /* ---------- principal registration: the national UDISE school directory ----------
      "Where is your school?" takes State and District from the API and Taluka from the district's
@@ -1256,9 +1485,25 @@
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     __P2.AS.setpw = setPwView;
+    __P2.AS.spend = staffPendingView;
     BR._render2 = render;
     apPoll();
     pvStart();
+    /* Reopened while waiting for verification: back to that step (a temporary password not yet
+       replaced is not kept, so that one signs in again). */
+    if (sess && sess.pending) {
+      if (sess.mustChange) {
+        sess = null;
+        saveSess();
+      } else {
+        S.role = null;
+        S.stack = [];
+        render();
+        showStaffPending();
+        spCheck();
+        return;
+      }
+    }
     var first = function () {
       try {
         render();
@@ -5663,6 +5908,17 @@
         LV.bell = key;
         var L = LV.h.NOTIFS;
         L.splice.apply(L, [0, L.length].concat(list));
+        /* The Vice Principal's page is the design's second app: same list, its own shape. */
+        var L2 = LV.n2 && LV.n2[sess.role];
+        if (L2)
+          L2.splice.apply(
+            L2,
+            [0, L2.length].concat(
+              list.map(function (n) {
+                return { ico: n.ico, t: n.t, d: n.d, read: n.read };
+              }),
+            ),
+          );
         /* Redraw only where nothing is being typed. */
         var el = document.activeElement;
         if (!el || !/INPUT|TEXTAREA|SELECT/.test(el.tagName)) render(true);
@@ -5680,6 +5936,410 @@
           : n && n.nid && '/notifications/' + n.nid + '/read';
     if (path) http('POST', sp(path)).catch(function () {});
   }
+
+  /* --- Play Store (docs/play-store/AUDIT.md finding 4, decided by the user 2026-12-12): no
+     design sample data in live mode. Audit log, Results and Attendance read the API; screens with
+     no backend yet show the design's own "Coming soon" card (the Community pattern), no numbers.
+     Every tab and menu item stays. --- */
+  function soon(title, what) {
+    return function () {
+      return {
+        title: title,
+        sub: 'Coming soon',
+        body: '<div class="card empty">' + what + ' are coming soon.</div>',
+      };
+    };
+  }
+  BR.soon = function (title, what) {
+    return soon(title, what)();
+  };
+  /* "26 Nov, 10:02 am", as the design writes times. */
+  function dmyTime(iso) {
+    var d = new Date(iso),
+      h = d.getHours(),
+      m = String(d.getMinutes()).padStart(2, '0');
+    return (
+      dmy(iso.slice(0, 10)).replace(/ \d{4}$/, '') +
+      ', ' +
+      (h % 12 || 12) +
+      ':' +
+      m +
+      (h < 12 ? ' am' : ' pm')
+    );
+  }
+  var AU_FIELD = {
+    status: 'Status',
+    sectionId: 'Section',
+    fullName: 'Name',
+    dateOfBirth: 'Date of birth',
+  };
+  var AU_ACTION = {
+    'students.created': 'Student added',
+    'students.updated': 'Student record changed',
+    'students.enrolled': 'Class and section set',
+    'students.password_reset': 'New temporary password',
+  };
+  function auValue(k, v) {
+    if (v == null || v === '') return '—';
+    if (k === 'sectionId') {
+      var x = lvSection(v);
+      return x ? escH(x.short + '-' + x.name) : '—';
+    }
+    return escH(String(v).replace(/_/g, ' '));
+  }
+  /* Admin Audit log tab: changes to student records, from GET /audit-logs?module=students. */
+  function auditLog() {
+    var e = lvGet('/audit-logs?module=students&limit=50'),
+      body;
+    if (!e.data) body = lvWait(e);
+    else if (!e.data.items.length) body = lvEmpty('No changes to student records yet.');
+    else
+      body = e.data.items
+        .map(function (a) {
+          var o = a.oldValue || {},
+            n = a.newValue || {},
+            keys = Object.keys(n).concat(
+              Object.keys(o).filter(function (k) {
+                return !(k in n);
+              }),
+            ),
+            diff = keys
+              .map(function (k) {
+                return (
+                  '<span class="mut">' +
+                  (AU_FIELD[k] || escH(k)) +
+                  '</span><span>' +
+                  (k in o ? '<span class="o">' + auValue(k, o[k]) + '</span>&nbsp; ' : '') +
+                  '<span class="n">' +
+                  auValue(k, n[k]) +
+                  '</span></span>'
+                );
+              })
+              .join('');
+          return (
+            '<div class="card pad"><h3 style="font-size:14px;font-weight:600">' +
+            (AU_ACTION[a.action] || escH(a.action)) +
+            '</h3><p class="faint">' +
+            (a.actorName || 'Someone') +
+            ', ' +
+            dmyTime(a.createdAt) +
+            '</p>' +
+            (diff || a.reason
+              ? '<div class="diff">' +
+                diff +
+                (a.reason ? '<span class="mut">Reason</span><span>' + a.reason + '</span>' : '') +
+                '</div>'
+              : '') +
+            '</div>'
+          );
+        })
+        .join('');
+    return { title: 'Audit log', sub: 'Changes to student records', body: body };
+  }
+  /* Admin Results tab: the year's exams from GET /exams; a row opens its marks by class. */
+  function resultsTab() {
+    var h = LV.h,
+      e = lvGet('/exams'),
+      body;
+    if (!e.data) body = lvWait(e);
+    else if (!e.data.items.length) body = lvEmpty('No exam yet. Create one in Exams and marks.');
+    else
+      body = h.card(
+        e.data.items.map(function (x) {
+          return h.row({
+            ico: 'doc',
+            t: x.name,
+            d: 'Max ' + x.maxMarks + ', passing ' + x.passMarks,
+            end: x.resultsPublishedAt ? h.st('ok', 'Published') : h.st('', 'Not published'),
+            go: 'mkex:' + x.id,
+          });
+        }),
+      );
+    return {
+      title: 'Results',
+      sub: 'Exam results',
+      body:
+        body +
+        '<p class="note">Teachers enter marks, Principal or VP publish, then results reach students.</p>',
+    };
+  }
+  /* Admin Attendance: today's daily sheets per section (GET /attendance/daily-status). */
+  function attAdmin() {
+    var h = LV.h,
+      tab = (S.seg && S.seg.attT) || 's',
+      tabs =
+        '<div class="tabs">' +
+        [
+          ['s', 'Students'],
+          ['t', 'Staff'],
+        ]
+          .map(function (x) {
+            return (
+              '<button class="' +
+              (tab === x[0] ? 'on' : '') +
+              '" data-act="attT:' +
+              x[0] +
+              '">' +
+              x[1] +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>',
+      day = atToday(),
+      v = { title: 'Attendance', sub: dmy(day) };
+    if (tab === 't') {
+      v.body = tabs + lvEmpty('Staff attendance is not recorded in the app yet.');
+      return v;
+    }
+    var e = lvGet('/attendance/daily-status?date=' + day);
+    if (!e.data) {
+      v.body = tabs + lvWait(e);
+      return v;
+    }
+    var by = {},
+      p = 0,
+      t = 0;
+    e.data.marked.forEach(function (m) {
+      by[m.sectionId] = m;
+      p += m.present;
+      t += m.total;
+    });
+    var secs = ((LV.R && LV.R.sections) || []).map(function (s) {
+        var x = lvSection(s.id);
+        return { id: s.id, label: x ? x.short + '-' + x.name : s.name };
+      }),
+      left = secs.filter(function (s) {
+        return !by[s.id];
+      });
+    v.body =
+      tabs +
+      h.ms([
+        [String(p), 'Present'],
+        [String(t - p), 'Absent'],
+        [String(left.length), 'Not marked'],
+      ]) +
+      h.sec('Sections') +
+      (secs.length
+        ? h.card(
+            secs.map(function (s) {
+              var m = by[s.id];
+              return h.row({
+                t: 'Class ' + escH(s.label),
+                d: m
+                  ? 'Marked by ' +
+                    (m.takenByName || 'a teacher') +
+                    (m.bySubstitute ? ' (substitute)' : '')
+                  : 'Not marked yet',
+                end: m
+                  ? m.present + '/' + m.total + '<small>present</small>'
+                  : h.st('wait', 'Not marked'),
+              });
+            }),
+          )
+        : lvEmpty('No sections yet.'));
+    return v;
+  }
+  /* Profile of a non-teaching staff member: what the school's records hold, nothing invented. */
+  function staffProfile() {
+    var me = (sess && sess.me) || {},
+      R = LV.R || {},
+      k = {};
+    k['Name'] = escH(me.name || '—');
+    k['Username'] = escH(me.username || '—');
+    if (me.phone) k['Mobile'] = escH(me.phone);
+    k['School'] = escH((R.school && R.school.name) || (window.SCHOOL && SCHOOL.name) || '—');
+    return {
+      title: 'My profile',
+      body:
+        '<div class="card pad kvw">' +
+        Object.keys(k)
+          .map(function (x) {
+            return '<div class="kv"><span>' + x + '</span><b>' + k[x] + '</b></div>';
+          })
+          .join('') +
+        '</div>',
+    };
+  }
+  function lvHonest(h) {
+    var V = h.V,
+      staffHome = V['staff.home'],
+      comm = V.comm;
+    V.audit = auditLog;
+    V.exams_a = resultsTab;
+    V.exres = soon('Results by class', 'Results by class');
+    V.att_a = attAdmin;
+    V['admin.fees'] = soon('Pending fees', 'Fee records');
+    V.feestr = soon('Fee structure', 'Fee structures');
+    V.reports = V.rep = soon('Reports', 'Reports');
+    V.docs = soon('Documents', 'Documents');
+    V.examtt = V.examdet = V.examadd = soon('Exam timetable', 'Exam timetables');
+    V.promo = soon('Transfer and promotion', 'Transfers and promotions');
+    V['staff.tasks'] = V.task = soon('Tasks', 'Tasks');
+    V['staff.assets'] = V.asset = V.dmg = soon('Assets', 'Assets and damage reports');
+    V.satt = soon('My attendance', 'Staff check-in and attendance');
+    V.tsyll = V.tsylc = V.tsyll1 = soon('Syllabus', 'Syllabus progress');
+    V.texam = soon('Exam timetable', 'Exam timetables');
+    V.classperf = soon('Student performance', 'Class performance reports');
+    V.staffperf = soon('Staff performance', 'Staff performance reports');
+    V.perf = soon('Academic performance', 'Exam results and rankings');
+    V.profile = staffProfile;
+    V['teacher.homework'] = V.tassign;
+    /* Menu subtitles that were sample counts. */
+    (h.MORE.teacher || []).forEach(function (g) {
+      if (/^My class/.test(g[0])) {
+        g[0] = 'My class';
+        g[1].forEach(function (x) {
+          if (x[0] === 'classperf') x[3] = 'Coming soon';
+        });
+      }
+    });
+    (h.MORE.admin || []).forEach(function (g) {
+      g[1].forEach(function (x) {
+        if (x[0] === 'myreq') x[3] = 'Requests you sent';
+        if (x[0] === 'promo') x[3] = 'Coming soon';
+      });
+    });
+    /* Communication: the "Recent" list was sample notices and circulars. */
+    V.comm = function () {
+      var v = comm.apply(this, arguments);
+      v.body = v.body.replace(/<div class="sec"><h2>Recent[\s\S]*$/, '');
+      return v;
+    };
+    /* Non-teaching home: no invented check-in, month figures or tasks. */
+    V['staff.home'] = function () {
+      var v = staffHome.apply(this, arguments);
+      v.body =
+        lvEmpty('Staff attendance is not recorded in the app yet.') +
+        h.sec('Today’s tasks') +
+        '<div class="card empty">Tasks are coming soon.</div>' +
+        (v.body.indexOf('<div class="sk') > -1
+          ? v.body.slice(v.body.indexOf('<div class="sk'))
+          : '');
+      return v;
+    };
+  }
+
+  /* Teacher home (Play Store finding 4): today's periods, the period card and the tiles from the
+     API instead of the design's sample day; nothing shown that is not known. */
+  function tchToday() {
+    var e = lvGet('/timetable'),
+      me = LV.R && LV.R.me && LV.R.me.staff,
+      now = new Date(),
+      day = (now.getDay() + 6) % 7,
+      out = [];
+    if (!e.data || !me || day > 5) return out;
+    var c = e.data.config,
+      hm = String(c.startsAt).split(':'),
+      t0 = +hm[0] * 60 + +hm[1],
+      m = now.getHours() * 60 + now.getMinutes(),
+      subj = {};
+    ((LV.R.subjects && LV.R.subjects.items) || []).forEach(function (x) {
+      subj[x.id] = x.name;
+    });
+    for (var p = 0; p < c.periods; p++) {
+      var st =
+          t0 + p * c.periodMinutes + (c.breakAfter > 0 && p >= c.breakAfter ? c.breakMinutes : 0),
+        slot = e.data.slots.filter(function (x) {
+          return x.staffId === me.id && x.day === day && x.periodNo === p + 1;
+        })[0],
+        sec = slot && lvSection(slot.sectionId);
+      out.push({
+        n: 'P' + (p + 1),
+        tm: (Math.floor(st / 60) % 12 || 12) + ':' + String(st % 60).padStart(2, '0'),
+        c: sec ? sec.short + '-' + sec.name : '',
+        s: slot ? subj[slot.subjectId] || '' : '',
+        now: m >= st && m < st + c.periodMinutes,
+      });
+    }
+    return out;
+  }
+  function tchHonest(v) {
+    var day = tchToday(),
+      mine = day.filter(function (p) {
+        return p.c;
+      }),
+      hw = lvGet('/homework'),
+      due = hw.data
+        ? String(
+            hw.data.items.filter(function (x) {
+              return x.dueDate >= atToday();
+            }).length,
+          )
+        : '—';
+    v.body = v.body.replace(/<div class="periods">[\s\S]*?(?=<div class="card pad")/, function () {
+      return mine.length
+        ? '<div class="periods">' +
+            day
+              .map(function (p) {
+                return (
+                  '<div class="per' +
+                  (p.now ? ' now' : '') +
+                  '"><div class="n">' +
+                  (p.now ? 'Now, ' : p.n + ', ') +
+                  p.tm +
+                  '</div>' +
+                  (p.c
+                    ? '<div class="c">' +
+                      escH(p.c) +
+                      '</div><div class="sj">' +
+                      escH(p.s) +
+                      '</div>'
+                    : '<div class="c na">Not assigned</div>') +
+                  '</div>'
+                );
+              })
+              .join('') +
+            '</div>'
+        : '';
+    });
+    var cur = day.filter(function (p) {
+      return p.now && p.c;
+    })[0];
+    v.body = v.body
+      .replace(
+        /<p class="faint">10:45 – 11:30<\/p>/,
+        '<p class="faint">' + (cur ? 'Now' : 'No class right now') + '</p>',
+      )
+      .replace(
+        />8-B Mathematics<\/h3>/,
+        '>' + (cur ? escH(cur.c + ' ' + cur.s) : 'Your timetable') + '</h3>',
+      );
+    var tile = function (go, val) {
+      v.body = v.body.replace(
+        new RegExp('(data-go="' + go + '"[^>]*><span[^>]*>)<b>[^<]*</b>'),
+        '$1<b>' + val + '</b>',
+      );
+    };
+    tile('tab:homework', due);
+    tile('tsyll', '—');
+    tile('texam', '—');
+    return v;
+  }
+
+  /* Principal and Vice Principal (the design's second app): the same honest screens. */
+  BR.lv2 = function (h) {
+    var V = h.V;
+    V.perf = soon('Academic performance', 'Exam results and rankings');
+    V.staffperf = soon('Staff performance', 'Staff performance reports');
+    V.classperf = soon('Student performance', 'Class performance reports');
+    V.lesson = soon('Lesson plans', 'Lesson plans');
+    V.reports = soon('Reports', 'Reports');
+    V.docs = soon('Documents', 'Documents');
+    /* No sample notifications: the bell lists the person's own (lvBell), none for now otherwise. */
+    h.NOTIFS.principal.length = 0;
+    h.NOTIFS.vp.length = 0;
+    LV.n2 = h.NOTIFS;
+  };
+  /* My profile (Principal, VP): only what the account holds. */
+  BR.myKv = function (role, code) {
+    var me = (sess && sess.me) || {},
+      k = { Designation: role };
+    k['Registered mobile'] = me.phone ? escH(me.phone) : '—';
+    if (me.username) k.Username = escH(me.username);
+    k['School code'] = code;
+    return k;
+  };
 
   /* Called by the design's script once its views and helpers exist. */
   BR.lv = function (h) {
@@ -5703,6 +6363,7 @@
     V.tassign = V.hwall = hwList;
     V.hwadd = hwAdd;
     V.hwd = hwOne;
+    lvHonest(h);
     V['admin.home'] = function () {
       var v = adminHome.apply(this, arguments);
       v.body =
@@ -5767,18 +6428,11 @@
             h.sec('Substitution today') +
             (e.data && e.data.items.length
               ? lvSubRows(e.data.items)
-              : h.card([
-                  h.row({
-                    ico: 'swap',
-                    t: '7-C, Social Science',
-                    d: 'Substitution assigned by Admin · covering Amol Bisen',
-                    end: '12:15',
-                  }),
-                ]))
+              : lvEmpty('No substitution for you today.'))
           );
         },
       );
-      return v;
+      return tchHonest(v);
     };
   };
   function lvListen() {
@@ -5835,6 +6489,33 @@
       c = i < 0 ? a : a.slice(0, i),
       v = i < 0 ? '' : a.slice(i + 1);
     if (mkAct(c, v) || hwAct(c, v)) return true;
+    /* Profile → Delete account (Google Play; AUDIT.md finding 8): confirm, then file the request. */
+    if (c === 'lvDelAcct') {
+      lvSheet(
+        '<h2>Delete account</h2><p class="sub">We delete your sign-in account: the name on it, username, mobile number, email and password, and every device is signed out. Your school’s records (attendance, marks, leave) stay with the school.</p>' +
+          '<p class="sub">We reply within 7 days and complete the deletion within 30 days.' +
+          (lvP2()
+            ? ' To delete the whole school, write to us from the email on the deletion web page.'
+            : '') +
+          '</p><div class="btns"><button class="bt ol" data-act="close">Cancel</button><button class="bt del" data-act="lvDelAcctY">Request deletion</button></div>',
+      );
+      return true;
+    }
+    if (c === 'lvDelAcctY') {
+      busy(true);
+      http('POST', '/me/deletion-request', {}).then(
+        function () {
+          busy(false);
+          lvClose();
+          say('Request received. We will reply within 7 days.');
+        },
+        function (e) {
+          busy(false);
+          say(msg(e));
+        },
+      );
+      return true;
+    }
     if (c === 'lvRetry') {
       LV.c = {};
       lvDraw();
@@ -6562,6 +7243,9 @@
 
   BR.act1 = function (a) {
     if (!S.role) return false;
+    if (a === 'crsh:more' && S.cred && typeof credText === 'function') {
+      if (nativeShare(BRAND.name + ' login', credText(S.cred))) return true;
+    }
     if (sylAct1(a)) return true;
     if (setupAct1(a)) return true;
     if (/^(chgDrop:|setDaysSave$|subAddOk:|subRm:)/.test(a)) return false;
@@ -7081,6 +7765,35 @@
       return true;
     }
     return false;
+  };
+
+  /* Principal, Admin accounts: a Reset password section, one Reset per active Admin and Vice
+     Principal. Reset opens the design's confirm sheet (rstA), then the shown-once password. */
+  BR.pwResetSec = function (adm, h) {
+    var rows = adm
+      .map(function (x, i) {
+        return x.st !== 'Active'
+          ? ''
+          : '<div class="row"><span class="ava">' +
+              h.ini(x.n) +
+              '</span><div class="rm"><h3>' +
+              h.esc(x.n) +
+              '</h3><p>' +
+              x.role +
+              ' · <span class="cred">' +
+              h.esc(x.u || '') +
+              '</span></p></div><button class="lk" data-act="rstA:' +
+              i +
+              '">Reset</button></div>';
+      })
+      .join('');
+    return (
+      h.sec('Reset password') +
+      (rows
+        ? '<div class="card">' + rows + '</div>'
+        : '<div class="card empty">No active admins or vice principals.</div>') +
+      '<p class="note" style="margin-top:12px">Only the Principal resets Admin and Vice Principal passwords. The new temporary password is shown once.</p>'
+    );
   };
 
   /* Add Admin / Add Vice Principal: used by the Principal's Admin accounts page and by first-run setup */

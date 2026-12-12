@@ -63,6 +63,21 @@ export class CredentialsService {
   }
 
   /**
+   * When the account's temporary password stops working (issued + TEMP_PASSWORD_TTL_DAYS), or null
+   * when it has no temporary password, or one issued before expiry existed (no date to show).
+   */
+  async temporaryPasswordExpiresAt(userId: string): Promise<Date | null> {
+    const credential = await withUserContext(this.prisma, userId, (tx) =>
+      tx.credential.findUnique({
+        where: { userId },
+        select: { mustChangePassword: true, tempPasswordIssuedAt: true },
+      }),
+    );
+    const issued = credential?.mustChangePassword ? credential.tempPasswordIssuedAt : null;
+    return issued ? new Date(issued.getTime() + this.config.tempPasswordTtlDays * DAY_MS) : null;
+  }
+
+  /**
    * Replaces a temporary password with one the user chose. Only while must_change_password is
    * set: any other password change needs step-up verification (not built yet). Every other session
    * of the user ends in the same transaction; `keepSessionId` (the caller's own) stays signed in.

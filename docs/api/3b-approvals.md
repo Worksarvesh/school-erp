@@ -88,17 +88,17 @@ Both show in `GET /v1/me` → `schools[].permissions`.
 
 All under `/v1/schools/:schoolId`.
 
-| Method and path                          | Permission          | What it does                                                                                                                                                                                                                                                                                                                         |
-| ---------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /approvals`                        | `approvals.request` | `{ type, title, scope?, detail?, payload }` → `201 { request, applied }`. A Principal's request is stored approved and applied at once (`applied: true`, plus `credentials` for an account)                                                                                                                                          |
-| `GET /approvals?status=`                 | `approvals.decide`  | The approver's list: requests the caller may decide (a VP never sees VP or Principal requests), never their own. `?status=pending` is the queue                                                                                                                                                                                      |
-| `GET /approvals/inbox?status=`           | `approvals.decide`  | The combined queue: this school's requests to decide plus those of every Admin workspace under it where the caller decides (each school read in its own RLS context). Each item has `school { id, name, workspace }`; decide it at `/v1/schools/{school.id}/approvals/:id/approve` or `/reject` (the main school's path answers 404) |
-| `GET /approvals/mine`                    | `approvals.request` | The caller's own requests and their statuses, newest first                                                                                                                                                                                                                                                                           |
-| `GET /approvals/:requestId`              | `approvals.request` | One request, for its requester or a member who may decide it (others: 404)                                                                                                                                                                                                                                                           |
-| `POST /approvals/:requestId/approve`     | `approvals.decide`  | `{ note? }` → `200` the request. `403` not allowed / own request, `409` already decided or apply failed                                                                                                                                                                                                                              |
-| `POST /approvals/:requestId/reject`      | `approvals.decide`  | `{ reason }` (required) → `200` the request                                                                                                                                                                                                                                                                                          |
-| `POST /approvals/:requestId/cancel`      | `approvals.request` | Requester only, while pending → `200` the request (`status: cancelled`)                                                                                                                                                                                                                                                              |
-| `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request, once (`409` after) → `{ credentials: { username, temporaryPassword } }`                                                                                                                                                                                                           |
+| Method and path                          | Permission          | What it does                                                                                                                                                                                                                                                                                                                                                         |
+| ---------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /approvals`                        | `approvals.request` | `{ type, title, scope?, detail?, payload }` → `201 { request, applied }`. A Principal's request is stored approved and applied at once (`applied: true`, plus `credentials` for an account). An Admin's `teacher_addition` / `non_teaching_staff_addition` returns `credentials` too: the login exists from now on, with no school access until approved (see below) |
+| `GET /approvals?status=`                 | `approvals.decide`  | The approver's list: requests the caller may decide (a VP never sees VP or Principal requests), never their own. `?status=pending` is the queue                                                                                                                                                                                                                      |
+| `GET /approvals/inbox?status=`           | `approvals.decide`  | The combined queue: this school's requests to decide plus those of every Admin workspace under it where the caller decides (each school read in its own RLS context). Each item has `school { id, name, workspace }`; decide it at `/v1/schools/{school.id}/approvals/:id/approve` or `/reject` (the main school's path answers 404)                                 |
+| `GET /approvals/mine`                    | `approvals.request` | The caller's own requests and their statuses, newest first                                                                                                                                                                                                                                                                                                           |
+| `GET /approvals/:requestId`              | `approvals.request` | One request, for its requester or a member who may decide it (others: 404)                                                                                                                                                                                                                                                                                           |
+| `POST /approvals/:requestId/approve`     | `approvals.decide`  | `{ note? }` → `200` the request. `403` not allowed / own request, `409` already decided or apply failed                                                                                                                                                                                                                                                              |
+| `POST /approvals/:requestId/reject`      | `approvals.decide`  | `{ reason }` (required) → `200` the request                                                                                                                                                                                                                                                                                                                          |
+| `POST /approvals/:requestId/cancel`      | `approvals.request` | Requester only, while pending → `200` the request (`status: cancelled`)                                                                                                                                                                                                                                                                                              |
+| `POST /approvals/:requestId/credentials` | `approvals.request` | Requester only, approved staff or student request, once (`409` after) → `{ credentials: { username, temporaryPassword } }`. A staff addition whose login was given when it was sent answers `409` (`not_approved` while pending, `already_issued` after; reset the password instead)                                                                                 |
 
 A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, `status`, `requestedBy { membershipId, name, role }`, `requesterRole`, `approvers` (roles that may decide it), `decidedBy`, `decidedRole`, `decidedAt`, `decisionNote`, `rejectReason`, `appliedRef`, `credentialsPending` (true until the requester collects the sign-in details of an approved addition; the staff app polls `GET /approvals/mine` every 15 s and on focus, and shows a "Get login details" button on the request's page while it is true), `createdAt`, `updatedAt`.
 
@@ -107,11 +107,45 @@ A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, 
 `apps/staff-web/src/bridge.js` points the prototype's approvals at these endpoints; the screens are unchanged.
 
 - The Approval Center, the home counts, "Your requests" and Request pending read `GET /approvals/inbox` (deciders) and `GET /approvals/mine` when the school loads, and again every 30 seconds (redrawn only on list screens, never while a form or sheet is open).
-- Add Teacher, Add Non-Teaching Staff and Add Student send a request; nothing is created until it is approved (the old "teacher additions are immediate" workaround is gone). Holiday, timetable, academic year and setup requests the prototype makes are sent too; a fee structure is not (fees are out of V1).
+- Add Teacher, Add Non-Teaching Staff and Add Student send a request; no staff or student record is created until it is approved (the old "teacher additions are immediate" workaround is gone). A staff addition's login details show on Request pending at once, with "They can sign in now; the app opens for them once the request is approved". The new staff member who signs in before approval sees "Verification Pending" ("Account Not Approved" once refused or cancelled); it looks again every 20 seconds and on focus, opens the app as soon as it is approved, and survives a reload. Holiday, timetable, academic year and setup requests the prototype makes are sent too; a fee structure is not (fees are out of V1).
 - The Admin's setup screens (classes and sections, academic year, working days, subjects, school profile, mediums, section medium, syllabus publish) send `setup_change` / `academic_year` requests and say "sent to the Principal (or Vice Principal) for approval"; the screen keeps the current values until the change is approved, then reloads the school. The prototype's "Approve now (prototype bypass)" button only says the request waits for approval. Withdrawing a class or section request cancels it. Working days: the API keeps the school day (first student timing) and working days; the extra student and staff timings are not stored yet, and periods are 45 minutes.
 - A workspace request in the inbox shows the workspace in the requester line ("Admin · Sunrise · Kavita Joshi"); the decision goes to that workspace's route.
 - Approve and reject go to the API. A `409` shows the server's message ("This request was already rejected by Anita Sharma (Principal)") and reloads the list.
 - An approver's own requests are left out of their decision list and counts; they show under "Your requests".
+
+## Staff login issued when the request is sent (2026-12-11)
+
+When an Admin sends a `teacher_addition` or `non_teaching_staff_addition`, the account is created in the same transaction: user, temporary password, and a school membership with status `invited`. The create response carries `credentials` once; the request has `credentialsPending: false`. Every school route needs an `active` membership, so the account can sign in and replace its temporary password but reads nothing of the school.
+
+- Approve: the staff record is created for that same user and the membership becomes `active` (audit `staff.created`); no new password, no `credentials` in the response.
+- Reject or cancel: the membership becomes `revoked`; the login still signs in and still sees no school.
+- `GET /v1/me` adds `pendingSchools: [{ schoolId, name, role, status, addedAt }]` with `status` `pending` (invited) or `rejected` (revoked); `schools` lists active memberships only, as before.
+- The account's user id is kept in the request's payload as `pendingUserId`, written by the server only: a client that sends it gets `400`, and it is never in API output.
+- Requests sent before this change (no `pendingUserId`) keep the old flow: the account is created on approval and collected once with `POST /approvals/:id/credentials`.
+
+With the demo VP from "Try it" below (an Admin's request works the same way):
+
+```powershell
+$body = @{ type = 'teacher_addition'; title = 'Add teacher'; payload = @{ fullName = 'Neha Patil'; staffType = 'teaching'; gender = 'female' } } | ConvertTo-Json
+$sent = Invoke-RestMethod -Method Post -Uri "$school/approvals" -Headers $hv -ContentType 'application/json' -Body $body
+$sent.credentials
+```
+
+The new teacher signs in, sets a password, and sees only the pending school:
+
+```powershell
+$t = Invoke-RestMethod -Method Post -Uri "$api/auth/login" -ContentType 'application/json' -Body (@{ identifier = $sent.credentials.username; password = $sent.credentials.temporaryPassword } | ConvertTo-Json)
+$ht = @{ Authorization = "Bearer $($t.accessToken)" }
+Invoke-RestMethod -Method Post -Uri "$api/me/password" -Headers $ht -ContentType 'application/json' -Body (@{ currentPassword = $sent.credentials.temporaryPassword; newPassword = 'Teacher-Pass-2026' } | ConvertTo-Json)
+(Invoke-RestMethod -Uri "$api/me" -Headers $ht) | Select-Object schools, pendingSchools
+```
+
+After the Principal approves, the same account has the school:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$school/approvals/$($sent.request.id)/approve" -Headers $hp -ContentType 'application/json' -Body '{}' | Select-Object status, appliedRef
+(Invoke-RestMethod -Uri "$api/me" -Headers $ht).schools | Select-Object name, roles
+```
 
 ## Demo data
 

@@ -1,6 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiBaseUrl, createApiClient } from './client.js';
+import { apiBaseUrl, COLD_START_RETRY, createApiClient, useServerWaking } from './client.js';
 
 // Expo's native modules do not load under Node: storage is a Map, the auth store a stub. The
 // module-level apiClient is built on import, as in a development build.
@@ -91,5 +91,72 @@ describe('apiClient on a 401', () => {
     expect(logout).not.toHaveBeenCalled();
     expect(seen[0]!.headers.Authorization).toBe('Bearer stored');
     expect(seen[1]!.headers.Authorization).toBe('Bearer fresh');
+  });
+});
+
+describe('apiClient on a cold start (server waking up)', () => {
+  /** A client whose first `fails` calls fail with `failure`; later calls answer 200. */
+  function flaky(failure: { status?: number; code?: string }, fails = 1) {
+    const seen: InternalAxiosRequestConfig[] = [];
+    const client = createApiClient('http://api.test');
+    client.defaults.adapter = async (config) => {
+      seen.push(config);
+      if (seen.length <= fails) {
+        throw Object.assign(new Error('down'), {
+          config,
+          code: failure.code,
+          response: failure.status ? { status: failure.status, data: '<html>' } : undefined,
+        });
+      }
+      return { data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+    return { client, seen };
+  }
+
+  it('retries a 502 or 503 once, with a longer timeout, and shows "waking" meanwhile', async () => {
+    vi.useFakeTimers();
+    for (const status of [502, 503]) {
+      const { client, seen } = flaky({ status });
+      const call = client.post('/v1/schools/s/notices', {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useServerWaking.getState().count).toBe(1);
+      await vi.advanceTimersByTimeAsync(COLD_START_RETRY.delayMs);
+      await expect(call).resolves.toMatchObject({ data: { ok: true } });
+      expect(seen).toHaveLength(2);
+      expect(seen[1]!.timeout).toBe(COLD_START_RETRY.timeoutMs);
+      expect(useServerWaking.getState().count).toBe(0);
+    }
+    vi.useRealTimers();
+  });
+
+  it('retries a timed-out read or sign-in, but never a timed-out write', async () => {
+    vi.useFakeTimers();
+    const read = flaky({ code: 'ECONNABORTED' });
+    const r = read.client.get('/v1/me/student');
+    await vi.advanceTimersByTimeAsync(COLD_START_RETRY.delayMs);
+    await expect(r).resolves.toBeTruthy();
+    const signIn = flaky({ code: 'ECONNABORTED' });
+    const s = signIn.client.post('/v1/auth/login', {});
+    await vi.advanceTimersByTimeAsync(COLD_START_RETRY.delayMs);
+    await expect(s).resolves.toBeTruthy();
+    vi.useRealTimers();
+
+    const write = flaky({ code: 'ECONNABORTED' });
+    await expect(write.client.post('/v1/schools/s/notices', {})).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+    });
+    expect(write.seen).toHaveLength(1);
+  });
+
+  it('retries only once, then gives the error', async () => {
+    vi.useFakeTimers();
+    const { client, seen } = flaky({ status: 503 }, 5);
+    const call = client.get('/v1/me');
+    const done = expect(call).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(COLD_START_RETRY.delayMs);
+    await done;
+    expect(seen).toHaveLength(2);
+    expect(useServerWaking.getState().count).toBe(0);
+    vi.useRealTimers();
   });
 });

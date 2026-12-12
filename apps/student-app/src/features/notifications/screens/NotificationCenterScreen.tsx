@@ -19,7 +19,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NotificationDto } from '@school-erp/api-client';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
+import { useAccount } from '@/api/account';
+import { studentApi } from '@/api/studentApi';
+import type { MyNotifications } from '@/api/types';
 import { isRouteEnabled } from '@/config/features';
+import { isLive } from '@/core/api/live';
 import { MockStudentServices } from '../../../core/mocks/mock-services.js';
 import { examReminders } from '../examReminders';
 
@@ -31,6 +35,20 @@ const EXAM_TIMETABLE_ROUTE = '/examinations/timetable';
 /** Exam reminders are made on the device, so their "read" state is kept here, not in the mock service. */
 const readReminders = new Set<string>();
 const isReminder = (id: string) => id.startsWith('exam-reminder-');
+
+/** An API notification as the screen shows it; a new assignment opens Home Work. */
+function fromApi(n: MyNotifications['items'][number]): NotificationDto {
+  const homework = n.kind.startsWith('homework.');
+  return {
+    id: n.id,
+    title: n.title,
+    body: n.body ?? '',
+    type: homework ? 'homework' : 'general',
+    createdAt: n.createdAt,
+    readAt: n.readAt,
+    targetRoute: homework ? '/homework' : null,
+  };
+}
 
 const TAB_KEYS = ['new', 'read'] as const;
 type Tab = (typeof TAB_KEYS)[number];
@@ -46,7 +64,8 @@ const ICONS: Record<NotificationDto['type'], LucideIcon> = {
 /**
  * Notifications, laid out like the staff app: a header with a back button, "N new" and a bell, New
  * and Read pills, one card of rows (icon, title, time, dot while unread) and an outlined "Mark all
- * as read" under the list. Tap a row to mark it read. MOCK data only.
+ * as read" under the list. Tap a row to mark it read. Live: the student's own notifications from
+ * the API (a new assignment today; AUDIT.md finding 15). Sample mode: sample data and exam reminders.
  */
 export function NotificationCenterScreen() {
   const router = useRouter();
@@ -55,7 +74,20 @@ export function NotificationCenterScreen() {
   const [notifications, setNotifications] = useState<NotificationDto[]>([]);
   const [tab, setTab] = useState<Tab>('new');
 
+  const { student } = useAccount();
+  const schoolId = student?.school.id;
+
   useEffect(() => {
+    if (!isLive) return;
+    if (!schoolId) return;
+    void studentApi.notifications(schoolId).then(
+      (r) => setNotifications(r.items.map(fromApi)),
+      () => setNotifications([]),
+    );
+  }, [schoolId]);
+
+  useEffect(() => {
+    if (isLive) return;
     // Notifications of a switched-off module (e.g. fee reminders) are not shown.
     void MockStudentServices.getNotifications().then((list) => {
       const reminders: NotificationDto[] = examReminders().map((r) => ({
@@ -78,7 +110,9 @@ export function NotificationCenterScreen() {
   const shown = tab === 'new' ? unread : read;
 
   const markOneRead = async (id: string) => {
-    if (isReminder(id)) readReminders.add(id);
+    if (isLive) {
+      if (schoolId) await studentApi.markNotificationRead(schoolId, id).catch(() => {});
+    } else if (isReminder(id)) readReminders.add(id);
     else await MockStudentServices.markNotificationAsRead(id);
   };
 
@@ -86,11 +120,13 @@ export function NotificationCenterScreen() {
     await markOneRead(n.id);
     const now = new Date().toISOString();
     setNotifications((prev) => prev.map((p) => (p.id === n.id ? { ...p, readAt: now } : p)));
-    if (isReminder(n.id) && n.targetRoute) router.push(n.targetRoute as never);
+    if ((isLive || isReminder(n.id)) && n.targetRoute) router.push(n.targetRoute as never);
   };
 
   const markAllRead = async () => {
-    await Promise.all(unread.map((n) => markOneRead(n.id)));
+    if (isLive) {
+      if (schoolId) await studentApi.markAllNotificationsRead(schoolId).catch(() => {});
+    } else await Promise.all(unread.map((n) => markOneRead(n.id)));
     const now = new Date().toISOString();
     setNotifications((prev) => prev.map((n) => (n.readAt ? n : { ...n, readAt: now })));
   };

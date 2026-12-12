@@ -58,10 +58,14 @@ export const useProfilePhoto = create<PhotoState>((set, get) => ({
   },
   pick: async (source) => {
     try {
+      // Android's system photo picker needs no storage permission, and the app declares none
+      // (Google Play photo and video permissions policy; app.json blockedPermissions).
       const permission =
         source === 'camera'
           ? await ImagePicker.requestCameraPermissionsAsync()
-          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+          : Platform.OS === 'android'
+            ? { granted: true }
+            : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) return 'denied';
       const options: ImagePicker.ImagePickerOptions = {
         mediaTypes: ['images'],

@@ -4,19 +4,38 @@ import { useTranslation } from 'react-i18next';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ArrowLeft } from 'lucide-react-native';
-import { StyleSheet, Text, scaled } from '@school-erp/ui';
+import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fonts } from '@/theme/fonts';
 import { useFormat } from '@/i18n';
-import { mockEvents, type MockEvent } from '@/mock/events';
+import { useSchoolEvents } from '@/api/account';
+import type { CalendarEntry } from '@/api/types';
+import { isLive } from '@/core/api/live';
+import { mockEvents } from '@/mock/events';
 
 const ACCENT = '#4B18AA';
 const DAY = { day: 'numeric' } as const;
 const MONTH = { month: 'short' } as const;
+const DAY_MONTH = { day: 'numeric', month: 'short' } as const;
+
+interface EventCard {
+  id: string;
+  title: string;
+  description: string;
+  date: Date;
+  /** The second line: time and venue (sample) or the dates (school calendar). */
+  meta: string;
+}
+
+const fromYmd = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y!, m! - 1, d!);
+};
 
 /**
  * Events: upcoming school events first (soonest at the top), then past ones, each as a card with
- * a date badge, title, time and venue, and what the event is about. MOCK data only.
+ * a date badge, title, time (or dates) and venue, and what the event is about. Live: the school
+ * calendar's events for students (AUDIT.md finding 14); sample mode: the sample events.
  */
 export function EventsScreen() {
   const router = useRouter();
@@ -26,16 +45,45 @@ export function EventsScreen() {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   }, []);
+  const live = useSchoolEvents();
   const { upcoming, past } = useMemo(() => {
-    const all = mockEvents(today).sort((a, b) => a.date.getTime() - b.date.getTime());
+    const cards: EventCard[] = isLive
+      ? (live.data ?? []).map((e: CalendarEntry) => {
+          const date = fromYmd(e.startsOn);
+          const end = fromYmd(e.endsOn);
+          return {
+            id: e.id,
+            title: e.name,
+            description: e.description ?? '',
+            date,
+            meta:
+              e.endsOn === e.startsOn
+                ? f.date(date, { weekday: 'long', ...DAY_MONTH })
+                : `${f.date(date, DAY_MONTH)} – ${f.date(end, DAY_MONTH)}`,
+          };
+        })
+      : mockEvents(today).map((e) => ({
+          id: e.id,
+          title: e.title,
+          description: e.description,
+          date: e.date,
+          meta: t('eventsPage.at', {
+            time: f.time(new Date(e.date.getTime() + e.start * 60 * 1000), {
+              hour: 'numeric',
+              minute: '2-digit',
+            }),
+            venue: e.venue,
+          }),
+        }));
+    const all = cards.sort((a, b) => a.date.getTime() - b.date.getTime());
     return {
       upcoming: all.filter((e) => e.date.getTime() >= today.getTime()),
       past: all.filter((e) => e.date.getTime() < today.getTime()).reverse(),
     };
-  }, [today]);
+  }, [today, live.data, f, t]);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
 
-  const card = (e: MockEvent, dim: boolean) => (
+  const card = (e: EventCard, dim: boolean) => (
     <View key={e.id} testID={`event-${e.id}`} style={[styles.card, dim && styles.cardDim]}>
       <View style={[styles.badge, dim && styles.badgeDim]}>
         <Text style={styles.badgeDay}>{f.date(e.date, DAY)}</Text>
@@ -43,16 +91,8 @@ export function EventsScreen() {
       </View>
       <View style={styles.cardText}>
         <Text style={styles.cardTitle}>{e.title}</Text>
-        <Text style={styles.cardMeta}>
-          {t('eventsPage.at', {
-            time: f.time(new Date(e.date.getTime() + e.start * 60 * 1000), {
-              hour: 'numeric',
-              minute: '2-digit',
-            }),
-            venue: e.venue,
-          })}
-        </Text>
-        <Text style={styles.cardBody}>{e.description}</Text>
+        <Text style={styles.cardMeta}>{e.meta}</Text>
+        {e.description ? <Text style={styles.cardBody}>{e.description}</Text> : null}
       </View>
     </View>
   );
@@ -75,21 +115,30 @@ export function EventsScreen() {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.section}>{t('eventsPage.upcoming')}</Text>
-        {upcoming.length === 0 ? (
-          <Text style={styles.empty}>{t('eventsPage.noUpcoming')}</Text>
-        ) : (
-          upcoming.map((e) => card(e, false))
-        )}
+      {isLive && (live.isLoading || live.isError) ? (
+        <StateView
+          state={live.isError ? 'error' : 'loading'}
+          onAction={live.refetch}
+          actionLabel={t('common:actions.retry')}
+          testID="events-state"
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.section}>{t('eventsPage.upcoming')}</Text>
+          {upcoming.length === 0 ? (
+            <Text style={styles.empty}>{t('eventsPage.noUpcoming')}</Text>
+          ) : (
+            upcoming.map((e) => card(e, false))
+          )}
 
-        <Text style={[styles.section, styles.sectionGap]}>{t('eventsPage.past')}</Text>
-        {past.length === 0 ? (
-          <Text style={styles.empty}>{t('eventsPage.noPast')}</Text>
-        ) : (
-          past.map((e) => card(e, true))
-        )}
-      </ScrollView>
+          <Text style={[styles.section, styles.sectionGap]}>{t('eventsPage.past')}</Text>
+          {past.length === 0 ? (
+            <Text style={styles.empty}>{t('eventsPage.noPast')}</Text>
+          ) : (
+            past.map((e) => card(e, true))
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }

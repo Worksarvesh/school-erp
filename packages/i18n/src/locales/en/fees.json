@@ -21,5 +21,7 @@
   "viewAll": "View All",
   "viewLess": "View Less",
   "shortDate": "{{month}} {{day}}",
-  "longDate": "{{month}} {{day}}, {{year}}"
+  "longDate": "{{month}} {{day}}, {{year}}",
+  "liveEmptyTitle": "Fee details are not shared in the app yet",
+  "liveEmptyBody": "Please contact your school office."
 }

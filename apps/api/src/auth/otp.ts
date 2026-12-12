@@ -18,8 +18,8 @@ export abstract class OtpProvider {
 
 /**
  * Interim provider (OTP_PROVIDER=fixed): every code is OTP_FIXED_CODE and nothing is sent.
- * loadAppConfig() allows it only when APP_ENV is development or test and OTP_PROVIDER=fixed is
- * set explicitly; anywhere else the API refuses to start.
+ * loadAppConfig() allows it for every number only when APP_ENV is development or test; on staging
+ * and production only with OTP_FIXED_PHONES (OtpService refuses any other number).
  */
 @Injectable()
 export class FixedOtpProvider extends OtpProvider {

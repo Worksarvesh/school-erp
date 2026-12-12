@@ -16,6 +16,8 @@ export interface MeResponse {
   fullName: string;
   preferredLanguage: string;
   mustChangePassword: boolean;
+  /** When the temporary password stops working (ISO), or null without one. */
+  temporaryPasswordExpiresAt: string | null;
   /** Active memberships; a Student App account has the `student` role in one. */
   schools: { schoolId: string; roles: string[] }[];
 }
@@ -84,4 +86,29 @@ export type MySyllabiReason =
 export interface MySyllabi {
   reason: MySyllabiReason;
   items: MySyllabus[];
+}
+
+/** One school calendar entry (GET /v1/schools/:schoolId/calendar-events, docs/api/5b-notices-holidays.md). */
+export interface CalendarEntry {
+  id: string;
+  name: string;
+  kind: 'public_holiday' | 'school_holiday' | 'vacation' | 'exam_break' | 'event';
+  audience: 'whole_school' | 'students' | 'staff';
+  /** YYYY-MM-DD */
+  startsOn: string;
+  endsOn: string;
+  description: string | null;
+}
+
+/** The signed-in member's in-app notifications (GET /v1/schools/:schoolId/notifications). */
+export interface MyNotifications {
+  unread: number;
+  items: {
+    id: string;
+    kind: string;
+    title: string;
+    body: string | null;
+    readAt: string | null;
+    createdAt: string;
+  }[];
 }

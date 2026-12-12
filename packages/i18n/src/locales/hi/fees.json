@@ -21,5 +21,7 @@
   "viewAll": "सभी देखें",
   "viewLess": "कम देखें",
   "shortDate": "{{day}} {{month}}",
-  "longDate": "{{day}} {{month}} {{year}}"
+  "longDate": "{{day}} {{month}} {{year}}",
+  "liveEmptyTitle": "फीस की जानकारी अभी ऐप में नहीं दी जाती",
+  "liveEmptyBody": "कृपया अपने स्कूल कार्यालय से संपर्क करें।"
 }

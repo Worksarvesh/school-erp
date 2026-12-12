@@ -1,6 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { withSchoolContext } from '../database/school-context.js';
+import type { TenantContext } from '../tenancy/tenant-request.js';
+import { UsersService } from '../users/users.service.js';
+import type { ListAuditLogsQuery } from './audit-logs.dto.js';
 import type { AuditCategory, AuditModule } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -23,6 +26,10 @@ export type AuditAction =
   | 'directory.school_added'
   | 'platform.request'
   | 'account.password_changed'
+  | 'account.password_change_skipped'
+  | 'account.deletion_requested'
+  | 'account.deletion_closed'
+  | 'account.erased'
   | 'academics.year_created'
   | 'academics.year_updated'
   | 'academics.timings_saved'
@@ -118,7 +125,52 @@ export interface AuditEntry {
 /** Writes to the append-only audit_logs table (the app role can insert, never update or delete). */
 @Injectable()
 export class AuditService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Optional: unit tests build the service with Prisma alone (recording needs no names).
+    @Optional() private readonly users?: UsersService,
+  ) {}
+
+  /**
+   * The school's own entries (RLS: school_read), newest first. UUIDv7 ids follow creation time, so
+   * the id is both the order and the cursor. Never the IP, session or metadata: who, what, when,
+   * the changed values and the reason only.
+   */
+  async list(tenant: TenantContext, q: ListAuditLogsQuery) {
+    const rows = await withSchoolContext(this.prisma, tenant.schoolId, (tx) =>
+      tx.auditLog.findMany({
+        where: {
+          ...(q.module && { module: q.module }),
+          ...(q.cursor && { id: { lt: q.cursor } }),
+        },
+        orderBy: { id: 'desc' },
+        take: q.limit + 1,
+        select: {
+          id: true,
+          createdAt: true,
+          action: true,
+          module: true,
+          actorUserId: true,
+          actorRole: true,
+          targetType: true,
+          targetId: true,
+          oldValue: true,
+          newValue: true,
+          reason: true,
+        },
+      }),
+    );
+    const page = rows.slice(0, q.limit);
+    const actorIds = [...new Set(page.map((r) => r.actorUserId).filter((x): x is string => !!x))];
+    const names = (await this.users?.findNames(tenant.schoolId, actorIds)) ?? new Map();
+    return {
+      items: page.map(({ actorUserId, ...r }) => ({
+        ...r,
+        actorName: actorUserId ? (names.get(actorUserId) ?? null) : null,
+      })),
+      nextCursor: rows.length > q.limit ? page.at(-1)!.id : null,
+    };
+  }
 
   async record(entry: AuditEntry): Promise<void> {
     const data = toRow(entry);

@@ -323,6 +323,37 @@ export class TenancyService {
   }
 
   /**
+   * Staff accounts the Admin created that wait for the Principal or Vice Principal (invited), or
+   * that they refused (revoked), for GET /v1/me: the app shows "verification pending" instead of
+   * the school. Nothing here grants access; every school route still needs an active membership.
+   */
+  async listMyPendingSchools(userId: string): Promise<PendingSchool[]> {
+    const rows = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findMany({
+        where: { userId, status: { in: ['invited', 'revoked'] } },
+        orderBy: { createdAt: 'desc' },
+        select: { schoolId: true, role: true, status: true, createdAt: true },
+      }),
+    );
+    if (rows.length === 0) return [];
+    // member_schools only shows schools of active memberships: read each name in its own context.
+    const names = new Map<string, string>();
+    for (const schoolId of new Set(rows.map((m) => m.schoolId))) {
+      const school = await withSchoolContext(this.prisma, schoolId, (tx) =>
+        tx.school.findUnique({ where: { id: schoolId }, select: { name: true } }),
+      );
+      names.set(schoolId, school?.name ?? '');
+    }
+    return rows.map((m) => ({
+      schoolId: m.schoolId,
+      name: names.get(m.schoolId)!,
+      role: m.role,
+      status: m.status === 'invited' ? 'pending' : 'rejected',
+      addedAt: m.createdAt,
+    }));
+  }
+
+  /**
    * Admins are added in a main school only: an existing Admin workspace (decisions.md 2026-12-03,
    * superseded 2026-12-09) gets no further Admins. Runs inside that school's context.
    */
@@ -350,17 +381,27 @@ export class TenancyService {
   async addMembership(
     tx: Prisma.TransactionClient,
     input: { schoolId: string; userId: string; role: Role; createdBy: string },
+    // invited: a staff account sent for approval; it signs in but gets no school access yet.
+    status: 'active' | 'invited' = 'active',
   ): Promise<void> {
     await tx.schoolMembership.create({
-      data: { ...input, status: 'active' },
+      data: { ...input, status },
       select: { id: true },
     });
   }
 
-  /** Suspends or restores a member's access to the school (staff or student deactivated). */
+  /**
+   * Suspends or restores a member's access to the school (staff or student deactivated);
+   * activates an invited member on approval, or revokes them when the request is refused.
+   */
   async setMembershipStatus(
     tx: Prisma.TransactionClient,
-    input: { schoolId: string; userId: string; role: Role; status: 'active' | 'suspended' },
+    input: {
+      schoolId: string;
+      userId: string;
+      role: Role;
+      status: 'active' | 'suspended' | 'revoked';
+    },
   ): Promise<void> {
     await tx.schoolMembership.updateMany({
       where: { schoolId: input.schoolId, userId: input.userId, role: input.role },
@@ -427,6 +468,14 @@ export interface MySchool {
   parentSchoolId: string | null;
   roles: Role[];
   permissions: PermissionKey[];
+}
+
+export interface PendingSchool {
+  schoolId: string;
+  name: string;
+  role: Role;
+  status: 'pending' | 'rejected';
+  addedAt: Date;
 }
 
 /** The authenticated API path of a school's logo (null without one); the key part busts caches. */

@@ -50,9 +50,10 @@ export class MeController {
   @AllowTemporaryPassword()
   async me(@CurrentIdentity() identity: SignedInIdentity) {
     // Independent reads: two pooled connections in parallel instead of one after the other.
-    const [profile, schools] = await Promise.all([
+    const [profile, schools, pendingSchools] = await Promise.all([
       this.users.getOwnProfile(identity.userId),
       this.tenancy.listMySchools(identity.userId),
+      this.tenancy.listMyPendingSchools(identity.userId),
     ]);
     if (!profile) {
       throw new NotFoundException();
@@ -63,6 +64,7 @@ export class MeController {
       username: username ? displayUsername(username) : null,
       mustChangePassword: identity.mustChangePassword,
       schools,
+      pendingSchools,
     };
   }
 

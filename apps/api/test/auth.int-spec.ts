@@ -168,6 +168,7 @@ describe('GET /v1/me', () => {
       status: 'active',
       preferredLanguage: 'en',
       mustChangePassword: false,
+      pendingSchools: [],
       schools: [
         {
           schoolId: SCHOOL_A,

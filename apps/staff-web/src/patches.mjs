@@ -1007,7 +1007,8 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
     name: 'request pending screen: login details note once approved',
     find: "'. They can sign in once the request is approved.</p>'",
     replace:
-      "(BR.live&&a.status==='approved'?'. They can sign in now.':'. They can sign in once the request is approved.')+'</p>'",
+      // A staff login works as soon as the request is sent (2026-12-11): it opens after approval.
+      "(BR.live&&a.status==='approved'?'. They can sign in now.':BR.live&&r.role!=='Student'?'. They can sign in now; the app opens for them once the request is approved.':'. They can sign in once the request is approved.')+'</p>'",
   },
   {
     name: "esc(): API text's &#38; and &#39; stay as they are",

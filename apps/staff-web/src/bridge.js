@@ -538,8 +538,9 @@
   function startSession(t, roleKey) {
     sess = { at: t.accessToken, rt: t.refreshToken, mustChange: !!t.mustChangePassword };
     return loadMe(roleKey).then(function () {
-      /* The API refuses school data until a temporary password is replaced. */
-      return sess.mustChange ? false : BR.hydrate();
+      /* The API refuses school data until a temporary password is replaced, and to an account
+         the Principal or Vice Principal has not verified yet. */
+      return sess.mustChange || sess.pending ? false : BR.hydrate();
     });
   }
   /* Who is signed in, and in which school with which permissions. */
@@ -560,6 +561,21 @@
           mine.filter(function (s) {
             return !s.parentSchoolId;
           })[0] || mine[0];
+      /* A staff account the Admin made that waits for (or was refused) verification: signed in,
+         no school yet; the "Verification pending" screen shows instead (staffPendingView). */
+      var pend = m
+        ? null
+        : (me.pendingSchools || []).filter(function (s) {
+            return s.role === want;
+          })[0];
+      if (pend) {
+        sess.role = roleKey;
+        sess.pending = { school: pend.name, status: pend.status, addedAt: pend.addedAt };
+        sess.me = { id: me.id, name: me.fullName, username: me.username };
+        saveSess();
+        return;
+      }
+      delete sess.pending;
       if (!m) {
         var e = new Error(
           roleKey === 'principal'
@@ -628,6 +644,80 @@
       dock: P2.aBtn('Save and continue', 'next') + P2.aBtn('Sign out', 'signout', 'ol'),
     };
   }
+  /* ---------- staff account waiting for verification ----------
+     The Admin's teacher / non-teaching staff request makes the login at once; it opens the school
+     only after the Principal or Vice Principal approves. Until then the account sees this step
+     (the design's sign-in parts, like "Pending verification" for a Principal). It looks again
+     every 20 s and when the app is opened again, and goes in as soon as it is approved. */
+  function showStaffPending() {
+    var A = __P2.A;
+    A.err = {};
+    A.busy = false;
+    A.scr = 'spend';
+    history.replaceState(null, '', '#spend');
+    __P2.renderAuth();
+  }
+  function staffPendingView() {
+    var P2 = __P2,
+      p = sess && sess.pending;
+    if (!p) {
+      P2.A.scr = 'role';
+      history.replaceState(null, '', '#role');
+      return P2.AS.role();
+    }
+    var no = p.status === 'rejected',
+      added = p.addedAt
+        ? new Date(p.addedAt).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : '—';
+    return {
+      title: no ? 'Account not approved' : 'Verification pending',
+      sub: P2.aRoleName(sess.role),
+      body:
+        '<div class="hero warn">' +
+        ic(no ? 'alert' : 'clock') +
+        '</div>' +
+        P2.aHead(no ? 'Account Not Approved' : 'Verification Pending', '') +
+        (no
+          ? '<p class="gs">The Principal or Vice Principal did not approve this account. Please contact your school admin.</p>'
+          : '<p class="lead">Your school admin has created your account.</p><p class="gs">The Principal or Vice Principal has not verified it yet. Please wait; the app opens here as soon as you are verified.</p>') +
+        kv({
+          Name: esc((sess.me && sess.me.name) || '—'),
+          Username: esc((sess.me && sess.me.username) || '—'),
+          Role: ROLE_NAME[sess.role] || '—',
+          School: esc(p.school || '—'),
+          'Account created': added,
+          'Verification status': no ? st('no', 'Not approved') : st('wait', 'Pending'),
+        }) +
+        (no ? '' : '<p class="note">You can close the app; your sign-in is saved.</p>'),
+      dock: P2.aBtn('Sign out', 'signout', 'ol'),
+    };
+  }
+  function spWaiting() {
+    return !!(window.__P2 && __P2.A && __P2.A.scr === 'spend' && sess && sess.pending);
+  }
+  var spBusy = false;
+  function spCheck() {
+    if (!spWaiting() || spBusy) return;
+    spBusy = true;
+    var was = sess.pending.status;
+    loadMe(sess.role)
+      .then(function () {
+        if (!sess.pending)
+          return BR.hydrate().then(function () {
+            __P2.aEnter(sess.role);
+          });
+        if (sess.pending.status !== was) __P2.renderAuth(true);
+      })
+      .catch(function () {})
+      .then(function () {
+        spBusy = false;
+      });
+  }
+
   /* The sign-in "next" button on the Set your password step. */
   BR.aNext = function () {
     var P2 = window.__P2;
@@ -654,11 +744,12 @@
         delete A.np2;
         sess.mustChange = false;
         saveSess();
-        return BR.hydrate();
+        return sess.pending ? 'pending' : BR.hydrate();
       })
       .then(
-        function () {
+        function (r) {
           A.busy = false;
+          if (r === 'pending') return showStaffPending();
           P2.aEnter(A.role);
         },
         function (e) {
@@ -713,10 +804,10 @@
     )
       .then(function (t) {
         return startSession(t, roleKey).then(function (go) {
-          if (go === false) {
+          if (go === false && sess.mustChange) {
             tempPw = pw;
             showSetPw();
-          }
+          } else if (go === false) showStaffPending();
           return go;
         });
       })
@@ -840,11 +931,20 @@
   function pvStart() {
     if (pvStarted || typeof setInterval !== 'function') return;
     pvStarted = true;
-    setInterval(pvCheck, 20000);
+    setInterval(function () {
+      pvCheck();
+      spCheck();
+    }, 20000);
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) pvCheck();
+      if (!document.hidden) {
+        pvCheck();
+        spCheck();
+      }
     });
-    window.addEventListener('focus', pvCheck);
+    window.addEventListener('focus', function () {
+      pvCheck();
+      spCheck();
+    });
   }
   /* ---------- principal registration: the national UDISE school directory ----------
      "Where is your school?" takes State and District from the API and Taluka from the district's
@@ -1256,9 +1356,25 @@
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     __P2.AS.setpw = setPwView;
+    __P2.AS.spend = staffPendingView;
     BR._render2 = render;
     apPoll();
     pvStart();
+    /* Reopened while waiting for verification: back to that step (a temporary password not yet
+       replaced is not kept, so that one signs in again). */
+    if (sess && sess.pending) {
+      if (sess.mustChange) {
+        sess = null;
+        saveSess();
+      } else {
+        S.role = null;
+        S.stack = [];
+        render();
+        showStaffPending();
+        spCheck();
+        return;
+      }
+    }
     var first = function () {
       try {
         render();

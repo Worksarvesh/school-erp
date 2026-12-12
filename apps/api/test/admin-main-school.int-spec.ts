@@ -301,10 +301,16 @@ describe("the Admin's staff additions", () => {
        VALUES (gen_random_uuid(), $1, 'Peon', now()) RETURNING id`,
       [SCHOOL_A],
     );
-    R.teacher = await ask('admin', 'teacher_addition', {
-      fullName: 'Sneha Wankhede',
-      staffType: 'teaching',
-    });
+    // The login is made when the request is sent; it opens the school on approval.
+    const sent = await as('admin')
+      .post('/approvals', {
+        type: 'teacher_addition',
+        title: 'teacher_addition test',
+        payload: { fullName: 'Sneha Wankhede', staffType: 'teaching' },
+      })
+      .expect(201);
+    R.teacher = sent.body.request.id as string;
+    const cred = sent.body as { credentials: { username: string; temporaryPassword: string } };
     R.nts = await ask('admin', 'non_teaching_staff_addition', {
       fullName: 'Ganesh Kale',
       staffType: 'non_teaching',
@@ -321,11 +327,10 @@ describe("the Admin's staff additions", () => {
       { school_id: SCHOOL_A, staff_type: 'non_teaching' },
       { school_id: SCHOOL_A, staff_type: 'teaching' },
     ]);
-    const cred = await as('admin').post(`/approvals/${R.teacher}/credentials`).expect(200);
-    expect(cred.body.credentials.username).toMatch(/^SCH9801TS\d{4}$/);
+    expect(cred.credentials.username).toMatch(/^SCH9801TS\d{4}$/);
     const tAuth = await signInFirstTime(
-      cred.body.credentials.username as string,
-      cred.body.credentials.temporaryPassword as string,
+      cred.credentials.username,
+      cred.credentials.temporaryPassword,
     );
     await http()
       .get(`/v1/schools/${SCHOOL_A}/setup-status`)

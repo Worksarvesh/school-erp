@@ -16,13 +16,19 @@ export interface AppConfig {
   /** Failed logins per identifier per 15 minutes before 429. */
   loginFailuresPerWindow: number;
   /**
-   * Who delivers OTP codes. `fixed`: every code is `otpFixedCode` and nothing is sent (interim, until
-   * real SMS exists; only in development and test, and only when chosen explicitly). `disabled`: no
+   * Who delivers OTP codes. `fixed`: the code is `otpFixedCode` and nothing is sent (interim, until
+   * real SMS exists; for every number only in development and test, elsewhere only for
+   * `otpFixedPhones`). `disabled`: no
    * OTP at all, the OTP routes answer 501 `not_enabled` and sign-in is by password only (a public
    * staging server; never production). `sms`: reserved, not built yet.
    */
   otpProvider: 'fixed' | 'disabled';
   otpFixedCode: string;
+  /**
+   * With `fixed`: the only phone numbers (E.164) that get the fixed code; every other number gets
+   * no OTP (501 `not_enabled`). Empty = every number, allowed only in development and test.
+   */
+  otpFixedPhones: string[];
   /** HMAC key for stored OTP hashes, so a leaked row cannot be brute-forced offline. */
   otpHashSecret: string;
   /** Days a temporary password (new account or reset) works for sign-in before a new one is needed. */
@@ -65,7 +71,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 function loadOtpConfig(
   env: NodeJS.ProcessEnv,
   appEnv: AppConfig['appEnv'],
-): Pick<AppConfig, 'otpProvider' | 'otpFixedCode'> {
+): Pick<AppConfig, 'otpProvider' | 'otpFixedCode' | 'otpFixedPhones'> {
   // Always explicit, in every environment: a missing value never turns the fixed code on.
   const provider = env.OTP_PROVIDER ?? '';
   if (provider === 'sms') {
@@ -75,29 +81,46 @@ function loadOtpConfig(
     if (!DISABLED_OTP_ENVS.includes(appEnv)) {
       throw new Error('OTP_PROVIDER=disabled is not allowed in production (it needs sms)');
     }
-    return { otpProvider: provider, otpFixedCode: '' };
+    return { otpProvider: provider, otpFixedCode: '', otpFixedPhones: [] };
   }
   if (provider !== 'fixed') {
     throw new Error('OTP_PROVIDER must be set to "fixed" or "disabled" (sms is not built yet)');
   }
-  // Pilot staging (Render runs NODE_ENV=production) may opt in; production never can.
-  const stagingOptIn = appEnv === 'staging' && env.ALLOW_FIXED_OTP_ON_STAGING === 'true';
-  // Hard guard: a well-known code must never protect real accounts.
-  if (!stagingOptIn && (!FIXED_OTP_ENVS.includes(appEnv) || env.NODE_ENV === 'production')) {
+  const phones = parseFixedPhones(env.OTP_FIXED_PHONES);
+  const devOrTest = FIXED_OTP_ENVS.includes(appEnv) && env.NODE_ENV !== 'production';
+  // Hard guard: a well-known code must never protect every account on a real server. Outside
+  // development and test it applies only to the listed numbers (the store reviewer's demo account).
+  if (!devOrTest && phones.length === 0) {
     throw new Error(
-      'OTP_PROVIDER=fixed is allowed only when APP_ENV is development or test ' +
-        '(or staging with ALLOW_FIXED_OTP_ON_STAGING=true)',
+      'OTP_PROVIDER=fixed for every number is allowed only when APP_ENV is development or test; ' +
+        'on staging or production set OTP_FIXED_PHONES (E.164 list) so it applies only to those numbers',
     );
   }
   // A public server must not use the default code everyone knows.
-  if (stagingOptIn && (!env.OTP_FIXED_CODE || env.OTP_FIXED_CODE === DEFAULT_FIXED_OTP)) {
-    throw new Error('Staging with a fixed OTP needs its own OTP_FIXED_CODE (not 999999)');
+  if (!devOrTest && (!env.OTP_FIXED_CODE || env.OTP_FIXED_CODE === DEFAULT_FIXED_OTP)) {
+    throw new Error(
+      'A fixed OTP outside development and test needs its own OTP_FIXED_CODE (not 999999)',
+    );
   }
   const code = env.OTP_FIXED_CODE || DEFAULT_FIXED_OTP;
   if (!/^\d{6}$/.test(code)) {
     throw new Error('OTP_FIXED_CODE must be 6 digits');
   }
-  return { otpProvider: provider, otpFixedCode: code };
+  return { otpProvider: provider, otpFixedCode: code, otpFixedPhones: phones };
+}
+
+/** OTP_FIXED_PHONES: comma list of E.164 numbers (+91...). Empty or unset = none. */
+function parseFixedPhones(value: string | undefined): string[] {
+  const phones = (value ?? '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  for (const p of phones) {
+    if (!/^\+[1-9]\d{7,14}$/.test(p)) {
+      throw new Error(`OTP_FIXED_PHONES must be E.164 numbers like +919876543210, got "${p}"`);
+    }
+  }
+  return phones;
 }
 
 /** Swagger UI and JSON are served in development only (never test, staging or production). */
@@ -105,9 +128,11 @@ export const swaggerEnabled = (config: AppConfig): boolean => config.appEnv === 
 
 /** One startup line: environment, OTP provider and Swagger. Never secrets or the OTP code. */
 export function startupSummary(config: AppConfig): string {
+  // The count of fixed-OTP numbers, never the numbers themselves (personal data).
+  const fixedFor = config.otpProvider === 'fixed' ? config.otpFixedPhones.length || 'all' : 0;
   return `APP_ENV=${config.appEnv} OTP_PROVIDER=${config.otpProvider} swagger=${
     swaggerEnabled(config) ? 'on' : 'off'
-  } trustProxy=${String(config.trustProxy)}`;
+  } trustProxy=${String(config.trustProxy)} otpFixedPhones=${fixedFor}`;
 }
 
 function requireSecret(env: NodeJS.ProcessEnv, name: string): string {

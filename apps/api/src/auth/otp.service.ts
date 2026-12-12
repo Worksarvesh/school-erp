@@ -26,7 +26,7 @@ export class OtpService {
   ) {}
 
   async issue(phone: string, purpose: OtpPurpose, ip: string | null): Promise<void> {
-    this.requireEnabled();
+    this.requireEnabled(phone);
     const code = this.provider.newCode();
     await this.prisma.$executeRaw`
       SELECT auth_otp_issue(${uuidv7()}::uuid, ${phone}, ${purpose}::otp_purpose,
@@ -35,15 +35,24 @@ export class OtpService {
   }
 
   async verify(phone: string, purposes: OtpPurpose[], code: string): Promise<OtpCheck> {
-    this.requireEnabled();
+    this.requireEnabled(phone);
     const rows = await this.prisma.$queryRaw<{ result: OtpCheck }[]>`
       SELECT auth_otp_verify(${phone}, ${purposes}::otp_purpose[], ${this.hash(code)}) AS result`;
     return rows[0]?.result ?? 'none';
   }
 
-  /** OTP_PROVIDER=disabled (public staging): no code is ever made or checked. */
-  private requireEnabled(): void {
-    if (this.config.otpProvider === 'disabled') throw new NotEnabledException('OTP sign-in');
+  /**
+   * OTP_PROVIDER=disabled (public staging): no code is ever made or checked. A fixed code limited to
+   * OTP_FIXED_PHONES: any other number gets no OTP (the answer does not depend on an account existing).
+   */
+  private requireEnabled(phone: string): void {
+    const { otpProvider, otpFixedPhones } = this.config;
+    if (
+      otpProvider === 'disabled' ||
+      (otpFixedPhones.length > 0 && !otpFixedPhones.includes(phone))
+    ) {
+      throw new NotEnabledException('OTP sign-in');
+    }
   }
 
   private hash(code: string): string {

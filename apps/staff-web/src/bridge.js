@@ -548,6 +548,9 @@
     return http('GET', '/me').then(function (me) {
       /* UI language: one picked on the sign-in screen in this visit is saved to the account;
          otherwise the account's saved choice wins over the device's (i18n.js). */
+      /* Staff may skip "Set your password" (user decision 2026-12-12): until this date. */
+      if (me.temporaryPasswordExpiresAt) sess.tempUntil = me.temporaryPasswordExpiresAt;
+      else delete sess.tempUntil;
       if (pickedLang) {
         BR.savePreferredLanguage(pickedLang);
         pickedLang = null;
@@ -640,8 +643,16 @@
           'You signed in with a temporary password. Choose your own password to continue.',
         ) +
         P2.aField('New password', 'np', pwIn('np', 'At least 10 characters')) +
-        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')),
-      dock: P2.aBtn('Save and continue', 'next') + P2.aBtn('Sign out', 'signout', 'ol'),
+        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')) +
+        (sess.tempUntil
+          ? '<p class="note">You can skip this for now and change it later from Profile, before ' +
+            pwDate() +
+            '.</p>'
+          : ''),
+      dock:
+        P2.aBtn('Save and continue', 'next') +
+        (sess.tempUntil ? P2.aBtn('Skip for now', 'pwskip', 'ol') : '') +
+        P2.aBtn('Sign out', 'signout', 'ol'),
     };
   }
   /* ---------- staff account waiting for verification ----------
@@ -760,6 +771,148 @@
       );
     return true;
   };
+
+  /* ---------- optional password change for staff (user decision 2026-12-12) ----------
+     "Skip for now" keeps the temporary password until it expires (GET /me
+     temporaryPasswordExpiresAt); the API records the choice. Home shows a reminder that can be
+     dismissed for this sign-in, and Profile has Change password. The temporary password itself is
+     never kept: Change password asks for it again. */
+  function pwDate() {
+    var d = new Date(sess.tempUntil);
+    return [d.getDate(), d.getMonth() + 1, d.getFullYear()]
+      .map(function (n) {
+        return String(n).padStart(2, '0');
+      })
+      .join('/');
+  }
+  function pwSkip() {
+    var P2 = __P2,
+      A = P2.A;
+    if (A.busy || !sess) return;
+    A.busy = true;
+    P2.renderAuth(true);
+    http('POST', '/me/password/skip')
+      .then(function () {
+        tempPw = null;
+        delete A.np;
+        delete A.np2;
+        sess.mustChange = false;
+        saveSess();
+        return sess.pending ? 'pending' : BR.hydrate();
+      })
+      .then(
+        function (r) {
+          A.busy = false;
+          if (r === 'pending') return showStaffPending();
+          P2.aEnter(A.role);
+        },
+        function (e) {
+          A.busy = false;
+          A.err = { np: msg(e) };
+          P2.renderAuth(true);
+        },
+      );
+  }
+  /* Home: "still on a temporary password" until it is changed or dismissed. */
+  BR.pwNote = function () {
+    if (!sess || !sess.tempUntil || sess.pwNoteOff) return '';
+    return (
+      '<div class="flag info" style="margin-bottom:14px">' +
+      ic('info', 's') +
+      '<div><b>You are still using a temporary password.</b><br>Change it before ' +
+      pwDate() +
+      '.<div style="display:flex;gap:18px;margin-top:4px"><button class="lk" data-go="chpw">Change password</button><button class="lk" data-act="pwNoteOff">Dismiss</button></div></div></div>'
+    );
+  };
+  /* Profile: one Account section for every role with a password (not the Principal: OTP). */
+  BR.pwRow = function (h) {
+    if (!sess || S.role === 'principal') return '';
+    return (
+      h.sec('Account') +
+      h.card([
+        h.row({
+          ico: 'key',
+          t: 'Change password',
+          d: sess.tempUntil ? 'Temporary password until ' + pwDate() : 'Your own password',
+          go: 'chpw',
+        }),
+      ])
+    );
+  };
+  BR.chpw = function (h) {
+    if (!sess || !sess.tempUntil)
+      return {
+        title: 'Change password',
+        body:
+          '<div class="card empty">' +
+          (S.role === 'admin' || S.role === 'vp'
+            ? 'You are using your own password. To change it, ask the Principal to reset it, then choose a new one when you sign in.'
+            : 'You are using your own password. To change it, ask your school admin to reset it, then choose a new one when you sign in.') +
+          '</div>',
+      };
+    return {
+      title: 'Change password',
+      body:
+        '<p class="gs">Your temporary password works until ' +
+        pwDate() +
+        '. Choose your own password.</p>' +
+        h.field('Current password', h.input('', 'Temporary password', 'password', 'cpC')) +
+        h.field('New password', h.input('', 'At least 10 characters', 'password', 'cpN')) +
+        h.field('Confirm new password', h.input('', 'Type it again', 'password', 'cpN2')),
+      dock: '<div class="btns"><button class="bt" data-act="pwSave">Save password</button></div>',
+    };
+  };
+  function pwRender() {
+    ((S.role === 'principal' || S.role === 'vp') && BR._render2 ? BR._render2 : render)();
+  }
+  var pwBusy = false;
+  function pwSave() {
+    var val = function (id) {
+        return (document.getElementById(id) || {}).value || '';
+      },
+      cur = val('cpC'),
+      np = val('cpN');
+    if (!cur) return say('Enter your current password.');
+    if (np.length < 10 || np.length > 128) return say('Use 10 to 128 characters.');
+    if (val('cpN2') !== np) return say('The passwords don’t match.');
+    if (pwBusy) return;
+    pwBusy = true;
+    busy(true);
+    http('POST', '/me/password', { currentPassword: cur, newPassword: np }).then(
+      function () {
+        pwBusy = false;
+        busy(false);
+        delete sess.tempUntil;
+        saveSess();
+        if (S.stack[S.stack.length - 1] === 'chpw') S.stack.pop();
+        pwRender();
+        say('Password changed');
+      },
+      function (e) {
+        pwBusy = false;
+        busy(false);
+        say(msg(e));
+      },
+    );
+  }
+  document.addEventListener(
+    'click',
+    function (ev) {
+      var b =
+        ev.target &&
+        ev.target.closest &&
+        ev.target.closest('[data-aact="pwskip"],[data-act="pwSave"],[data-act="pwNoteOff"]');
+      if (!b) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      if (b.dataset.aact === 'pwskip') return pwSkip();
+      if (b.dataset.act === 'pwSave') return pwSave();
+      sess.pwNoteOff = true;
+      saveSess();
+      pwRender();
+    },
+    true,
+  );
 
   /* ---------- credentials file ----------
      Right after an account is created, from what the screen already shows: the plain password
@@ -7197,6 +7350,35 @@
       return true;
     }
     return false;
+  };
+
+  /* Principal, Admin accounts: a Reset password section, one Reset per active Admin and Vice
+     Principal. Reset opens the design's confirm sheet (rstA), then the shown-once password. */
+  BR.pwResetSec = function (adm, h) {
+    var rows = adm
+      .map(function (x, i) {
+        return x.st !== 'Active'
+          ? ''
+          : '<div class="row"><span class="ava">' +
+              h.ini(x.n) +
+              '</span><div class="rm"><h3>' +
+              h.esc(x.n) +
+              '</h3><p>' +
+              x.role +
+              ' · <span class="cred">' +
+              h.esc(x.u || '') +
+              '</span></p></div><button class="lk" data-act="rstA:' +
+              i +
+              '">Reset</button></div>';
+      })
+      .join('');
+    return (
+      h.sec('Reset password') +
+      (rows
+        ? '<div class="card">' + rows + '</div>'
+        : '<div class="card empty">No active admins or vice principals.</div>') +
+      '<p class="note" style="margin-top:12px">Only the Principal resets Admin and Vice Principal passwords. The new temporary password is shown once.</p>'
+    );
   };
 
   /* Add Admin / Add Vice Principal: used by the Principal's Admin accounts page and by first-run setup */

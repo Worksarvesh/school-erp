@@ -1016,4 +1016,62 @@ function ttSrc(m){if(BR.live){if(!ttSrc.a)ttSrc.a=decodeURIComponent(escape(atob
     replace: 'function esc(s){return String(s).replace(/&(?!#3[89];)|[<>"]/g,',
     count: 2,
   },
+
+  // ---------- Staff accounts (user's decisions 2026-12-12), live mode only ----------
+  // The Vice Principal adds no staff: no "Add Vice Principal" on Admin accounts, no "Add a teacher"
+  // in the staff directory, and resets no password (no Reset password on an account).
+  {
+    name: 'vice principal: no Add Vice Principal button',
+    find: "<button class=\"bt ol\" data-go=\"addacct:vp\">'+ic('plus','s')+'Add Vice Principal</button>",
+    replace:
+      "'+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-go=\"addacct:vp\">'+ic('plus','s')+'Add Vice Principal</button>')+'",
+  },
+  {
+    name: 'vice principal: no Add a teacher in the staff directory',
+    find: "+'<button class=\"bt ol w\" data-act=\"addT\">'+ic('plus','s')+'Add a teacher</button>'",
+    replace:
+      "+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol w\" data-act=\"addT\">'+ic('plus','s')+'Add a teacher</button>')",
+  },
+  {
+    name: 'vice principal: no Reset password on an account',
+    find: "<button class=\"bt ol\" data-act=\"rstA:'+i+'\">'+ic('key','s')+'Reset password</button>",
+    replace:
+      "'+(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-act=\"rstA:'+i+'\">'+ic('key','s')+'Reset password</button>')+'",
+  },
+  // The Principal: a Reset password section on Admin accounts, one Reset per Admin and Vice
+  // Principal (the design's own confirm sheet and shown-once "New password issued" screen follow).
+  {
+    name: 'principal: Reset password section on Admin accounts',
+    find: "Passwords are never shown here; use Reset password to issue a new one.</p>'}};",
+    replace:
+      "Passwords are never shown here; use Reset password to issue a new one.</p>'+(BR.live&&S.role==='principal'?BR.pwResetSec(ADM,{sec:sec,ini:ini,esc:esc}):'')}};",
+  },
+  // "Set your password" is optional for staff: a reminder on Home while the temporary password is
+  // in use, and Change password in Profile (both apps of the design).
+  {
+    name: 'home: temporary password reminder',
+    find: ":'<div class=\"pt\">'+v.title+'</div>'+(v.sub?'<p class=\"gs\">'+v.sub+'</p>':'')))+v.body+'</main>'",
+    replace:
+      ":'<div class=\"pt\">'+v.title+'</div>'+(v.sub?'<p class=\"gs\">'+v.sub+'</p>':'')))+(BR.live&&!S.stack.length&&S.tab==='home'?BR.pwNote():'')+v.body+'</main>'",
+    count: 2,
+  },
+  {
+    name: 'profile: Change password (Admin, teaching, non-teaching)',
+    find: "+MORE[S.role].map(function(g){return (g[0]?sec(g[0]):'<div style=\"height:14px\"></div>')+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join('')",
+    replace:
+      "+MORE[S.role].map(function(g){return (g[0]?sec(g[0]):'<div style=\"height:14px\"></div>')+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join('')+(BR.live?BR.pwRow({sec:sec,card:card,row:row}):'')",
+  },
+  {
+    name: 'profile: Change password (Vice Principal)',
+    find: "+(MORE[S.role].map(function(g){return sec(g[0])+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join(''))",
+    replace:
+      "+(MORE[S.role].map(function(g){return sec(g[0])+card(g[1].map(function(x){return row({ico:x[2],t:x[1],d:x[3],go:x[0]})}))}).join(''))+(BR.live?BR.pwRow({sec:sec,card:card,row:row}):'')",
+  },
+  {
+    name: 'Change password screen (both apps)',
+    find: "V['more']=function(){var r=ROLES[S.role];return {title:",
+    replace:
+      "V['chpw']=function(){return BR.chpw({field:field,input:input})};\nV['more']=function(){var r=ROLES[S.role];return {title:",
+    count: 2,
+  },
 ];

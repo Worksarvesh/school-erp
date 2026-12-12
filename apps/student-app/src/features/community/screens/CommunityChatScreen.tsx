@@ -6,6 +6,7 @@ import { Image, Linking, Pressable, ScrollView, TextInput, View } from 'react-na
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { isLive } from '@/core/api/live';
 import { COMMUNITY_CHATS, COMMUNITY_THREADS, type ThreadMessage } from '@/mock/community';
 import { fonts } from '@/theme/fonts';
 import { communityImages } from '@/theme/images';
@@ -25,8 +26,9 @@ export function CommunityChatScreen() {
   const { t } = useTranslation('community');
   const { t: tc } = useTranslation('common');
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const thread = id ? COMMUNITY_THREADS[id] : undefined;
-  const chat = COMMUNITY_CHATS.find((c) => c.id === id);
+  // Sample groups only in sample mode; the live app has no groups yet (a deep link shows "No messages yet").
+  const thread = id && !isLive ? COMMUNITY_THREADS[id] : undefined;
+  const chat = isLive ? undefined : COMMUNITY_CHATS.find((c) => c.id === id);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();

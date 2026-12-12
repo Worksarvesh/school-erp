@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "School ERP - Student",
+    "name": "Schoolzza for Student",
     "slug": "school-erp-student-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,7 @@
     "userInterfaceStyle": "light",
     "scheme": "school-erp-student",
     "splash": {
-      "backgroundColor": "#5016A8"
+      "backgroundColor": "#4E1C8D"
     },
     "ios": {
       "supportsTablet": true,
@@ -16,9 +16,21 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#5016A8"
+        "backgroundColor": "#4E1C8D",
+        "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "package": "com.schoolerp.student"
+      "package": "com.schoolerp.student",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "com.google.android.gms.permission.AD_ID"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -48,7 +60,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose a profile photo. It is saved only on this phone.",
-          "cameraPermission": "Take a profile photo. It is saved only on this phone."
+          "cameraPermission": "Take a profile photo. It is saved only on this phone.",
+          "microphonePermission": false
         }
       ]
     ]

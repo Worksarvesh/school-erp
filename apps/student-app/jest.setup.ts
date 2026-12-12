@@ -23,6 +23,7 @@ jest.mock('@school-erp/mobile-core', () => {
   }));
   return {
     useAuthStore,
+    useServerWaking: create<{ count: number }>()(() => ({ count: 0 })),
     apiClient: {},
     SecureStorage: {
       getItem: async (k: string) => store.get(k) ?? null,
@@ -42,6 +43,11 @@ jest.mock('@/api/studentApi', () => {
     ...actual,
     studentApi: {
       signIn: jest.fn(),
+      requestDeletion: jest.fn(async () => ({ id: 'r1', status: 'pending' })),
+      calendar: jest.fn(async () => []),
+      notifications: jest.fn(async () => ({ unread: 0, items: [] })),
+      markNotificationRead: jest.fn(async () => undefined),
+      markAllNotificationsRead: jest.fn(async () => undefined),
       changePassword: jest.fn(async () => undefined),
       skipPasswordChange: jest.fn(async () => undefined),
       me: jest.fn(),

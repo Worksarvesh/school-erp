@@ -2,7 +2,7 @@
 
 Endpoints added in slice 2B, with PowerShell commands to try each one by hand. Run them **one at a time, from the repo root**, in the same PowerShell window (later commands reuse variables from earlier ones). Works in Windows PowerShell 5.1 and PowerShell 7.
 
-OTP uses the interim **fixed provider**: every code is `999999` (`OTP_FIXED_CODE`) and no SMS is sent. It must be chosen explicitly (`OTP_PROVIDER=fixed`) and works only when `APP_ENV` is `development` or `test`; anywhere else the API refuses to start (2026-12-08, security hardening H1). Replacing it with a real SMS provider is a blocker for any production launch.
+OTP uses the interim **fixed provider**: every code is `999999` (`OTP_FIXED_CODE`) and no SMS is sent. It must be chosen explicitly (`OTP_PROVIDER=fixed`) and works for every number only when `APP_ENV` is `development` or `test`. On staging and production it needs `OTP_FIXED_PHONES` (E.164 list) and its own `OTP_FIXED_CODE`: only listed numbers get the code, any other number gets `501 not_enabled` on `/otp/request` and `/otp/verify`; without the list the API refuses to start (2026-12-08 H1; list 2026-12-12, Play Store finding 5). Replacing it with a real SMS provider is a blocker for any production launch.
 
 ## Endpoints
 

@@ -128,5 +128,24 @@
     "denied": "Allow access in your phone settings to add a photo.",
     "failed": "Could not save the photo. Please try again."
   },
-  "passwordResetNote": "Only your school Admin can reset your password."
+  "passwordResetNote": "Only your school Admin can reset your password.",
+  "legal": {
+    "title": "Privacy and account",
+    "privacy": "Privacy policy",
+    "terms": "Terms & conditions",
+    "deleteAccount": "Delete account"
+  },
+  "deletion": {
+    "title": "Delete account",
+    "lead": "Ask us to delete your Schoolzza account",
+    "what": "Your account's name, username, mobile number, email and password are removed, every signed-in device is signed out, and you can no longer sign in.",
+    "school": "Your school's records about you (for example attendance and marks) belong to your school. Ask your school's Principal about them.",
+    "when": "We reply within 7 days and complete the deletion within 30 days. A parent or guardian can ask for a child.",
+    "confirm": "Request account deletion",
+    "sample": "Sign in with your school account to send the request from here, or use the web page below.",
+    "readMore": "How deletion works (web page)",
+    "failed": "The request could not be sent. Check your internet connection and try again.",
+    "sentTitle": "Request received",
+    "sentBody": "We reply within 7 days and complete the deletion within 30 days."
+  }
 }

@@ -21,5 +21,7 @@
   "viewAll": "सर्व पाहा",
   "viewLess": "कमी पाहा",
   "shortDate": "{{day}} {{month}}",
-  "longDate": "{{day}} {{month}} {{year}}"
+  "longDate": "{{day}} {{month}} {{year}}",
+  "liveEmptyTitle": "फीची माहिती अद्याप ॲपमध्ये दिली जात नाही",
+  "liveEmptyBody": "कृपया तुमच्या शाळेच्या कार्यालयाशी संपर्क साधा."
 }

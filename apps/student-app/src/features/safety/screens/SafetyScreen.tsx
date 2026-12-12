@@ -6,8 +6,11 @@ import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, scaled } from '@school-erp/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAccount } from '@/api/account';
+import { isLive } from '@/core/api/live';
 import { ProfileTopBar } from '@/features/profile/components/ProfileTopBar';
 import { EMERGENCY_NUMBERS, QUICK_DIAL, type QuickDialContact } from '@/mock/safety';
+import { useSession } from '@/state/session';
 import { fonts } from '@/theme/fonts';
 import { safetyImages } from '@/theme/images';
 
@@ -19,6 +22,7 @@ export function SafetyScreen() {
   const router = useRouter();
   const { t } = useTranslation('safety');
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile'));
+  const liveContacts = useLiveContacts();
 
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
@@ -29,12 +33,46 @@ export function SafetyScreen() {
           {t('quickDial')}
         </Text>
         <EmergencyDropdown />
-        {QUICK_DIAL.map((c) => (
+        {(isLive ? liveContacts : QUICK_DIAL).map((c) => (
           <ContactRow key={c.id} contact={c} />
         ))}
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/**
+ * Live app: only real people a child may call (Families policy): the guardian and the school office
+ * from the school record, and the emergency contact the student saved on this phone. A missing one
+ * shows "Not added yet" with no call button. The sample people stay in sample mode only.
+ */
+function useLiveContacts(): QuickDialContact[] {
+  const { t } = useTranslation('safety');
+  const { t: tp } = useTranslation('profile');
+  const card = useAccount().student;
+  const saved = useSession((s) => s.optionalProfile);
+  const row = (id: string, label: string, name?: string | null, phone?: string | null) => {
+    const n = name?.trim();
+    const p = phone?.trim();
+    return {
+      id,
+      title: n || label,
+      subtitle: p ? (n ? `${label} • ${p}` : p) : t('notAdded'),
+      dial: p ?? '',
+      avatar: 'man' as const,
+    };
+  };
+  const relation = card?.guardianRelation ? tp(`relation.${card.guardianRelation}`) : t('guardian');
+  return [
+    row('guardian', relation, card?.guardianName, card?.guardianPhone),
+    row(
+      'emergency-contact',
+      t('emergencyContact'),
+      saved.emergencyContactName,
+      saved.emergencyContactPhone,
+    ),
+    row('school', t('schoolOffice'), card?.school.name, card?.school.contactPhone),
+  ];
 }
 
 /** Emergency card that opens to Police, Fire and Ambulance, each with its own call button. */
@@ -112,7 +150,9 @@ function ContactRow({ contact }: { contact: QuickDialContact }) {
           {contact.subtitle}
         </Text>
       </View>
-      <CallButton label={contact.title} dial={contact.dial} id={contact.id} />
+      {contact.dial ? (
+        <CallButton label={contact.title} dial={contact.dial} id={contact.id} />
+      ) : null}
     </View>
   );
 }

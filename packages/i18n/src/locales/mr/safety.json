@@ -9,5 +9,9 @@
     "police": "पोलीस",
     "fire": "अग्निशमन",
     "ambulance": "रुग्णवाहिका"
-  }
+  },
+  "guardian": "पालक",
+  "emergencyContact": "आपत्कालीन संपर्क",
+  "schoolOffice": "शाळा कार्यालय",
+  "notAdded": "अद्याप जोडलेले नाही"
 }

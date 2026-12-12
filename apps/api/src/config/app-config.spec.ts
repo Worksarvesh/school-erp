@@ -75,35 +75,53 @@ describe('loadAppConfig: OTP (startup validation)', () => {
     }
   });
 
-  it('refuses the fixed provider in staging and production, even when chosen', () => {
+  it('refuses a fixed code for every number in staging and production, even when chosen', () => {
     for (const APP_ENV of ['staging', 'production']) {
-      expect(() => loadAppConfig({ ...BASE, APP_ENV })).toThrow(
-        /allowed only when APP_ENV is development or test/,
+      expect(() => loadAppConfig({ ...BASE, APP_ENV, OTP_FIXED_CODE: '482913' })).toThrow(
+        /for every number is allowed only when APP_ENV is development or test/,
       );
-    }
-  });
-
-  it('allows the fixed provider on staging only with ALLOW_FIXED_OTP_ON_STAGING and its own code', () => {
-    const staging = { ...BASE, APP_ENV: 'staging', NODE_ENV: 'production' };
-    const on = { ...staging, ALLOW_FIXED_OTP_ON_STAGING: 'true' };
-    expect(loadAppConfig({ ...on, OTP_FIXED_CODE: '482913' }).otpFixedCode).toBe('482913');
-    expect(() => loadAppConfig(on)).toThrow(/own OTP_FIXED_CODE/);
-    expect(() => loadAppConfig({ ...on, OTP_FIXED_CODE: '999999' })).toThrow(/own OTP_FIXED_CODE/);
-    expect(() => loadAppConfig({ ...staging, OTP_FIXED_CODE: '482913' })).toThrow(
-      /allowed only when/,
-    );
-    for (const flag of ['1', 'yes', 'TRUE']) {
+      // The old staging opt-in no longer turns on a global fixed code.
       expect(() =>
-        loadAppConfig({ ...staging, ALLOW_FIXED_OTP_ON_STAGING: flag, OTP_FIXED_CODE: '482913' }),
-      ).toThrow(/allowed only when/);
+        loadAppConfig({
+          ...BASE,
+          APP_ENV,
+          ALLOW_FIXED_OTP_ON_STAGING: 'true',
+          OTP_FIXED_CODE: '482913',
+        }),
+      ).toThrow(/set OTP_FIXED_PHONES/);
     }
-    // Never in production, flag or not.
-    expect(() => loadAppConfig({ ...on, APP_ENV: 'production', OTP_FIXED_CODE: '482913' })).toThrow(
-      /allowed only when/,
-    );
   });
 
-  it('refuses the fixed provider when NODE_ENV=production, whatever APP_ENV says', () => {
+  it('allows a fixed code on staging and production only for OTP_FIXED_PHONES, with its own code', () => {
+    for (const APP_ENV of ['staging', 'production']) {
+      const env = { ...BASE, APP_ENV, NODE_ENV: 'production', OTP_FIXED_PHONES: ' +919146324098 ' };
+      const config = loadAppConfig({ ...env, OTP_FIXED_CODE: '123456' });
+      expect(config.otpFixedCode).toBe('123456');
+      expect(config.otpFixedPhones).toEqual(['+919146324098']);
+      expect(() => loadAppConfig(env)).toThrow(/own OTP_FIXED_CODE/);
+      expect(() => loadAppConfig({ ...env, OTP_FIXED_CODE: '999999' })).toThrow(
+        /own OTP_FIXED_CODE/,
+      );
+      expect(() =>
+        loadAppConfig({ ...env, OTP_FIXED_PHONES: ' , ', OTP_FIXED_CODE: '123456' }),
+      ).toThrow(/set OTP_FIXED_PHONES/);
+    }
+  });
+
+  it('refuses OTP_FIXED_PHONES entries that are not E.164', () => {
+    for (const OTP_FIXED_PHONES of ['9146324098', '+91 9146324098', '+0123456789', '+91abc']) {
+      expect(() => loadAppConfig({ ...BASE, OTP_FIXED_PHONES })).toThrow(/E.164/);
+    }
+    expect(
+      loadAppConfig({ ...BASE, OTP_FIXED_PHONES: '+919146324098,+15551234567' }).otpFixedPhones,
+    ).toEqual(['+919146324098', '+15551234567']);
+  });
+
+  it('keeps a fixed code for every number in development and test (no list)', () => {
+    expect(loadAppConfig({ ...BASE, APP_ENV: 'development' }).otpFixedPhones).toEqual([]);
+  });
+
+  it('refuses a fixed code for every number when NODE_ENV=production, whatever APP_ENV says', () => {
     expect(() => loadAppConfig({ ...BASE, NODE_ENV: 'production' })).toThrow(
       /allowed only when APP_ENV is development or test/,
     );

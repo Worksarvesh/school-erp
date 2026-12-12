@@ -34,6 +34,12 @@ export function resetPlan(env: NodeJS.ProcessEnv): ResetPlan {
   if (env.APP_ENV !== 'staging') {
     throw new Error('reset:staging runs only with APP_ENV=staging');
   }
+  // The store builds point at this server: wiping it would delete real schools' data.
+  if (env.STORE_BUILD_LIVE === 'true') {
+    throw new Error(
+      'reset:staging is refused: STORE_BUILD_LIVE=true (a store build uses this server)',
+    );
+  }
   const url = env.MIGRATION_DATABASE_URL;
   if (!url) throw new Error('Set MIGRATION_DATABASE_URL (owner role) for the staging database');
   const host = new URL(url).hostname;

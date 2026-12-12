@@ -98,12 +98,6 @@ Sections are not created through the API yet (the setup wizard is not wired), so
 
 ## Still the design's sample data
 
-These modules have no backend yet, so they keep the design's sample data:
-
-- approvals (an add shows "Request pending", but the record already exists)
-- attendance, notices, homework and timetable
-- exams and results
-- holidays, leave, tasks and assets
-- messages, fees and notifications
+In the live app (`BR.live`) no screen shows the design's invented people or numbers any more. Screens with real data: Audit log (`/audit-logs?module=students`), Results (`/exams`), Attendance (students from `/attendance/daily-status`), profiles (signed-in user). Screens with no backend yet show a "Coming soon" card in the design's style (`lvHonest` and `BR.lv2` in `src/bridge.js`): tasks, assets, documents, reports, fees structure, exam timetable, promotion, syllabus, staff, class and student performance, lesson plans. Staff attendance shows "not recorded in the app yet". The API-off proof build still matches the design.
 
 The setup wizard and setup-change approvals don't write to the API yet. Each module is wired when its backend slice is merged.

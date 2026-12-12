@@ -80,8 +80,8 @@ export function matchesPuzzle(label: string, query: string): boolean {
 
 /**
  * Puzzle home, built to the approved design: "Play. Think. Learn!" banner and a two-column grid
- * of puzzle games with the design's own artwork. The games are not built yet, so each card opens
- * a "Coming soon" page. UI only (Puzzle is not in V1.2).
+ * of puzzle games with the design's own artwork. The Maths quiz is a real offline game; the other
+ * cards carry a "Coming soon" badge and open a "Coming soon" page (AUDIT.md finding 13).
  */
 export function PuzzleScreen() {
   const router = useRouter();
@@ -163,13 +163,20 @@ export function PuzzleScreen() {
               testID={`puzzle-${g.key}`}
               accessibilityRole="button"
               accessibilityLabel={t(`games.${g.key}`)}
-              onPress={() => router.push(comingSoon(t(`games.${g.key}`)))}
+              onPress={() =>
+                router.push(g.key === 'math' ? '/math-quiz' : comingSoon(t(`games.${g.key}`)))
+              }
               style={({ pressed }) => [
                 styles.card,
                 { backgroundColor: g.bg, borderColor: g.border },
                 pressed && styles.pressed,
               ]}
             >
+              {g.key === 'math' ? null : (
+                <Text style={styles.soon} testID={`puzzle-soon-${g.key}`}>
+                  {t('soon')}
+                </Text>
+              )}
               <View style={styles.art}>
                 <Image
                   source={g.image}
@@ -262,6 +269,19 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   pressed: { opacity: 0.85 },
+  soon: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    zIndex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    color: '#4B5563',
+    fontSize: 10.5,
+    fontFamily: fonts.semibold,
+  },
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardLabel: { flex: 1, color: '#111827', fontSize: 13.5, fontFamily: fonts.bold },

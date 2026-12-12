@@ -9,5 +9,9 @@
     "police": "Police",
     "fire": "Fire",
     "ambulance": "Ambulance"
-  }
+  },
+  "guardian": "Parent / guardian",
+  "emergencyContact": "Emergency contact",
+  "schoolOffice": "School office",
+  "notAdded": "Not added yet"
 }

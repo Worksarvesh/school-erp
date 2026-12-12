@@ -29,6 +29,7 @@ const ADMIN_A = '0192f0a4-0000-7000-8000-0000000000a1'; // every role in A
 const ADMIN_B = '0192f0a4-0000-7000-8000-0000000000b1'; // every role in B
 const SOME_ID = '0192f0a4-0000-7000-8000-0000000000ff'; // fills any other path param
 const VERIFIER = '0192f0a4-0000-7000-8000-0000000000c1'; // platform staff, no school membership
+const SUPER_ADMIN = '0192f0a4-0000-7000-8000-0000000000c2'; // platform Super Admin
 
 /**
  * Routes outside /v1/schools/:schoolId. Adding one here is a security review decision.
@@ -70,6 +71,11 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'POST /v1/platform/school-verification-requests/:requestId/approve': 'platform',
   'POST /v1/platform/school-verification-requests/:requestId/reject': 'platform',
   'POST /v1/platform/schools': 'platform',
+  'POST /v1/me/deletion-request': 'authenticated',
+  // No account lookup: the same 202 for any contact (account-deletion.int-spec.ts).
+  'POST /v1/account-deletion-requests': 'public',
+  'GET /v1/platform/account-deletion-requests': 'platform',
+  'POST /v1/platform/account-deletion-requests/:requestId/complete': 'platform',
 };
 
 /**
@@ -121,8 +127,14 @@ beforeAll(async () => {
     INSERT INTO users (id, full_name, updated_at) VALUES
       ('${ADMIN_A}', 'Admin A', now()),
       ('${ADMIN_B}', 'Admin B', now()),
-      ('${VERIFIER}', 'Verifier', now());
-    INSERT INTO platform_staff (user_id, role, updated_at) VALUES ('${VERIFIER}', 'verifier', now());
+      ('${VERIFIER}', 'Verifier', now()),
+      ('${SUPER_ADMIN}', 'Super Admin', now());
+    INSERT INTO platform_staff (user_id, role, updated_at) VALUES
+      ('${VERIFIER}', 'verifier', now()),
+      ('${SUPER_ADMIN}', 'super_admin', now());
+    INSERT INTO account_deletion_requests (id, user_id, source, contact) VALUES
+      (gen_random_uuid(), '${ADMIN_A}', 'app', NULL),
+      (gen_random_uuid(), NULL, 'web', 'someone@example.com');
     INSERT INTO school_verification_requests
       (id, principal_user_id, school_id, principal_name, status, decided_by_user_id, decided_at,
        updated_at) VALUES
@@ -289,7 +301,7 @@ beforeAll(async () => {
         FROM h, (SELECT id FROM students WHERE school_id = '${school}' LIMIT 1) st;
     `);
   }
-  for (const userId of [ADMIN_A, ADMIN_B, VERIFIER]) {
+  for (const userId of [ADMIN_A, ADMIN_B, VERIFIER, SUPER_ADMIN]) {
     auth[userId] = await bearer(app, userId);
   }
 });
@@ -337,7 +349,8 @@ describe.each(platformRoutes.map((r) => [label(r), r] as const))(
     });
 
     it('works for platform staff (positive control)', async () => {
-      const res = await call(route, SCHOOL_A, VERIFIER);
+      // A Super Admin holds every platform role; verifier-only refusals are tested per route.
+      const res = await call(route, SCHOOL_A, SUPER_ADMIN);
       expect([401, 403]).not.toContain(res.status);
       expect(res.status).toBeLessThan(500);
     });

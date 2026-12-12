@@ -26,7 +26,8 @@
   },
   "app": {
     "starting": "Starting School Portal...",
-    "name": "School Portal"
+    "name": "School Portal",
+    "connecting": "Connecting to your school… this can take a minute"
   },
   "status": {
     "pleaseWait": "Please wait...",

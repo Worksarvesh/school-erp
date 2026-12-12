@@ -26,6 +26,7 @@
     "db:migrate": "prisma migrate dev",
     "seed": "nest build && node --env-file-if-exists=../../.env dist/seed/seed.js",
     "seed:passwords": "nest build && node --env-file-if-exists=../../.env dist/seed/seed-passwords.js",
+    "seed:playstore": "nest build && node --env-file-if-exists=../../.env dist/seed/seed-playstore.js",
     "seed:attendance": "nest build && node --env-file-if-exists=../../.env dist/seed/seed-attendance.js",
     "reset:staging": "nest build && node --env-file-if-exists=../../.env dist/seed/reset-staging.js",
     "postinstall": "prisma generate"

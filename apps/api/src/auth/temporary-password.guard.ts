@@ -8,7 +8,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ApiException } from '../common/errors.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { CredentialsService } from './credentials.service.js';
 import { IdentityResolver } from './identity.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ALLOW_TEMPORARY_PASSWORD = 'allowTemporaryPassword';
 
@@ -20,12 +24,19 @@ export const AllowTemporaryPassword = () => SetMetadata(ALLOW_TEMPORARY_PASSWORD
  * 403 `password_change_required` on every signed-in route except the @AllowTemporaryPassword()
  * ones, until it sets its own password. Calls without a valid token pass on to the route's own
  * guard (401 or public). Principals (OTP, no credentials row) are never on a temporary password.
+ *
+ * Exception (user decision 2026-12-12, "Set your password" is optional for staff): active staff
+ * (Admin, Vice Principal, teaching, non-teaching) may go on while the temporary password has not
+ * expired: school routes of a school where they are active staff, and the other signed-in routes.
+ * Students never skip. Once the temporary password expires the old refusal applies again.
  */
 @Injectable()
 export class TemporaryPasswordGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly identity: IdentityResolver,
+    private readonly credentials: CredentialsService,
+    private readonly tenancy: TenancyService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,8 +48,9 @@ export class TemporaryPasswordGuard implements CanActivate {
     ) {
       return true;
     }
-    const identity = await this.identity.resolve(context.switchToHttp().getRequest<Request>());
-    if (identity?.mustChangePassword) {
+    const request = context.switchToHttp().getRequest<Request>();
+    const identity = await this.identity.resolve(request);
+    if (identity?.mustChangePassword && !(await this.staffMayGoOn(request, identity.userId))) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,
         'password_change_required',
@@ -46,5 +58,18 @@ export class TemporaryPasswordGuard implements CanActivate {
       );
     }
     return true;
+  }
+
+  /** Staff on an unexpired temporary password (see the class comment). */
+  private async staffMayGoOn(request: Request, userId: string): Promise<boolean> {
+    const schoolId = (request.params as Record<string, string | undefined>).schoolId;
+    if (schoolId !== undefined && !UUID.test(schoolId)) {
+      return false;
+    }
+    const expiresAt = await this.credentials.temporaryPasswordExpiresAt(userId);
+    if (expiresAt === null || expiresAt.getTime() <= Date.now()) {
+      return false;
+    }
+    return this.tenancy.isActiveStaff(userId, schoolId);
   }
 }

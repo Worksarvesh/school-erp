@@ -16,7 +16,7 @@ Migration: `20261211100000_student_guardian_relation`. Tests: `test/student-auth
 | --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `POST /v1/auth/login` | `{ identifier, password, deviceName? }` | The usual sign-in result. `mustChangePassword: true` for a temporary password (see below) |
 
-A temporary password allows only `GET /v1/me`, `PATCH /v1/me/preferences`, `POST /v1/me/password` and logout until it is replaced (`403 password_change_required` elsewhere). The Student App stores the session only after the change.
+A temporary password (students; staff may skip the change, `docs/api/3a-accounts-setup-people.md`) allows only `GET /v1/me`, `PATCH /v1/me/preferences`, `POST /v1/me/password` and logout until it is replaced (`403 password_change_required` elsewhere). The Student App stores the session only after the change.
 
 The Student App reads `GET /v1/me` right after sign-in. An account with no active `student` role (a staff member) is refused: the app calls `POST /v1/auth/logout` with that token, stores nothing, and shows "This app is for students".
 

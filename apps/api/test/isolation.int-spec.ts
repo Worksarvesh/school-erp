@@ -50,6 +50,7 @@ const NON_SCHOOL_ROUTES: Record<string, 'public' | 'authenticated' | 'platform'>
   'GET /v1/me/sessions': 'authenticated',
   'DELETE /v1/me/sessions/:sessionId': 'authenticated',
   'POST /v1/me/password': 'authenticated',
+  'POST /v1/me/password/skip': 'authenticated',
   'PATCH /v1/me/preferences': 'authenticated',
   'GET /v1/me/student': 'authenticated',
   'GET /v1/me/school-verification-requests': 'authenticated',

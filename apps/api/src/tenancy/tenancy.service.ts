@@ -323,6 +323,27 @@ export class TenancyService {
   }
 
   /**
+   * True when the user is active staff (Admin, Vice Principal, teaching or non-teaching) of the
+   * school; without `schoolId`, staff of any school, also a staff account still waiting for
+   * approval (invited: it has no school access anyway). Students, parents and the Principal are
+   * not: they never skip the first password change (TemporaryPasswordGuard).
+   */
+  async isActiveStaff(userId: string, schoolId?: string): Promise<boolean> {
+    const row = await withUserContext(this.prisma, userId, (tx) =>
+      tx.schoolMembership.findFirst({
+        where: {
+          userId,
+          status: schoolId ? 'active' : { in: ['active', 'invited'] },
+          role: { in: ['school_admin', 'vice_principal', 'teacher', 'non_teaching_staff'] },
+          ...(schoolId ? { schoolId } : {}),
+        },
+        select: { id: true },
+      }),
+    );
+    return row !== null;
+  }
+
+  /**
    * Staff accounts the Admin created that wait for the Principal or Vice Principal (invited), or
    * that they refused (revoked), for GET /v1/me: the app shows "verification pending" instead of
    * the school. Nothing here grants access; every school route still needs an active membership.

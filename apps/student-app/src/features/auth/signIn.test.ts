@@ -5,7 +5,12 @@ import { errorCode, studentApi, toSession } from '@/api/studentApi';
 import type { SignInResult } from '@/api/types';
 import { useLanguage } from '@/i18n';
 import { signInError } from './screens/StudentLoginScreen';
-import { completePasswordChange, finishSignIn, usePendingSignIn } from './signIn';
+import {
+  completePasswordChange,
+  finishSignIn,
+  skipPasswordChange,
+  usePendingSignIn,
+} from './signIn';
 import { newPasswordSchema, studentLoginSchema } from './validation';
 
 const result = (mustChangePassword: boolean): SignInResult => ({
@@ -21,6 +26,7 @@ const me = (role: string) => ({
   fullName: 'Aarav Sharma',
   preferredLanguage: 'en',
   mustChangePassword: false,
+  temporaryPasswordExpiresAt: null,
   schools: [{ schoolId: 'school-1', roles: [role] }],
 });
 const auth = { headers: { Authorization: 'Bearer access' } };
@@ -50,6 +56,31 @@ describe('finishSignIn', () => {
     expect(studentApi.changePassword).toHaveBeenCalledWith('temp12', 'NewPass#2026', auth);
     expect(setSession()).toHaveBeenCalledWith(toSession(result(true)));
     expect(usePendingSignIn.getState().pending).toBeNull();
+  });
+
+  it('"Skip for now" keeps the temporary password and stores the session', async () => {
+    const until = '2099-01-01T00:00:00.000Z';
+    jest.mocked(studentApi.me).mockResolvedValue({
+      ...me('student'),
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt: until,
+    });
+    await finishSignIn(result(true), 'temp12');
+    expect(usePendingSignIn.getState().pending?.expiresAt).toBe(until);
+    expect(setSession()).not.toHaveBeenCalled();
+
+    await skipPasswordChange();
+    expect(studentApi.skipPasswordChange).toHaveBeenCalledWith(auth);
+    expect(studentApi.changePassword).not.toHaveBeenCalled();
+    expect(setSession()).toHaveBeenCalledWith(toSession(result(true)));
+    expect(usePendingSignIn.getState().pending).toBeNull();
+  });
+
+  it('a refused skip (expired) keeps the user signed out', async () => {
+    await finishSignIn(result(true), 'temp12');
+    jest.mocked(studentApi.skipPasswordChange).mockRejectedValueOnce(new Error('403'));
+    await expect(skipPasswordChange()).rejects.toThrow();
+    expect(setSession()).not.toHaveBeenCalled();
   });
 
   it('a failed password change keeps the user signed out', async () => {

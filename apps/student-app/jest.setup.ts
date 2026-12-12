@@ -43,6 +43,7 @@ jest.mock('@/api/studentApi', () => {
     studentApi: {
       signIn: jest.fn(),
       changePassword: jest.fn(async () => undefined),
+      skipPasswordChange: jest.fn(async () => undefined),
       me: jest.fn(),
       savePreferredLanguage: jest.fn(async () => undefined),
       studentProfile: jest.fn(async () => account.mockStudentCard),

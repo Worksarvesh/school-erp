@@ -41,7 +41,9 @@ screens read the API.
 1. Splash -> Login (there is no role select: V1 has only students).
 2. Login (`src/features/auth/screens/StudentLoginScreen.tsx`): username (e.g. `sch0001s0001`) +
    password with Show/Hide (`POST /v1/auth/login`). A temporary password opens **Set a new
-   password** (`(auth)/change-password`) first; the session is stored only after the change.
+   password** (`(auth)/change-password`) first; the session is stored after the change, or after
+   "Skip for now" while the temporary password has not expired (7 days; Home then shows a
+   reminder). There is no password change from Profile: only the school Admin resets it.
    "Forgot Password?" opens Contact School Admin. A staff account is refused ("This app is for
    students"): its server session is ended and nothing is stored.
 3. The language picked on the sign-in screen is saved to the account after sign-in; otherwise the
@@ -80,7 +82,7 @@ Route files are one-line re-exports; screens live in `src/features/<feature>/scr
 
 | Screen                       | API                                                                   |
 | ---------------------------- | --------------------------------------------------------------------- |
-| Sign-in, new password        | `/v1/auth/login`, `/v1/me/password`                                   |
+| Sign-in, new password        | `/v1/auth/login`, `/v1/me/password`, `/v1/me/password/skip`           |
 | Language pick                | `GET /v1/me`, `PATCH /v1/me/preferences`                              |
 | Home header                  | `GET /v1/me/student`                                                  |
 | Profile (school record)      | the same                                                              |

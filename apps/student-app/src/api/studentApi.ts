@@ -41,6 +41,11 @@ export const studentApi = {
     await apiClient.post('/v1/me/password', { currentPassword, newPassword }, config);
   },
 
+  /** "Skip for now": keeps the temporary password until it expires (the API records the choice). */
+  skipPasswordChange: async (config?: AxiosRequestConfig) => {
+    await apiClient.post('/v1/me/password/skip', undefined, config);
+  },
+
   me: async (config?: AxiosRequestConfig) =>
     (await apiClient.get<MeResponse>('/v1/me', config)).data,
 

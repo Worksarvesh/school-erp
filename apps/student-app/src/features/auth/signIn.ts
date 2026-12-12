@@ -8,11 +8,12 @@ import { useLanguage } from '@/i18n';
 import { useSession } from '@/state/session';
 
 /**
- * A sign-in that still needs a new password (temporary password). Held in memory only, never on
- * the device: closing the app before choosing one means signing in again.
+ * A sign-in on a temporary password: the student sets their own or, until `expiresAt`, skips that
+ * for now. Held in memory only, never on the device: closing the app before either means signing
+ * in again.
  */
 interface PendingSignIn {
-  pending: { result: SignInResult; currentPassword: string } | null;
+  pending: { result: SignInResult; currentPassword: string; expiresAt: string | null } | null;
   set: (pending: PendingSignIn['pending']) => void;
 }
 export const usePendingSignIn = create<PendingSignIn>((set) => ({
@@ -46,7 +47,9 @@ export async function finishSignIn(
       .catch(() => undefined);
   }
   if (result.mustChangePassword) {
-    usePendingSignIn.getState().set({ result, currentPassword });
+    usePendingSignIn
+      .getState()
+      .set({ result, currentPassword, expiresAt: me.temporaryPasswordExpiresAt ?? null });
     return 'change-password';
   }
   await storeSession(result);
@@ -60,6 +63,19 @@ export async function completePasswordChange(newPassword: string): Promise<void>
     throw new Error('no pending sign-in');
   }
   await studentApi.changePassword(pending.currentPassword, newPassword, {
+    headers: { Authorization: `Bearer ${pending.result.accessToken}` },
+  });
+  usePendingSignIn.getState().set(null);
+  await storeSession(pending.result);
+}
+
+/** "Skip for now": keeps the temporary password (until it expires), then stores the session. */
+export async function skipPasswordChange(): Promise<void> {
+  const pending = usePendingSignIn.getState().pending;
+  if (!pending) {
+    throw new Error('no pending sign-in');
+  }
+  await studentApi.skipPasswordChange({
     headers: { Authorization: `Bearer ${pending.result.accessToken}` },
   });
   usePendingSignIn.getState().set(null);

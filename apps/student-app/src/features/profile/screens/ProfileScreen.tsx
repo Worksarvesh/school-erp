@@ -201,6 +201,10 @@ export function ProfileScreen() {
           </Pressable>
         </View>
 
+        <Text testID="password-reset-note" style={styles.resetNote}>
+          {t('passwordResetNote')}
+        </Text>
+
         <Pressable
           testID="log-out"
           accessibilityRole="button"
@@ -536,6 +540,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   applyText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  resetNote: { color: '#6B7280', fontSize: 13, lineHeight: 19, marginTop: 18, textAlign: 'center' },
   logout: { alignSelf: 'center', marginTop: 22, paddingVertical: 12, paddingHorizontal: 20 },
   logoutText: { color: '#DC2626', fontSize: 15, fontWeight: '600' },
 });

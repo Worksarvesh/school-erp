@@ -37,7 +37,7 @@ Parent ──links to child──> with a link code issued by the Principal or A
 
 - 6 characters, chosen from characters that can't be confused (no `0 O 1 l I`).
 - Shown **once**, when the account is created or reset. The creator hands it over offline.
-- At first sign-in the API answers `mustChangePassword: true`. The person must set their own password (10–128 characters) before doing anything else.
+- At first sign-in the API answers `mustChangePassword: true`. The app asks for the person's own password (10–128 characters); staff and students may skip that for now (`POST /v1/me/password/skip`) until the temporary password expires after 7 days.
 
 ---
 
@@ -85,7 +85,7 @@ From **Profile → Admin accounts** (Principal only, permission `staff.leadershi
 
 1. **Sign in as Admin:** username (e.g. `SCH0001A0001`) + password from the Principal.
    - API: `POST /v1/auth/login`
-2. **First sign-in:** the Admin must replace the temporary password (`POST /v1/me/password`).
+2. **First sign-in:** the Admin is asked to replace the temporary password (`POST /v1/me/password`) and may skip that until it expires (7 days).
 3. **Forgot password?** The Admin enters their username, and a reset request goes to **the Principal**. The new password is sent to the registered mobile number. There is no self-service reset.
 4. Where the Admin lands:
    - **School not set up yet:** **Academic setup** opens directly, with the banner _"Academic setup is incomplete. Finish it before adding students and attendance."_

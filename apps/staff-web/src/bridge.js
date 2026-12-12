@@ -610,9 +610,10 @@
     });
   }
   /* ---------- first sign-in: set your own password ----------
-     A temporary password (new account, or reset by the school) must be replaced before anything
-     else; the API refuses every other route until then. The step is drawn with the design's own
-     sign-in parts (aHead, aField, aIn, aBtn). The temporary password stays in memory only. */
+     A temporary password (new account, or reset by the school) asks for the person's own one;
+     "Skip for now" goes on until it expires, then the API refuses every other route. The step is
+     drawn with the design's own sign-in parts (aHead, aField, aIn, aBtn). The temporary password
+     stays in memory only. */
   var tempPw = null;
   function showSetPw() {
     var A = __P2.A;
@@ -640,12 +641,12 @@
       body:
         P2.aHead(
           'Set your password',
-          'You signed in with a temporary password. Choose your own password to continue.',
+          'You signed in with a temporary password. Choose your own password.',
         ) +
         P2.aField('New password', 'np', pwIn('np', 'At least 10 characters')) +
         P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')) +
         (sess.tempUntil
-          ? '<p class="note">You can skip this for now and change it later from Profile, before ' +
+          ? '<p class="note">You can skip this for now. Your temporary password works until ' +
             pwDate() +
             '.</p>'
           : ''),
@@ -772,11 +773,12 @@
     return true;
   };
 
-  /* ---------- optional password change for staff (user decision 2026-12-12) ----------
+  /* ---------- optional password change (user decisions 2026-12-12) ----------
      "Skip for now" keeps the temporary password until it expires (GET /me
      temporaryPasswordExpiresAt); the API records the choice. Home shows a reminder that can be
-     dismissed for this sign-in, and Profile has Change password. The temporary password itself is
-     never kept: Change password asks for it again. */
+     dismissed for this sign-in. There is no self-service change: the person sets their own password
+     at the next first sign-in step, or asks the Principal (Admin, VP) or the Admin (everyone else)
+     for a reset; Profile says so. */
   function pwDate() {
     var d = new Date(sess.tempUntil);
     return [d.getDate(), d.getMonth() + 1, d.getFullYear()]
@@ -816,100 +818,38 @@
   /* Home: "still on a temporary password" until it is changed or dismissed. */
   BR.pwNote = function () {
     if (!sess || !sess.tempUntil || sess.pwNoteOff) return '';
+    var who = S.role === 'admin' || S.role === 'vp' ? 'the Principal' : 'the Admin';
     return (
       '<div class="flag info" style="margin-bottom:14px">' +
       ic('info', 's') +
-      '<div><b>You are still using a temporary password.</b><br>Change it before ' +
+      '<div><b>You are still using a temporary password.</b><br>Set your own password when you next sign in, before ' +
       pwDate() +
-      '.<div style="display:flex;gap:18px;margin-top:4px"><button class="lk" data-go="chpw">Change password</button><button class="lk" data-act="pwNoteOff">Dismiss</button></div></div></div>'
+      ', or ask ' +
+      who +
+      ' to reset it.<div style="margin-top:4px"><button class="lk" data-act="pwNoteOff">Dismiss</button></div></div></div>'
     );
   };
-  /* Profile: one Account section for every role with a password (not the Principal: OTP). */
+  /* Profile: who resets passwords (no self-service change). */
   BR.pwRow = function (h) {
-    if (!sess || S.role === 'principal') return '';
     return (
       h.sec('Account') +
-      h.card([
-        h.row({
-          ico: 'key',
-          t: 'Change password',
-          d: sess.tempUntil ? 'Temporary password until ' + pwDate() : 'Your own password',
-          go: 'chpw',
-        }),
-      ])
+      '<p class="note">Passwords are reset only by the Principal (for Admin and Vice Principal) or the Admin (for teaching staff, non-teaching staff and students).</p>'
     );
   };
-  BR.chpw = function (h) {
-    if (!sess || !sess.tempUntil)
-      return {
-        title: 'Change password',
-        body:
-          '<div class="card empty">' +
-          (S.role === 'admin' || S.role === 'vp'
-            ? 'You are using your own password. To change it, ask the Principal to reset it, then choose a new one when you sign in.'
-            : 'You are using your own password. To change it, ask your school admin to reset it, then choose a new one when you sign in.') +
-          '</div>',
-      };
-    return {
-      title: 'Change password',
-      body:
-        '<p class="gs">Your temporary password works until ' +
-        pwDate() +
-        '. Choose your own password.</p>' +
-        h.field('Current password', h.input('', 'Temporary password', 'password', 'cpC')) +
-        h.field('New password', h.input('', 'At least 10 characters', 'password', 'cpN')) +
-        h.field('Confirm new password', h.input('', 'Type it again', 'password', 'cpN2')),
-      dock: '<div class="btns"><button class="bt" data-act="pwSave">Save password</button></div>',
-    };
-  };
-  function pwRender() {
-    ((S.role === 'principal' || S.role === 'vp') && BR._render2 ? BR._render2 : render)();
-  }
-  var pwBusy = false;
-  function pwSave() {
-    var val = function (id) {
-        return (document.getElementById(id) || {}).value || '';
-      },
-      cur = val('cpC'),
-      np = val('cpN');
-    if (!cur) return say('Enter your current password.');
-    if (np.length < 10 || np.length > 128) return say('Use 10 to 128 characters.');
-    if (val('cpN2') !== np) return say('The passwords don’t match.');
-    if (pwBusy) return;
-    pwBusy = true;
-    busy(true);
-    http('POST', '/me/password', { currentPassword: cur, newPassword: np }).then(
-      function () {
-        pwBusy = false;
-        busy(false);
-        delete sess.tempUntil;
-        saveSess();
-        if (S.stack[S.stack.length - 1] === 'chpw') S.stack.pop();
-        pwRender();
-        say('Password changed');
-      },
-      function (e) {
-        pwBusy = false;
-        busy(false);
-        say(msg(e));
-      },
-    );
-  }
   document.addEventListener(
     'click',
     function (ev) {
       var b =
         ev.target &&
         ev.target.closest &&
-        ev.target.closest('[data-aact="pwskip"],[data-act="pwSave"],[data-act="pwNoteOff"]');
+        ev.target.closest('[data-aact="pwskip"],[data-act="pwNoteOff"]');
       if (!b) return;
       ev.stopPropagation();
       ev.preventDefault();
       if (b.dataset.aact === 'pwskip') return pwSkip();
-      if (b.dataset.act === 'pwSave') return pwSave();
       sess.pwNoteOff = true;
       saveSess();
-      pwRender();
+      ((S.role === 'principal' || S.role === 'vp') && BR._render2 ? BR._render2 : render)();
     },
     true,
   );
@@ -929,7 +869,7 @@
         'Username: ' + c.u,
         'Initial password: ' + c.pw,
         '',
-        'Sign in with the username and the initial password, then set your own password.',
+        'Sign in with the username and the initial password. You are asked to set your own password (you may skip that for now); the initial password expires after 7 days.',
       ].join('\r\n') + '\r\n';
     var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
       link = document.createElement('a');

@@ -1,6 +1,7 @@
-// Staff accounts (user's decisions 2026-12-12): "Set your password" can be skipped by staff, a
-// Home reminder and Profile Change password follow; the Vice Principal has no add-staff or reset
-// buttons; the Principal has a Reset password section on Admin accounts.
+// Staff accounts (user's decisions 2026-12-12): "Set your password" can be skipped, a Home
+// reminder follows, Profile says who resets passwords (no self-service change); the Vice Principal
+// has no add-staff or reset buttons; nobody but the Admin adds teachers; the Principal has a Reset
+// password section on Admin accounts and no Deactivate on a Vice Principal account.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -76,12 +77,13 @@ async function signInOnTemporaryPassword() {
   return { ctx, calls, clicks, entered };
 }
 
-test('staff on a temporary password may skip; Home and Profile remind them', async () => {
+test('staff on a temporary password may skip; Home reminds them; Profile says who resets', async () => {
   const { ctx, calls, clicks, entered } = await signInOnTemporaryPassword();
   ctx.__P2.A.scr = 'setpw';
   const view = ctx.__P2.AS.setpw();
   assert.match(view.dock, /data-aact="pwskip">Skip for now/);
-  assert.match(view.body, /change it later from Profile, before 19\/12\/2026\./);
+  assert.match(view.body, /skip this for now\. Your temporary password works until 19\/12\/2026\./);
+  assert.doesNotMatch(view.body, /Profile/);
 
   const button = { dataset: { aact: 'pwskip' } };
   const ev = {
@@ -96,15 +98,20 @@ test('staff on a temporary password may skip; Home and Profile remind them', asy
   assert.deepEqual(entered, ['teacher']);
 
   ctx.S.role = 'teacher';
-  assert.match(ctx.BR.pwNote(), /Change it before 19\/12\/2026\./);
-  const h = {
-    sec: (t) => `<s>${t}</s>`,
-    card: (r) => r.join(''),
-    row: (r) => `${r.t}:${r.go}:${r.d}`,
-  };
-  assert.match(ctx.BR.pwRow(h), /Change password:chpw:Temporary password until 19\/12\/2026/);
-  const form = ctx.BR.chpw({ field: (l) => `[${l}]`, input: () => '' });
-  assert.match(form.body, /\[Current password\]\[New password\]\[Confirm new password\]/);
+  assert.match(
+    ctx.BR.pwNote(),
+    /when you next sign in, before 19\/12\/2026, or ask the Admin to reset it\./,
+  );
+  assert.doesNotMatch(ctx.BR.pwNote(), /chpw|Change password/);
+  ctx.S.role = 'vp';
+  assert.match(ctx.BR.pwNote(), /or ask the Principal to reset it\./);
+  ctx.S.role = 'teacher';
+  const h = { sec: (t) => `<s>${t}</s>` };
+  assert.match(
+    ctx.BR.pwRow(h),
+    /<s>Account<\/s><p class="note">Passwords are reset only by the Principal \(for Admin and Vice Principal\) or the Admin \(for teaching staff, non-teaching staff and students\)\.<\/p>/,
+  );
+  assert.equal(ctx.BR.chpw, undefined);
 
   // Dismissed: no reminder for the rest of this sign-in.
   clicks.forEach((fn) =>
@@ -116,21 +123,34 @@ test('staff on a temporary password may skip; Home and Profile remind them', asy
     }),
   );
   assert.equal(ctx.BR.pwNote(), '');
-
-  // The Principal signs in by OTP: no Change password in Profile.
-  ctx.S.role = 'principal';
-  assert.equal(ctx.BR.pwRow(h), '');
 });
 
-test('the page hides add-staff and reset for the Vice Principal, live mode only', () => {
+test('the page hides add-staff, reset and VP Deactivate as decided, live mode only', () => {
   const { page } = buildPage();
   for (const s of [
     "(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-go=\"addacct:vp\">",
-    "(BR.live&&S.role==='vp'?'':'<button class=\"bt ol w\" data-act=\"addT\">",
+    '(BR.live?\'\':\'<button class="bt ol w" data-act="addT">',
     "(BR.live&&S.role==='vp'?'':'<button class=\"bt ol\" data-act=\"rstA:'+i+'\">",
+    "(BR.live&&on&&x.role==='Vice Principal'?'':'<button class=\"bt '+(on?'dg':'ol')+'\" data-act=\"tglA:",
     "(BR.live&&S.role==='principal'?BR.pwResetSec(ADM,",
   ]) {
     assert.ok(page.includes(s), s);
+  }
+  assert.ok(!page.includes("V['chpw']"));
+});
+
+test('reset and shown-once texts say the change is optional, live mode only', () => {
+  const { page } = buildPage();
+  const optional = 'set their own password, which they may skip for now; it expires after 7 days.';
+  // Account page note, shown-once card, reset confirm sheet.
+  assert.equal(page.split(optional).length - 1, 3);
+  for (const old of [
+    'The person must set their own password at next sign-in.',
+    '. They must set a new password at first sign-in.',
+    "' must set a new one at next sign-in.",
+  ]) {
+    assert.ok(page.includes("(BR.live?'"), old);
+    assert.equal(page.split(old).length - 1, 1, old); // kept only for the proof (API off) build
   }
 });
 

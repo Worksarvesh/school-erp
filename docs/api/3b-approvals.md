@@ -115,7 +115,7 @@ A request in the response: `id`, `type`, `title`, `scope`, `detail`, `payload`, 
 
 ## Staff login issued when the request is sent (2026-12-11)
 
-When an Admin (or a Vice Principal) sends a `teacher_addition` or `non_teaching_staff_addition`, the account is created in the same transaction: user, temporary password, and a school membership with status `invited`. The create response carries `credentials` once; the request has `credentialsPending: false`. Every school route needs an `active` membership, so the account can sign in and replace its temporary password but reads nothing of the school.
+When an Admin sends a `teacher_addition` or `non_teaching_staff_addition`, the account is created in the same transaction: user, temporary password, and a school membership with status `invited`. The create response carries `credentials` once; the request has `credentialsPending: false`. Every school route needs an `active` membership, so the account can sign in and replace its temporary password but reads nothing of the school.
 
 - Approve: the staff record is created for that same user and the membership becomes `active` (audit `staff.created`); no new password, no `credentials` in the response.
 - Reject or cancel: the membership becomes `revoked`; the login still signs in and still sees no school.

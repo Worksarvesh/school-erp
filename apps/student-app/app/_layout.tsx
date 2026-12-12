@@ -8,6 +8,7 @@ import { I18nextProvider, useTranslation } from 'react-i18next';
 import { queryClient, useAuthStore } from '@school-erp/mobile-core';
 import { landingRouteAfterSignIn, useSession } from '@/state/session';
 import { isLive } from '@/core/api/live';
+import { ServerWakingBanner } from '@/components/ServerWakingBanner';
 import { isMockRoute, USE_MOCK_DATA_FOR_UNWIRED_SCREENS } from '@/config/mock-data';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { i18n, useLanguage } from '@/i18n';
@@ -143,6 +144,7 @@ function RootNavigationGate() {
           }}
         />
       </Stack>
+      <ServerWakingBanner />
     </>
   );
 }

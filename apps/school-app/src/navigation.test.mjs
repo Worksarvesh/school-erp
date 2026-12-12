@@ -123,3 +123,12 @@ test('the Render staging origin (device testing) loads; other onrender.com apps 
   }
   assert.equal(isSameOrigin('http://school-erp-staff-web.onrender.com/', RENDER), false);
 });
+
+test('a 5xx for the app page shows "Try again"; 4xx and other sites do not', async () => {
+  const { showsTryAgain } = await import('./navigation.ts');
+  assert.equal(showsTryAgain({ statusCode: 502, url: `${APP}/` }, APP), true);
+  assert.equal(showsTryAgain({ statusCode: 503, url: `${APP}/#home` }, APP), true);
+  assert.equal(showsTryAgain({ statusCode: 500, url: APP }, APP), true);
+  assert.equal(showsTryAgain({ statusCode: 404, url: `${APP}/x` }, APP), false);
+  assert.equal(showsTryAgain({ statusCode: 503, url: 'https://evil.example/' }, APP), false);
+});

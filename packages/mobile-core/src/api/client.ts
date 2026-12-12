@@ -4,6 +4,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import { ApiError, type BackendErrorResponse } from '@school-erp/api-client';
+import { create } from 'zustand';
 import { SecureStorage } from '../storage/secure-store.js';
 import { useAuthStore } from '../stores/auth.store.js';
 
@@ -28,6 +29,32 @@ function processQueue(error: unknown, token: string | null = null): void {
 }
 
 declare const __DEV__: boolean | undefined;
+
+/**
+ * Requests waiting for a server that is starting up (a host's cold start can take about a minute).
+ * Above 0, the app shows "Connecting to your school… this can take a minute" instead of an error.
+ */
+export const useServerWaking = create<{ count: number }>(() => ({ count: 0 }));
+
+/** Wait before the one retry, and the longer timeout it gets (a cold start takes ~50 s). */
+export const COLD_START_RETRY = { delayMs: 2000, timeoutMs: 60000 };
+
+/**
+ * Worth one retry: the server is starting (502/503 from the host's proxy: the request never reached
+ * the API, so any method is safe), or the call timed out. After a timeout the API may have run the
+ * request, so only reads and sign-in calls (a second session is harmless) are sent again.
+ */
+function coldStartRetryable(error: {
+  code?: string;
+  response?: { status?: number };
+  config?: AxiosRequestConfig;
+}): boolean {
+  const status = error.response?.status;
+  if (status === 502 || status === 503) return true;
+  const timedOut = !error.response && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT');
+  const method = (error.config?.method ?? 'get').toLowerCase();
+  return timedOut && (method === 'get' || !!error.config?.url?.includes('/v1/auth/'));
+}
 
 /**
  * The API address. A local http fallback exists only in development (React Native's __DEV__);
@@ -72,7 +99,25 @@ export function createApiClient(baseURL?: string): AxiosInstance {
   client.interceptors.response.use(
     (response) => response,
     async (error) => {
-      const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+      const originalRequest = error.config as AxiosRequestConfig & {
+        _retry?: boolean;
+        _coldRetry?: boolean;
+      };
+
+      if (originalRequest && !originalRequest._coldRetry && coldStartRetryable(error)) {
+        originalRequest._coldRetry = true;
+        originalRequest.timeout = Math.max(
+          originalRequest.timeout ?? 0,
+          COLD_START_RETRY.timeoutMs,
+        );
+        useServerWaking.setState((s) => ({ count: s.count + 1 }));
+        try {
+          await new Promise((r) => setTimeout(r, COLD_START_RETRY.delayMs));
+          return await client(originalRequest);
+        } finally {
+          useServerWaking.setState((s) => ({ count: Math.max(0, s.count - 1) }));
+        }
+      }
 
       // Check if it's a 401 from a regular authenticated endpoint
       if (

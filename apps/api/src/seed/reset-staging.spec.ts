@@ -22,6 +22,10 @@ describe('reset:staging guards', () => {
     expect(() => resetPlan({ ...OK, RESET_STAGING_CONFIRM: 'localhost' })).toThrow(/CONFIRM/);
   });
 
+  it('refuses once a store build points at the server', () => {
+    expect(() => resetPlan({ ...OK, STORE_BUILD_LIVE: 'true' })).toThrow(/STORE_BUILD_LIVE/);
+  });
+
   it('needs a valid Super Admin', () => {
     expect(() => resetPlan({ ...OK, SUPER_ADMIN_EMAIL: 'nope' })).toThrow(/SUPER_ADMIN_EMAIL/);
     expect(() => resetPlan({ ...OK, SUPER_ADMIN_NAME: ' ' })).toThrow(/SUPER_ADMIN_NAME/);

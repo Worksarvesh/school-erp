@@ -131,8 +131,8 @@
           <tr>
             <td>Principals</td>
             <td>
-              Name, mobile number, email address, password (stored only as a secure hash), school
-              name and address
+              Name, mobile number, school name and address. Principals sign in with their mobile
+              number and a one-time code (OTP); they have no password
             </td>
             <td>To create and verify the school's account and let the Principal sign in</td>
           </tr>
@@ -189,8 +189,9 @@
         <ul>
           <li>To provide the apps' features to the school, its staff and its students.</li>
           <li>
-            To sign users in and keep accounts secure (passwords are hashed with Argon2id; sessions
-            expire).
+            To sign users in and keep accounts secure. Principals sign in with a one-time code sent
+            to their mobile number. Staff and students sign in with a school-issued username and
+            password; passwords are stored only as a hash (Argon2id). Sessions expire.
           </li>
           <li>
             To send in-app notifications about school activity (for example, a new notice or an
@@ -263,8 +264,9 @@
             whole school.
           </li>
           <li>
-            <b>Your sign-in account</b> (username, mobile number, email, password hash): kept until
-            you or your school ask us to delete it; then it is erased within 30 days.
+            <b>Your sign-in account</b> (Principals: mobile number; staff and students: username and
+            password hash, plus any mobile number and email the school entered): kept until you or
+            your school ask us to delete it; then it is erased within 30 days.
           </li>
           <li>
             <b>Sign-in sessions</b>: a session stops working 30 days after sign-in or when you sign

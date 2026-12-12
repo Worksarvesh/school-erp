@@ -12,6 +12,7 @@ export interface ResultStudent {
   rollNumber: number | string;
   className: string;
   section: string;
+  schoolName: string;
 }
 
 const esc = (s: string | number) =>
@@ -83,7 +84,7 @@ table{width:100%;border-collapse:collapse}
 .remark{border:1px solid #9CA3AF;padding:9px 10px}
 </style></head><body><div class="page">
 <div class="head">
-<h1 class="school">${esc(mockStudent.schoolName)}</h1>
+<h1 class="school">${esc(student.schoolName)}</h1>
 <div class="doc">${p('reportCard')}</div>
 <div class="exam">${esc(result.title)}</div>
 <div class="muted">${esc(t('result.pdf.academicYear', { year: result.academicYear }))}</div>

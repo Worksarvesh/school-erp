@@ -85,3 +85,28 @@ export interface MySyllabi {
   reason: MySyllabiReason;
   items: MySyllabus[];
 }
+
+/** One school calendar entry (GET /v1/schools/:schoolId/calendar-events, docs/api/5b-notices-holidays.md). */
+export interface CalendarEntry {
+  id: string;
+  name: string;
+  kind: 'public_holiday' | 'school_holiday' | 'vacation' | 'exam_break' | 'event';
+  audience: 'whole_school' | 'students' | 'staff';
+  /** YYYY-MM-DD */
+  startsOn: string;
+  endsOn: string;
+  description: string | null;
+}
+
+/** The signed-in member's in-app notifications (GET /v1/schools/:schoolId/notifications). */
+export interface MyNotifications {
+  unread: number;
+  items: {
+    id: string;
+    kind: string;
+    title: string;
+    body: string | null;
+    readAt: string | null;
+    createdAt: string;
+  }[];
+}

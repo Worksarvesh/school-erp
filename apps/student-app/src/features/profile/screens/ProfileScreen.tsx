@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  FileText,
   GraduationCap,
   IdCard,
   ImageIcon,
@@ -13,12 +14,21 @@ import {
   MapPin,
   ShieldCheck,
   Trash2,
+  UserX,
   User,
   Users,
   X,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import {
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES, type Language } from '@school-erp/i18n';
 import { StateView, StyleSheet, Text, scaled } from '@school-erp/ui';
@@ -26,6 +36,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from '@/api/account';
 import { DefaultAvatar } from '@/components/DefaultAvatar';
 import { studentApi } from '@/api/studentApi';
+import { LEGAL_URLS } from '@/config/legal';
 import { useFormat, useLanguage } from '@/i18n';
 import { ProfileTopBar } from '../components/ProfileTopBar';
 import { profileSections, profileSummary, type SectionId } from '../profileData';
@@ -54,6 +65,12 @@ const SECTION_ICON: Record<SectionId, typeof User> = {
  * Profile tab: header card (photo, name, academic year, class and roll chips) and the five
  * sections. Each row opens the section screen. Data from GET /v1/me/student.
  */
+const LEGAL_LINKS = [
+  ['privacy', ShieldCheck],
+  ['terms', FileText],
+  ['deleteAccount', UserX],
+] as const;
+
 export function ProfileScreen() {
   const router = useRouter();
   const account = useAccount();
@@ -199,6 +216,29 @@ export function ProfileScreen() {
             <Text style={styles.rowValue}>{LANGUAGE_NAMES[language]}</Text>
             <ChevronRight size={scaled(22)} color="#374151" />
           </Pressable>
+        </View>
+
+        <View style={[styles.menu, styles.legalMenu]}>
+          {LEGAL_LINKS.map(([key, Icon], i) => (
+            <Pressable
+              key={key}
+              testID={`profile-legal-${key}`}
+              accessibilityRole="link"
+              accessibilityLabel={t(`legal.${key}`)}
+              onPress={() =>
+                key === 'deleteAccount'
+                  ? router.push('/delete-account')
+                  : void Linking.openURL(LEGAL_URLS[key])
+              }
+              style={i < 2 ? [styles.row, styles.rowDivider] : styles.row}
+            >
+              <View style={styles.iconCircle}>
+                <Icon size={scaled(24)} color={key === 'deleteAccount' ? '#DC2626' : BLUE} />
+              </View>
+              <Text style={styles.rowLabel}>{t(`legal.${key}`)}</Text>
+              <ChevronRight size={scaled(22)} color="#374151" />
+            </Pressable>
+          ))}
         </View>
 
         <Pressable
@@ -395,6 +435,7 @@ function Chip({ label }: { label: string }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
+  legalMenu: { marginTop: 16 },
   content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 130 },
   card: {
     backgroundColor: '#FFFFFF',

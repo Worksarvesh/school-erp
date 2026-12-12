@@ -9,5 +9,9 @@
     "police": "पुलिस",
     "fire": "दमकल",
     "ambulance": "एम्बुलेंस"
-  }
+  },
+  "guardian": "माता-पिता / अभिभावक",
+  "emergencyContact": "आपातकालीन संपर्क",
+  "schoolOffice": "स्कूल कार्यालय",
+  "notAdded": "अभी जोड़ा नहीं गया"
 }

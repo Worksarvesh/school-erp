@@ -5,7 +5,14 @@ import type { Language } from '@school-erp/i18n';
 import { isLive } from '@/core/api/live';
 import { mockStudentCard } from '@/mock/account';
 import { mockMySyllabi } from '@/mock/syllabus';
-import type { MeResponse, MySyllabi, SignInResult, StudentCard } from './types';
+import type {
+  CalendarEntry,
+  MeResponse,
+  MyNotifications,
+  MySyllabi,
+  SignInResult,
+  StudentCard,
+} from './types';
 
 /** Every Student App call to the API. Tokens live in secure storage (mobile-core); 401s refresh. */
 const DEVICE = 'Student App';
@@ -24,6 +31,10 @@ export function toSession(r: SignInResult): LoginResponseDto {
 }
 
 export const studentApi = {
+  /** Profile → Delete account: files (or returns the open) deletion request for this account. */
+  requestDeletion: async () =>
+    (await apiClient.post<{ id: string; status: string }>('/v1/me/deletion-request', {})).data,
+
   signIn: async (username: string, password: string) =>
     (
       await apiClient.post<SignInResult>('/v1/auth/login', {
@@ -58,6 +69,24 @@ export const studentApi = {
     isLive
       ? (await apiClient.get<MySyllabi>(`/v1/schools/${schoolId}/my-syllabi`)).data
       : mockMySyllabi,
+
+  /** The school calendar between two dates (YYYY-MM-DD, at most 400 days); live mode only. */
+  calendar: async (schoolId: string, from: string, to: string) =>
+    (
+      await apiClient.get<{ items: CalendarEntry[] }>(`/v1/schools/${schoolId}/calendar-events`, {
+        params: { from, to },
+      })
+    ).data.items,
+
+  /** In-app notifications (for example a new assignment); live mode only. */
+  notifications: async (schoolId: string) =>
+    (await apiClient.get<MyNotifications>(`/v1/schools/${schoolId}/notifications`)).data,
+  markNotificationRead: async (schoolId: string, id: string) => {
+    await apiClient.post(`/v1/schools/${schoolId}/notifications/${id}/read`, {});
+  },
+  markAllNotificationsRead: async (schoolId: string) => {
+    await apiClient.post(`/v1/schools/${schoolId}/notifications/read-all`, {});
+  },
 
   /**
    * The school logo (GET logoUrl, an authenticated API path) as a data: URI for <Image>, or null

@@ -14,5 +14,19 @@
     "jigsaw": "Jigsaw Puzzle",
     "logic": "Logic Puzzle",
     "crossword": "Crossword"
+  },
+  "soon": "Coming soon",
+  "quiz": {
+    "title": "Maths quiz",
+    "progress": "Question {{number}} of {{total}}",
+    "score": "Score {{score}}",
+    "correct": "Correct!",
+    "wrong": "Not quite. The answer is {{answer}}.",
+    "next": "Next question",
+    "finish": "See my score",
+    "result": "You got {{score}} of {{total}}",
+    "great": "Great work!",
+    "keepGoing": "Good try. Play again to get better.",
+    "again": "Play again"
   }
 }

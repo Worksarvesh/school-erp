@@ -6,6 +6,7 @@ import type { StudentCard } from './types';
 export const ACCOUNT_KEYS = {
   student: ['me', 'student'] as const,
   syllabi: (schoolId: string) => ['my-syllabi', schoolId] as const,
+  events: (schoolId: string) => ['school-events', schoolId] as const,
 };
 
 export interface Account {
@@ -46,6 +47,37 @@ export function useMySyllabi() {
     refetch: () => {
       refetch();
       void syllabi.refetch();
+    },
+  };
+}
+
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * The school's events for students (not holidays, not staff-only) from about six months back to
+ * six months ahead (GET /v1/schools/:schoolId/calendar-events; students hold calendar.read).
+ */
+export function useSchoolEvents() {
+  const { student, isLoading, isError, refetch } = useAccount();
+  const events = useQuery({
+    queryKey: ACCOUNT_KEYS.events(student?.school.id ?? ''),
+    queryFn: async () => {
+      const now = new Date();
+      const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 180);
+      const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 200);
+      const items = await studentApi.calendar(student!.school.id, ymd(from), ymd(to));
+      return items.filter((e) => e.kind === 'event' && e.audience !== 'staff');
+    },
+    enabled: student !== undefined,
+  });
+  return {
+    data: events.data,
+    isLoading: isLoading || (student !== undefined && events.isPending),
+    isError: isError || events.isError,
+    refetch: () => {
+      refetch();
+      void events.refetch();
     },
   };
 }

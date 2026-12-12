@@ -1,5 +1,6 @@
 import { i18n } from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
+import { isLive } from '@/core/api/live';
 import { studentApi } from './studentApi';
 import type { StudentCard } from './types';
 
@@ -29,6 +30,22 @@ export function useAccount(): Account {
     isError: q.isError,
     refetch: () => void q.refetch(),
   };
+}
+
+/**
+ * While the student still uses a temporary password ("Skip for now"): when it expires (ISO), else
+ * null. Live mode only (GET /v1/me).
+ */
+export function useTemporaryPasswordUntil(): string | null {
+  const q = useQuery({
+    queryKey: ['me', 'temporary-password'],
+    queryFn: async () => {
+      const me = await studentApi.me();
+      return me?.mustChangePassword ? (me.temporaryPasswordExpiresAt ?? null) : null;
+    },
+    enabled: isLive,
+  });
+  return q.data ?? null;
 }
 
 /** The student's published syllabi (GET /v1/schools/:schoolId/my-syllabi). */

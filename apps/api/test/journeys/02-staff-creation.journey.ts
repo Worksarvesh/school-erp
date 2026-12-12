@@ -1,7 +1,7 @@
 /**
  * Journey 2: staff creation. The Principal adds a teacher directly; the Admin asks for a teacher
- * and a non-teaching staff member through approvals (VP / Principal approve), collects their
- * sign-in details once, and they can sign in; then teacher assignments are made.
+ * and a non-teaching staff member through approvals (VP / Principal approve), gets their sign-in
+ * details when sending, and they can sign in after approval; then teacher assignments are made.
  */
 import { buildWorld, firstSignIn, ok, SCHOOL, type World } from './support/world.js';
 import { journey } from './support/step.js';
@@ -19,15 +19,6 @@ const staffIdOf = async (fullName: string) =>
       fullName,
     ])
   )[0]?.id;
-
-/** The one-time sign-in details of an approved addition, as the requesting Admin gets them. */
-async function credentialsOf(requestId: string) {
-  const body = await ok<{ credentials?: { username: string; temporaryPassword: string } }>(
-    w.as('admin').post(`/approvals/${requestId}/credentials`),
-    200,
-  );
-  return (body.credentials ?? body) as { username: string; temporaryPassword: string };
-}
 
 journey('2 staff creation -> teacher assignment', (step) => {
   let teacherReq: string;
@@ -50,28 +41,37 @@ journey('2 staff creation -> teacher assignment', (step) => {
     await firstSignIn(w, res.credentials, 'Teacher-pass-2026');
   });
 
-  step('the Admin asks to add a teacher; nothing is created before approval', async () => {
-    const res = await ok<{ request: { id: string }; applied: boolean }>(
-      w.as('admin').post('/approvals', {
-        type: 'teacher_addition',
-        title: 'Add Teacher',
-        payload: { fullName: 'Asha Patil', staffType: 'teaching', subjectIds: [w.ids.science] },
-      }),
-      201,
-    );
-    expect(res.applied).toBe(false);
-    teacherReq = res.request.id;
-    expect(await staffIdOf('Asha Patil')).toBeUndefined();
-  });
+  let teacherCreds: { username: string; temporaryPassword: string };
+  let ntsCreds: { username: string; temporaryPassword: string };
+  step(
+    'the Admin asks to add a teacher; gets the login now, no staff record before approval',
+    async () => {
+      const res = await ok<{
+        request: { id: string };
+        applied: boolean;
+        credentials: { username: string; temporaryPassword: string };
+      }>(
+        w.as('admin').post('/approvals', {
+          type: 'teacher_addition',
+          title: 'Add Teacher',
+          payload: { fullName: 'Asha Patil', staffType: 'teaching', subjectIds: [w.ids.science] },
+        }),
+        201,
+      );
+      expect(res.applied).toBe(false);
+      teacherReq = res.request.id;
+      teacherCreds = res.credentials;
+      expect(await staffIdOf('Asha Patil')).toBeUndefined();
+    },
+  );
 
   step(
-    'the Vice Principal approves; the Admin collects the details once; the teacher signs in',
+    'the Vice Principal approves; the teacher signs in with the login given earlier',
     async () => {
       await ok(w.as('vp').post(`/approvals/${teacherReq}/approve`), 200);
       newTeacher = (await staffIdOf('Asha Patil'))!;
       expect(newTeacher).toBeDefined();
-      const details = await credentialsOf(teacherReq);
-      await firstSignIn(w, details, 'Asha-pass-2026');
+      await firstSignIn(w, teacherCreds, 'Asha-pass-2026');
       await ok(w.as('admin').post(`/approvals/${teacherReq}/credentials`), 409);
     },
   );
@@ -79,7 +79,10 @@ journey('2 staff creation -> teacher assignment', (step) => {
   step(
     'the Admin asks to add non-teaching staff; the Principal approves; they sign in',
     async () => {
-      const res = await ok<{ request: { id: string } }>(
+      const res = await ok<{
+        request: { id: string };
+        credentials: { username: string; temporaryPassword: string };
+      }>(
         w.as('admin').post('/approvals', {
           type: 'non_teaching_staff_addition',
           title: 'Add Non-Teaching Staff',
@@ -92,9 +95,10 @@ journey('2 staff creation -> teacher assignment', (step) => {
         201,
       );
       ntsReq = res.request.id;
+      ntsCreds = res.credentials;
       await ok(w.as('principal').post(`/approvals/${ntsReq}/approve`), 200);
       expect(await staffIdOf('Vijay More')).toBeDefined();
-      const details = await credentialsOf(ntsReq);
+      const details = ntsCreds;
       expect(details.username).toMatch(/^SCH\d{4}NTS\d{4}$/);
       await firstSignIn(w, details, 'Vijay-pass-2026');
     },

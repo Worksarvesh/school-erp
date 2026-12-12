@@ -16,6 +16,8 @@ export interface MeResponse {
   fullName: string;
   preferredLanguage: string;
   mustChangePassword: boolean;
+  /** When the temporary password stops working (ISO), or null without one. */
+  temporaryPasswordExpiresAt: string | null;
   /** Active memberships; a Student App account has the `student` role in one. */
   schools: { schoolId: string; roles: string[] }[];
 }

@@ -538,8 +538,9 @@
   function startSession(t, roleKey) {
     sess = { at: t.accessToken, rt: t.refreshToken, mustChange: !!t.mustChangePassword };
     return loadMe(roleKey).then(function () {
-      /* The API refuses school data until a temporary password is replaced. */
-      return sess.mustChange ? false : BR.hydrate();
+      /* The API refuses school data until a temporary password is replaced, and to an account
+         the Principal or Vice Principal has not verified yet. */
+      return sess.mustChange || sess.pending ? false : BR.hydrate();
     });
   }
   /* Who is signed in, and in which school with which permissions. */
@@ -547,6 +548,9 @@
     return http('GET', '/me').then(function (me) {
       /* UI language: one picked on the sign-in screen in this visit is saved to the account;
          otherwise the account's saved choice wins over the device's (i18n.js). */
+      /* Staff may skip "Set your password" (user decision 2026-12-12): until this date. */
+      if (me.temporaryPasswordExpiresAt) sess.tempUntil = me.temporaryPasswordExpiresAt;
+      else delete sess.tempUntil;
       if (pickedLang) {
         BR.savePreferredLanguage(pickedLang);
         pickedLang = null;
@@ -560,6 +564,21 @@
           mine.filter(function (s) {
             return !s.parentSchoolId;
           })[0] || mine[0];
+      /* A staff account the Admin made that waits for (or was refused) verification: signed in,
+         no school yet; the "Verification pending" screen shows instead (staffPendingView). */
+      var pend = m
+        ? null
+        : (me.pendingSchools || []).filter(function (s) {
+            return s.role === want;
+          })[0];
+      if (pend) {
+        sess.role = roleKey;
+        sess.pending = { school: pend.name, status: pend.status, addedAt: pend.addedAt };
+        sess.me = { id: me.id, name: me.fullName, username: me.username };
+        saveSess();
+        return;
+      }
+      delete sess.pending;
       if (!m) {
         var e = new Error(
           roleKey === 'principal'
@@ -591,9 +610,10 @@
     });
   }
   /* ---------- first sign-in: set your own password ----------
-     A temporary password (new account, or reset by the school) must be replaced before anything
-     else; the API refuses every other route until then. The step is drawn with the design's own
-     sign-in parts (aHead, aField, aIn, aBtn). The temporary password stays in memory only. */
+     A temporary password (new account, or reset by the school) asks for the person's own one;
+     "Skip for now" goes on until it expires, then the API refuses every other route. The step is
+     drawn with the design's own sign-in parts (aHead, aField, aIn, aBtn). The temporary password
+     stays in memory only. */
   var tempPw = null;
   function showSetPw() {
     var A = __P2.A;
@@ -621,13 +641,95 @@
       body:
         P2.aHead(
           'Set your password',
-          'You signed in with a temporary password. Choose your own password to continue.',
+          'You signed in with a temporary password. Choose your own password.',
         ) +
         P2.aField('New password', 'np', pwIn('np', 'At least 10 characters')) +
-        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')),
-      dock: P2.aBtn('Save and continue', 'next') + P2.aBtn('Sign out', 'signout', 'ol'),
+        P2.aField('Confirm new password', 'np2', pwIn('np2', 'Type it again')) +
+        (sess.tempUntil
+          ? '<p class="note">You can skip this for now. Your temporary password works until ' +
+            pwDate() +
+            '.</p>'
+          : ''),
+      dock:
+        P2.aBtn('Save and continue', 'next') +
+        (sess.tempUntil ? P2.aBtn('Skip for now', 'pwskip', 'ol') : '') +
+        P2.aBtn('Sign out', 'signout', 'ol'),
     };
   }
+  /* ---------- staff account waiting for verification ----------
+     The Admin's teacher / non-teaching staff request makes the login at once; it opens the school
+     only after the Principal or Vice Principal approves. Until then the account sees this step
+     (the design's sign-in parts, like "Pending verification" for a Principal). It looks again
+     every 20 s and when the app is opened again, and goes in as soon as it is approved. */
+  function showStaffPending() {
+    var A = __P2.A;
+    A.err = {};
+    A.busy = false;
+    A.scr = 'spend';
+    history.replaceState(null, '', '#spend');
+    __P2.renderAuth();
+  }
+  function staffPendingView() {
+    var P2 = __P2,
+      p = sess && sess.pending;
+    if (!p) {
+      P2.A.scr = 'role';
+      history.replaceState(null, '', '#role');
+      return P2.AS.role();
+    }
+    var no = p.status === 'rejected',
+      added = p.addedAt
+        ? new Date(p.addedAt).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : '—';
+    return {
+      title: no ? 'Account not approved' : 'Verification pending',
+      sub: P2.aRoleName(sess.role),
+      body:
+        '<div class="hero warn">' +
+        ic(no ? 'alert' : 'clock') +
+        '</div>' +
+        P2.aHead(no ? 'Account Not Approved' : 'Verification Pending', '') +
+        (no
+          ? '<p class="gs">The Principal or Vice Principal did not approve this account. Please contact your school admin.</p>'
+          : '<p class="lead">Your school admin has created your account.</p><p class="gs">The Principal or Vice Principal has not verified it yet. Please wait; the app opens here as soon as you are verified.</p>') +
+        kv({
+          Name: esc((sess.me && sess.me.name) || '—'),
+          Username: esc((sess.me && sess.me.username) || '—'),
+          Role: ROLE_NAME[sess.role] || '—',
+          School: esc(p.school || '—'),
+          'Account created': added,
+          'Verification status': no ? st('no', 'Not approved') : st('wait', 'Pending'),
+        }) +
+        (no ? '' : '<p class="note">You can close the app; your sign-in is saved.</p>'),
+      dock: P2.aBtn('Sign out', 'signout', 'ol'),
+    };
+  }
+  function spWaiting() {
+    return !!(window.__P2 && __P2.A && __P2.A.scr === 'spend' && sess && sess.pending);
+  }
+  var spBusy = false;
+  function spCheck() {
+    if (!spWaiting() || spBusy) return;
+    spBusy = true;
+    var was = sess.pending.status;
+    loadMe(sess.role)
+      .then(function () {
+        if (!sess.pending)
+          return BR.hydrate().then(function () {
+            __P2.aEnter(sess.role);
+          });
+        if (sess.pending.status !== was) __P2.renderAuth(true);
+      })
+      .catch(function () {})
+      .then(function () {
+        spBusy = false;
+      });
+  }
+
   /* The sign-in "next" button on the Set your password step. */
   BR.aNext = function () {
     var P2 = window.__P2;
@@ -654,11 +756,12 @@
         delete A.np2;
         sess.mustChange = false;
         saveSess();
-        return BR.hydrate();
+        return sess.pending ? 'pending' : BR.hydrate();
       })
       .then(
-        function () {
+        function (r) {
           A.busy = false;
+          if (r === 'pending') return showStaffPending();
           P2.aEnter(A.role);
         },
         function (e) {
@@ -669,6 +772,87 @@
       );
     return true;
   };
+
+  /* ---------- optional password change (user decisions 2026-12-12) ----------
+     "Skip for now" keeps the temporary password until it expires (GET /me
+     temporaryPasswordExpiresAt); the API records the choice. Home shows a reminder that can be
+     dismissed for this sign-in. There is no self-service change: the person sets their own password
+     at the next first sign-in step, or asks the Principal (Admin, VP) or the Admin (everyone else)
+     for a reset; Profile says so. */
+  function pwDate() {
+    var d = new Date(sess.tempUntil);
+    return [d.getDate(), d.getMonth() + 1, d.getFullYear()]
+      .map(function (n) {
+        return String(n).padStart(2, '0');
+      })
+      .join('/');
+  }
+  function pwSkip() {
+    var P2 = __P2,
+      A = P2.A;
+    if (A.busy || !sess) return;
+    A.busy = true;
+    P2.renderAuth(true);
+    http('POST', '/me/password/skip')
+      .then(function () {
+        tempPw = null;
+        delete A.np;
+        delete A.np2;
+        sess.mustChange = false;
+        saveSess();
+        return sess.pending ? 'pending' : BR.hydrate();
+      })
+      .then(
+        function (r) {
+          A.busy = false;
+          if (r === 'pending') return showStaffPending();
+          P2.aEnter(A.role);
+        },
+        function (e) {
+          A.busy = false;
+          A.err = { np: msg(e) };
+          P2.renderAuth(true);
+        },
+      );
+  }
+  /* Home: "still on a temporary password" until it is changed or dismissed. */
+  BR.pwNote = function () {
+    if (!sess || !sess.tempUntil || sess.pwNoteOff) return '';
+    var who = S.role === 'admin' || S.role === 'vp' ? 'the Principal' : 'the Admin';
+    return (
+      '<div class="flag info" style="margin-bottom:14px">' +
+      ic('info', 's') +
+      '<div><b>You are still using a temporary password.</b><br>Set your own password when you next sign in, before ' +
+      pwDate() +
+      ', or ask ' +
+      who +
+      ' to reset it.<div style="margin-top:4px"><button class="lk" data-act="pwNoteOff">Dismiss</button></div></div></div>'
+    );
+  };
+  /* Profile: who resets passwords (no self-service change). */
+  BR.pwRow = function (h) {
+    return (
+      h.sec('Account') +
+      '<p class="note">Passwords are reset only by the Principal (for Admin and Vice Principal) or the Admin (for teaching staff, non-teaching staff and students).</p>'
+    );
+  };
+  document.addEventListener(
+    'click',
+    function (ev) {
+      var b =
+        ev.target &&
+        ev.target.closest &&
+        ev.target.closest('[data-aact="pwskip"],[data-act="pwNoteOff"]');
+      if (!b) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      if (b.dataset.aact === 'pwskip') return pwSkip();
+      sess.pwNoteOff = true;
+      saveSess();
+      ((S.role === 'principal' || S.role === 'vp') && BR._render2 ? BR._render2 : render)();
+    },
+    true,
+  );
 
   /* ---------- credentials file ----------
      Right after an account is created, from what the screen already shows: the plain password
@@ -685,7 +869,7 @@
         'Username: ' + c.u,
         'Initial password: ' + c.pw,
         '',
-        'Sign in with the username and the initial password, then set your own password.',
+        'Sign in with the username and the initial password. You are asked to set your own password (you may skip that for now); the initial password expires after 7 days.',
       ].join('\r\n') + '\r\n';
     var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
       link = document.createElement('a');
@@ -713,10 +897,10 @@
     )
       .then(function (t) {
         return startSession(t, roleKey).then(function (go) {
-          if (go === false) {
+          if (go === false && sess.mustChange) {
             tempPw = pw;
             showSetPw();
-          }
+          } else if (go === false) showStaffPending();
           return go;
         });
       })
@@ -840,11 +1024,20 @@
   function pvStart() {
     if (pvStarted || typeof setInterval !== 'function') return;
     pvStarted = true;
-    setInterval(pvCheck, 20000);
+    setInterval(function () {
+      pvCheck();
+      spCheck();
+    }, 20000);
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) pvCheck();
+      if (!document.hidden) {
+        pvCheck();
+        spCheck();
+      }
     });
-    window.addEventListener('focus', pvCheck);
+    window.addEventListener('focus', function () {
+      pvCheck();
+      spCheck();
+    });
   }
   /* ---------- principal registration: the national UDISE school directory ----------
      "Where is your school?" takes State and District from the API and Taluka from the district's
@@ -1256,9 +1449,25 @@
   /* ---------- start-up ---------- */
   BR.boot = function (render) {
     __P2.AS.setpw = setPwView;
+    __P2.AS.spend = staffPendingView;
     BR._render2 = render;
     apPoll();
     pvStart();
+    /* Reopened while waiting for verification: back to that step (a temporary password not yet
+       replaced is not kept, so that one signs in again). */
+    if (sess && sess.pending) {
+      if (sess.mustChange) {
+        sess = null;
+        saveSess();
+      } else {
+        S.role = null;
+        S.stack = [];
+        render();
+        showStaffPending();
+        spCheck();
+        return;
+      }
+    }
     var first = function () {
       try {
         render();
@@ -7081,6 +7290,35 @@
       return true;
     }
     return false;
+  };
+
+  /* Principal, Admin accounts: a Reset password section, one Reset per active Admin and Vice
+     Principal. Reset opens the design's confirm sheet (rstA), then the shown-once password. */
+  BR.pwResetSec = function (adm, h) {
+    var rows = adm
+      .map(function (x, i) {
+        return x.st !== 'Active'
+          ? ''
+          : '<div class="row"><span class="ava">' +
+              h.ini(x.n) +
+              '</span><div class="rm"><h3>' +
+              h.esc(x.n) +
+              '</h3><p>' +
+              x.role +
+              ' · <span class="cred">' +
+              h.esc(x.u || '') +
+              '</span></p></div><button class="lk" data-act="rstA:' +
+              i +
+              '">Reset</button></div>';
+      })
+      .join('');
+    return (
+      h.sec('Reset password') +
+      (rows
+        ? '<div class="card">' + rows + '</div>'
+        : '<div class="card empty">No active admins or vice principals.</div>') +
+      '<p class="note" style="margin-top:12px">Only the Principal resets Admin and Vice Principal passwords. The new temporary password is shown once.</p>'
+    );
   };
 
   /* Add Admin / Add Vice Principal: used by the Principal's Admin accounts page and by first-run setup */

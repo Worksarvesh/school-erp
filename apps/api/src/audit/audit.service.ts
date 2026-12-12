@@ -23,6 +23,7 @@ export type AuditAction =
   | 'directory.school_added'
   | 'platform.request'
   | 'account.password_changed'
+  | 'account.password_change_skipped'
   | 'academics.year_created'
   | 'academics.year_updated'
   | 'academics.timings_saved'

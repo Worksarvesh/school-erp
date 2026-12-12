@@ -50,9 +50,13 @@ export class MeController {
   @AllowTemporaryPassword()
   async me(@CurrentIdentity() identity: SignedInIdentity) {
     // Independent reads: two pooled connections in parallel instead of one after the other.
-    const [profile, schools] = await Promise.all([
+    const [profile, schools, pendingSchools, temporaryPasswordExpiresAt] = await Promise.all([
       this.users.getOwnProfile(identity.userId),
       this.tenancy.listMySchools(identity.userId),
+      this.tenancy.listMyPendingSchools(identity.userId),
+      identity.mustChangePassword
+        ? this.credentials.temporaryPasswordExpiresAt(identity.userId)
+        : Promise.resolve(null),
     ]);
     if (!profile) {
       throw new NotFoundException();
@@ -62,7 +66,10 @@ export class MeController {
       ...rest,
       username: username ? displayUsername(username) : null,
       mustChangePassword: identity.mustChangePassword,
+      // When the temporary password stops working (staff may skip changing it until then).
+      temporaryPasswordExpiresAt,
       schools,
+      pendingSchools,
     };
   }
 
@@ -94,6 +101,44 @@ export class MeController {
     if (!(await this.auth.revokeSession(identity, sessionId, metaOf(request)))) {
       throw new NotFoundException();
     }
+  }
+
+  /**
+   * "Skip for now" on the first-sign-in password step (user decisions 2026-12-12): active staff and
+   * students keep their temporary password until it expires and may use the app meanwhile. Only
+   * records the choice (audited); the TemporaryPasswordGuard decides access. Anyone else (parents),
+   * or an expired temporary password: 403 `password_change_required`. No temporary password: 204.
+   */
+  @Post('password/skip')
+  @HttpCode(204)
+  @AllowTemporaryPassword()
+  async skipPasswordChange(
+    @CurrentIdentity() identity: SignedInIdentity,
+    @Req() request: Request,
+  ): Promise<void> {
+    if (!identity.mustChangePassword) {
+      return;
+    }
+    const expiresAt = await this.credentials.temporaryPasswordExpiresAt(identity.userId);
+    if (
+      !expiresAt ||
+      expiresAt.getTime() <= Date.now() ||
+      !(await this.tenancy.mayKeepTemporaryPassword(identity.userId))
+    ) {
+      throw new ApiException(
+        HttpStatus.FORBIDDEN,
+        'password_change_required',
+        'Set a new password to continue',
+      );
+    }
+    await this.audit.record({
+      action: 'account.password_change_skipped',
+      actorUserId: identity.userId,
+      category: 'security',
+      sessionId: identity.sessionId,
+      ip: metaOf(request).ip,
+      newValue: { temporaryPasswordExpiresAt: expiresAt.toISOString() },
+    });
   }
 
   /**

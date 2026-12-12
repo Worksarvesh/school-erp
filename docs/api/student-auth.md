@@ -16,7 +16,7 @@ Migration: `20261211100000_student_guardian_relation`. Tests: `test/student-auth
 | --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `POST /v1/auth/login` | `{ identifier, password, deviceName? }` | The usual sign-in result. `mustChangePassword: true` for a temporary password (see below) |
 
-A temporary password allows only `GET /v1/me`, `PATCH /v1/me/preferences`, `POST /v1/me/password` and logout until it is replaced (`403 password_change_required` elsewhere). The Student App stores the session only after the change.
+A temporary password asks the student to set their own (`POST /v1/me/password`), or to skip that for now (`POST /v1/me/password/skip`, 2026-12-12, as for staff: `docs/api/3a-accounts-setup-people.md`) while it is under 7 days old (`GET /v1/me` `temporaryPasswordExpiresAt`); the Student App stores the session after either, and Home reminds the student until the password is set. Once expired it allows only `GET /v1/me`, `PATCH /v1/me/preferences`, `POST /v1/me/password` and logout (`403 password_change_required` elsewhere). Profile says only the school Admin resets a password; there is no self-service change.
 
 The Student App reads `GET /v1/me` right after sign-in. An account with no active `student` role (a staff member) is refused: the app calls `POST /v1/auth/logout` with that token, stores nothing, and shows "This app is for students".
 

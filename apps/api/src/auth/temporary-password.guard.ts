@@ -25,10 +25,10 @@ export const AllowTemporaryPassword = () => SetMetadata(ALLOW_TEMPORARY_PASSWORD
  * ones, until it sets its own password. Calls without a valid token pass on to the route's own
  * guard (401 or public). Principals (OTP, no credentials row) are never on a temporary password.
  *
- * Exception (user decision 2026-12-12, "Set your password" is optional for staff): active staff
- * (Admin, Vice Principal, teaching, non-teaching) may go on while the temporary password has not
- * expired: school routes of a school where they are active staff, and the other signed-in routes.
- * Students never skip. Once the temporary password expires the old refusal applies again.
+ * Exception (user decisions 2026-12-12, "Set your password" is optional for staff and students):
+ * active staff (Admin, Vice Principal, teaching, non-teaching) and students may go on while the
+ * temporary password has not expired: school routes of a school where they are active staff or
+ * student, and the other signed-in routes. Once it expires the old refusal applies again.
  */
 @Injectable()
 export class TemporaryPasswordGuard implements CanActivate {
@@ -50,7 +50,7 @@ export class TemporaryPasswordGuard implements CanActivate {
     }
     const request = context.switchToHttp().getRequest<Request>();
     const identity = await this.identity.resolve(request);
-    if (identity?.mustChangePassword && !(await this.staffMayGoOn(request, identity.userId))) {
+    if (identity?.mustChangePassword && !(await this.mayGoOn(request, identity.userId))) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,
         'password_change_required',
@@ -60,8 +60,8 @@ export class TemporaryPasswordGuard implements CanActivate {
     return true;
   }
 
-  /** Staff on an unexpired temporary password (see the class comment). */
-  private async staffMayGoOn(request: Request, userId: string): Promise<boolean> {
+  /** Staff or a student on an unexpired temporary password (see the class comment). */
+  private async mayGoOn(request: Request, userId: string): Promise<boolean> {
     const schoolId = (request.params as Record<string, string | undefined>).schoolId;
     if (schoolId !== undefined && !UUID.test(schoolId)) {
       return false;
@@ -70,6 +70,6 @@ export class TemporaryPasswordGuard implements CanActivate {
     if (expiresAt === null || expiresAt.getTime() <= Date.now()) {
       return false;
     }
-    return this.tenancy.isActiveStaff(userId, schoolId);
+    return this.tenancy.mayKeepTemporaryPassword(userId, schoolId);
   }
 }

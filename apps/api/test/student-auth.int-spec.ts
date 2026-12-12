@@ -130,7 +130,7 @@ afterAll(async () => {
 });
 
 describe('student sign-in', () => {
-  it('username + temporary password, forced change, then the own profile', async () => {
+  it('username + temporary password, change, then the own profile', async () => {
     const { student, credentials } = await admit(SCHOOL_A, {
       fullName: 'Aarav Kulkarni',
       admissionNumber: 'S1-1',
@@ -144,8 +144,6 @@ describe('student sign-in', () => {
       .expect(200);
     expect(login.body.mustChangePassword).toBe(true);
     const token = login.body.accessToken as string;
-    const blocked = await me('/student', token).expect(403);
-    expect(blocked.body.error.code).toBe('password_change_required');
 
     await http()
       .post('/v1/me/password')

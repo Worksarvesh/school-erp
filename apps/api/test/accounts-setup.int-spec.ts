@@ -605,20 +605,14 @@ describe('mandatory password change at first sign-in', () => {
       expect(first.body.mustChangePassword).toBe(true);
       const auth = `Bearer ${first.body.accessToken as string}`;
 
-      // Students: school data, other /me routes and the directory all refused until the change.
-      // Staff may skip the change until the temporary password expires (user decision 2026-12-12).
+      // Staff and students may skip the change until the temporary password expires (user
+      // decisions 2026-12-12); a student still reads only what a student may.
       const isStudent = res.body.student !== undefined;
-      for (const path of [
-        own(''),
-        own('/staff-directory'),
-        '/v1/me/sessions',
-        '/v1/directory/schools?q=school',
-      ]) {
-        if (isStudent) {
-          const refused = await as(auth).get(path).expect(403);
-          expect(refused.body.error.code).toBe('password_change_required');
-        } else if (path !== '/v1/directory/schools?q=school') {
-          await as(auth).get(path).expect(200);
+      for (const path of [own(''), own('/staff-directory'), '/v1/me/sessions']) {
+        const got = await as(auth).get(path);
+        expect(got.body?.error?.code).not.toBe('password_change_required');
+        if (!isStudent || path !== own('/staff-directory')) {
+          expect(got.status).toBe(200);
         }
       }
       // Still allowed: read itself, and set the password.
@@ -648,7 +642,7 @@ describe('mandatory password change at first sign-in', () => {
     }
   }, 60_000);
 
-  it('a reset puts the account back on a temporary password, and blocks a student again', async () => {
+  it('a reset puts the account back on a temporary password; staff and students may go on', async () => {
     const list = await as(principalA).get(a('/staff?q=first login teacher')).expect(200);
     const teacher = list.body.items[0];
     const reset = await as(principalA)
@@ -670,10 +664,9 @@ describe('mandatory password change at first sign-in', () => {
     const { username, temporaryPassword } = studentReset.body.credentials;
     const student = await login(username, temporaryPassword).expect(200);
     expect(student.body.mustChangePassword).toBe(true);
-    const refused = await as(`Bearer ${student.body.accessToken as string}`)
+    await as(`Bearer ${student.body.accessToken as string}`)
       .get(a(''))
-      .expect(403);
-    expect(refused.body.error.code).toBe('password_change_required');
+      .expect(200);
   });
 });
 

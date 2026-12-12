@@ -6,8 +6,8 @@
  *   (and, as before, teachers, non-teaching staff and students); the Admin resets teaching and
  *   non-teaching staff and students; the Vice Principal resets nobody; nobody resets their own
  *   level or above;
- * - "Set your password" is optional for staff: they may use the school on the temporary password
- *   until it expires (POST /me/password/skip records the choice); students may not.
+ * - "Set your password" is optional for staff and students: they may use the school on the
+ *   temporary password until it expires (POST /me/password/skip records the choice).
  */
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
@@ -213,7 +213,7 @@ describe('password reset hierarchy', () => {
   });
 });
 
-describe('optional first password change for staff', () => {
+describe('optional first password change for staff and students', () => {
   it('staff on a temporary password use the school and may skip, audited', async () => {
     await addStaff('fresh', { fullName: 'Fresh Teacher', staffType: 'teaching' });
     const a = accounts.fresh!;
@@ -237,7 +237,7 @@ describe('optional first password change for staff', () => {
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows[0])).not.toContain(a.temporaryPassword);
 
-    // Later, from Profile: the change still works with the temporary password.
+    // Later, at the next first-sign-in step: the change still works with the temporary password.
     await as(auth)
       .post('/v1/me/password', { currentPassword: a.temporaryPassword, newPassword: NEW_PASSWORD })
       .expect(204);
@@ -279,16 +279,40 @@ describe('optional first password change for staff', () => {
     await as(auth).get(s('')).expect(403);
   });
 
-  it('students may not skip', async () => {
+  it('students may skip too, audited, and read their own record', async () => {
     const res = await as(principal).post(s(`/students/${accounts.student!.id}/reset-password`));
     expect(res.status).toBe(201);
     const { username, temporaryPassword } = res.body.credentials;
     const first = await login(username, temporaryPassword).expect(200);
+    expect(first.body.mustChangePassword).toBe(true);
     const auth = `Bearer ${first.body.accessToken as string}`;
-    const skip = await as(auth).post('/v1/me/password/skip').expect(403);
-    expect(skip.body.error.code).toBe('password_change_required');
-    await as(auth).get(s('')).expect(403);
-    await as(auth).get('/v1/me/student').expect(403);
+    const me = await as(auth).get('/v1/me').expect(200);
+    expect(me.body.temporaryPasswordExpiresAt).toEqual(expect.any(String));
+    await as(auth).post('/v1/me/password/skip').expect(204);
+    await as(auth).get('/v1/me/student').expect(200);
+    await as(auth).get(s('/my-syllabi')).expect(200);
+    const { rows } = await owner.query(
+      `SELECT 1 FROM audit_logs WHERE action = 'account.password_change_skipped'
+       AND actor_user_id = (SELECT id FROM users WHERE username = $1)`,
+      [String(username).toLowerCase()],
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it("a student's expired temporary password is refused, skip included", async () => {
+    const res = await as(principal).post(s(`/students/${accounts.student!.id}/reset-password`));
+    const { username, temporaryPassword } = res.body.credentials;
+    const first = await login(username, temporaryPassword).expect(200);
+    const auth = `Bearer ${first.body.accessToken as string}`;
+    await owner.query(
+      `UPDATE credentials SET temp_password_issued_at = now() - interval '8 days'
+       WHERE user_id = (SELECT id FROM users WHERE username = $1)`,
+      [String(username).toLowerCase()],
+    );
+    const refused = await as(auth).get('/v1/me/student').expect(403);
+    expect(refused.body.error.code).toBe('password_change_required');
+    await as(auth).post('/v1/me/password/skip').expect(403);
+    await login(username, temporaryPassword).expect(401);
   });
 
   it('a staff member gets no access to a school where they are not staff', async () => {

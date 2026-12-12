@@ -104,10 +104,10 @@ export class MeController {
   }
 
   /**
-   * "Skip for now" on the first-sign-in password step (user decision 2026-12-12): active staff keep
-   * their temporary password until it expires and may use the app meanwhile. Only records the
-   * choice (audited); the TemporaryPasswordGuard decides access. Anyone else (students), or an
-   * expired temporary password: 403 `password_change_required`. No temporary password: 204.
+   * "Skip for now" on the first-sign-in password step (user decisions 2026-12-12): active staff and
+   * students keep their temporary password until it expires and may use the app meanwhile. Only
+   * records the choice (audited); the TemporaryPasswordGuard decides access. Anyone else (parents),
+   * or an expired temporary password: 403 `password_change_required`. No temporary password: 204.
    */
   @Post('password/skip')
   @HttpCode(204)
@@ -123,7 +123,7 @@ export class MeController {
     if (
       !expiresAt ||
       expiresAt.getTime() <= Date.now() ||
-      !(await this.tenancy.isActiveStaff(identity.userId))
+      !(await this.tenancy.mayKeepTemporaryPassword(identity.userId))
     ) {
       throw new ApiException(
         HttpStatus.FORBIDDEN,

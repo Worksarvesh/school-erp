@@ -323,18 +323,20 @@ export class TenancyService {
   }
 
   /**
-   * True when the user is active staff (Admin, Vice Principal, teaching or non-teaching) of the
-   * school; without `schoolId`, staff of any school, also a staff account still waiting for
-   * approval (invited: it has no school access anyway). Students, parents and the Principal are
+   * True when the user is active staff (Admin, Vice Principal, teaching or non-teaching) or an
+   * active student of the school; without `schoolId`, of any school, also a staff account still
+   * waiting for approval (invited: it has no school access anyway). Parents and the Principal are
    * not: they never skip the first password change (TemporaryPasswordGuard).
    */
-  async isActiveStaff(userId: string, schoolId?: string): Promise<boolean> {
+  async mayKeepTemporaryPassword(userId: string, schoolId?: string): Promise<boolean> {
     const row = await withUserContext(this.prisma, userId, (tx) =>
       tx.schoolMembership.findFirst({
         where: {
           userId,
           status: schoolId ? 'active' : { in: ['active', 'invited'] },
-          role: { in: ['school_admin', 'vice_principal', 'teacher', 'non_teaching_staff'] },
+          role: {
+            in: ['school_admin', 'vice_principal', 'teacher', 'non_teaching_staff', 'student'],
+          },
           ...(schoolId ? { schoolId } : {}),
         },
         select: { id: true },

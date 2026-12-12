@@ -3,7 +3,8 @@
  * Creates (or refreshes) the "Play Store Demo School" and its demo accounts for Google Play review
  * and testing: Principal (mobile 9146324098), Vice Principal, Admin, 2 teachers, 1 non-teaching
  * staff and 10 students. Prints every sign-in. Runs as the owner role (MIGRATION_DATABASE_URL).
- * Password: PLAYSTORE_DEMO_PASSWORD if set, otherwise Demo@12345.
+ * Password (every account except the Principal, who signs in by mobile + OTP only):
+ * PLAYSTORE_DEMO_PASSWORD if set, otherwise Demo@12345.
  * Refuses to run when APP_ENV=production.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
       );
     }
     console.log(
-      'Every account uses the same password (PLAYSTORE_DEMO_PASSWORD, default Demo@12345).',
+      'Every account except the Principal uses the same password (PLAYSTORE_DEMO_PASSWORD, default Demo@12345).',
     );
   } finally {
     await prisma.$disconnect();

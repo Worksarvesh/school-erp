@@ -4,9 +4,10 @@ import { PasswordService } from '../auth/password.service.js';
 
 /**
  * Google Play review demo: one separate school with every kind of account, so reviewers (and the
- * team) can sign in to the School App and the Student App with one known password.
+ * team) can sign in to the School App and the Student App.
  *
- *  - Principal: mobile +91 9146324098 (OTP, when the server's fixed OTP is on) or email + password
+ *  - Principal: mobile +91 9146324098 + OTP only (fixed code only through OTP_FIXED_PHONES); no
+ *    password and no email (user's decision 2026-12-12)
  *  - Vice Principal, Admin, 2 teachers, 1 non-teaching staff: school username + password
  *  - 10 students in Class 5 A: school username + password (Student App)
  *
@@ -24,7 +25,6 @@ export const PLAYSTORE_PRINCIPAL = {
   userId: id(10),
   fullName: 'Demo Principal',
   phone: '+919146324098',
-  email: 'principal@playdemo.school-erp.test',
 };
 
 const SUBJECTS = [
@@ -132,15 +132,15 @@ export async function seedPlayStoreDemo(
   const passwordHash = await passwords.hash(password);
   const P = PLAYSTORE_PRINCIPAL;
 
-  // The Principal's mobile and email must be free or already this demo account: never take over
-  // somebody else's account.
+  // The Principal's mobile must be free or already this demo account: never take over somebody
+  // else's account.
   const clash = await prisma.user.findFirst({
-    where: { OR: [{ phone: P.phone }, { email: P.email }], NOT: { id: P.userId } },
+    where: { phone: P.phone, NOT: { id: P.userId } },
     select: { id: true },
   });
   if (clash) {
     throw new Error(
-      `Mobile ${P.phone} or ${P.email} already belongs to another account (${clash.id}). ` +
+      `Mobile ${P.phone} already belongs to another account (${clash.id}). ` +
         'Remove that account or change PLAYSTORE_PRINCIPAL in playstore-demo.ts, then run again.',
     );
   }
@@ -173,12 +173,13 @@ export async function seedPlayStoreDemo(
       const accounts: DemoAccount[] = [];
       const schoolId = PLAYSTORE_SCHOOL_ID;
 
-      // Principal: mobile (OTP) and email + password.
+      // Principal: mobile + OTP only. No email and no password; a re-run removes both if an
+      // earlier version of this seed created them.
       const profile = {
         fullName: P.fullName,
         phone: P.phone,
         phoneVerifiedAt: new Date(),
-        email: P.email,
+        email: null,
         status: 'active' as const,
       };
       await tx.user.upsert({
@@ -186,12 +187,12 @@ export async function seedPlayStoreDemo(
         create: { id: P.userId, ...profile },
         update: profile,
       });
-      await setPassword(tx, P.userId, passwordHash);
+      await tx.credential.deleteMany({ where: { userId: P.userId } });
       await membership(tx, schoolId, P.userId, 'principal', P.userId);
       accounts.push({
         role: 'Principal',
         fullName: P.fullName,
-        signIn: `Mobile 9146324098 (OTP) or email ${P.email}`,
+        signIn: 'Mobile 9146324098 + OTP (no password)',
         app: 'School App',
       });
 

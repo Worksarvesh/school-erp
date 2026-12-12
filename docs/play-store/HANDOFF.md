@@ -13,7 +13,9 @@ https://claude.ai/artifact/SkTnixtQK6JNeydcFxKPHx
 
 - Play developer account: **organization**.
 - Demo users go into a **new separate school** ("Play Store Demo School").
-- Principal demo mobile **+91 9146324098**, OTP **123456**. Every demo password **Demo@12345**.
+- Principal demo mobile **+91 9146324098**, OTP **123456**. Every other demo password **Demo@12345**.
+- **The Principal signs in with mobile + OTP only** (user's final decision 2026-12-12): no password,
+  no email sign-in, no password reset. The demo Principal has no password and no email.
 - Student App users include **children under 13**, so the Families policy applies.
 - Company name / address / contact email: **placeholders for now**, user fills them later.
 - Branding: School App = **"Schoolzza for School"**, black SZ logo; Student App =
@@ -42,15 +44,15 @@ DB access from the chat), Student App jest tests, the full api test suites, an E
 
 The school code `SCHxxxx` comes from `next_school_code()` and is printed by the seed.
 
-| App     | Role                               | Sign-in                                                                 |
-| ------- | ---------------------------------- | ----------------------------------------------------------------------- |
-| School  | Principal (Demo Principal)         | mobile 9146324098 + OTP 123456, or `principal@playdemo.school-erp.test` |
-| School  | Vice Principal                     | SCHxxxxVP0001                                                           |
-| School  | Admin                              | SCHxxxxA0001                                                            |
-| School  | Teacher, class teacher 5 A         | SCHxxxxTS0001                                                           |
-| School  | Teacher                            | SCHxxxxTS0002                                                           |
-| School  | Non-teaching (Librarian)           | SCHxxxxNTS0001                                                          |
-| Student | 10 students, Class 5 A, rolls 1-10 | SCHxxxxS0001 … SCHxxxxS0010                                             |
+| App     | Role                               | Sign-in                                      |
+| ------- | ---------------------------------- | -------------------------------------------- |
+| School  | Principal (Demo Principal)         | mobile 9146324098 + OTP 123456 (no password) |
+| School  | Vice Principal                     | SCHxxxxVP0001                                |
+| School  | Admin                              | SCHxxxxA0001                                 |
+| School  | Teacher, class teacher 5 A         | SCHxxxxTS0001                                |
+| School  | Teacher                            | SCHxxxxTS0002                                |
+| School  | Non-teaching (Librarian)           | SCHxxxxNTS0001                               |
+| Student | 10 students, Class 5 A, rolls 1-10 | SCHxxxxS0001 … SCHxxxxS0010                  |
 
 The seed refuses to run if 9146324098 already belongs to another account.
 
@@ -59,13 +61,15 @@ accounts (school code `SCH0001` there; on Supabase it is the next free code).
 
 **Play Console → App access** (paste, with the real school code and the password the seed printed):
 
-> School App: sign in as Principal with email `principal@playdemo.school-erp.test` and the password
-> below (no OTP needed). Or: mobile 9146324098, OTP 123456. Other roles (password below for each):
+> School App: sign in as Principal with mobile number 9146324098 and the one-time code 123456.
+> The code is fixed only for this demo number (no SMS is sent); Principals have no password.
+> Other roles sign in with a username and the password below: Vice Principal `SCHxxxxVP0001`,
 > Admin `SCHxxxxA0001`, Teacher `SCHxxxxTS0001`, Non-teaching `SCHxxxxNTS0001`.
 > Student App: `SCHxxxxS0001` with the password below.
 > Please do not change the passwords; other reviewers use the same accounts.
 
-Re-run `seed:playstore` before each submission (it is idempotent). Do not lower the sign-in rate
+Re-run `seed:playstore` before each submission (it is idempotent; it also removes any email or
+password an older version of the seed gave the demo Principal). Do not lower the sign-in rate
 limits. The fixed OTP works only for the number in `OTP_FIXED_PHONES` (finding 5).
 
 ## Store listing (findings 26, 19)

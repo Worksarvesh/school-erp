@@ -17,7 +17,7 @@ https://claude.ai/artifact/SkTnixtQK6JNeydcFxKPHx
 - **The Principal signs in with mobile + OTP only** (user's final decision 2026-12-12): no password,
   no email sign-in, no password reset. The demo Principal has no password and no email.
 - Student App users include **children under 13**, so the Families policy applies.
-- Company name / address / contact email: **placeholders for now**, user fills them later.
+- Company name / address / contact email: Tensei Tech Private Limited, hr@tenseitech.com (final legal text, 2026-12-12).
 - Branding: School App = **"Schoolzza for School"**, black SZ logo; Student App =
   **"Schoolzza for Student"**, purple SZ logo (source: C:\Users\hp\Downloads\schoolzza\schoolzza).
 - Builds: the user runs EAS builds himself (Claude could not reach expo.dev). Postponed to 2026-12-12.
@@ -80,10 +80,8 @@ limits. The fixed OTP works only for the number in `OTP_FIXED_PHONES` (finding 5
 - Do not show or promise: Fees (the tab says details are not shared yet), Community groups, the
   other five puzzles, Tasks, Assets, Documents, Reports, performance screens or anything marked
   "Coming soon". Name them in the listing only once they work.
-- Feature graphic: `docs/play-store/` has two different School App graphics,
-  `school-app-feature-graphic-1024x500.png` (black, "for School") and
-  `school-app-feature-graphic-1024x500-1.png` (purple, "School App for Principals & Staff"). They
-  are not byte-identical; keep one and delete the other yourself (not deleted here).
+- Feature graphic: `school-app-feature-graphic-1024x500.png` (the user's choice, 2026-12-12); the
+  purple duplicate `-1` file is deleted. Icon: `school-app-icon-512.png`. Console text: `CONSOLE.md`.
 - Region: the privacy policy no longer names a data-centre region. `render.yaml` sets
   `region: singapore` and the Supabase pooler host is `aws-0-ap-southeast-1` (Singapore), but
   check the dashboards before you add a region back: Render → each service → Settings → Region,
@@ -96,8 +94,8 @@ limits. The fixed OTP works only for the number in `OTP_FIXED_PHONES` (finding 5
 ## Still to do / open questions
 
 1. Run the seed on Supabase; paste the App access text above (real school code and password).
-2. Fill placeholders in the three legal pages: [COMPANY LEGAL NAME], [REGISTERED ADDRESS],
-   [CONTACT EMAIL], [NAME] (grievance officer), [CITY]. Must match the Play developer name.
+2. Done (2026-12-12): the three legal pages carry the final approved text (Tensei Tech Private
+   Limited, hr@tenseitech.com, Nagpur). The Play developer name must match it.
 3. Render API env: `OTP_PROVIDER=fixed`, `OTP_FIXED_CODE=123456`, `OTP_FIXED_PHONES=+919146324098`
    (only the demo number gets the fixed code; every other number gets 501 `not_enabled` until an SMS
    provider exists). `ALLOW_FIXED_OTP_ON_STAGING` is no longer read. Apply migrations
